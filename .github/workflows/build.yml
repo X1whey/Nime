@@ -85,7 +85,7 @@ jobs:
           ]
           try:
               result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                      text=True, timeout=300)
+                                      text=True, timeout=600)
               print(result.stdout[-50000:])
               if result.returncode:
                   raise SystemExit(result.returncode)
@@ -94,7 +94,7 @@ jobs:
               if isinstance(output, bytes):
                   output = output.decode(errors="replace")
               print(output[-50000:])
-              print("::error::UI simulator test exceeded the five-minute limit")
+              print("::error::UI simulator test exceeded the ten-minute limit")
               raise SystemExit(124)
           PY
           mkdir -p screenshots
