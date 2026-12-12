@@ -30,5 +30,10 @@ targets:
         OTHER_LDFLAGS:
           - -ObjC
     dependencies:
-      - sdk: FileProvider.framework
-      - sdk: Compression.framework
+  - sdk: FileProvider.framework
+
+settings:
+  base:
+    OTHER_LDFLAGS:
+      - -ObjC
+      - -lcompression
