@@ -113,20 +113,31 @@ final class Installer {
             let provider = providerID(for: source.lastPathComponent)
             let destinationRoot = Posterboard.descriptorsRoot(version: version, provider: provider)
             try ensureDirectory(destinationRoot)
+            log("целевая папка PosterBoard: \(destinationRoot)")
 
             for descriptor in descriptorDirs(in: source) {
                 let identifier = Int.random(in: 10_000...99_999)
                 let destination = "\(destinationRoot)/\(UUID().uuidString.uppercased())"
-                try copyTree(from: descriptor,
-                             to: URL(fileURLWithPath: destination),
-                             identifier: identifier)
+                let destinationURL = URL(fileURLWithPath: destination, isDirectory: true)
+                try copyTree(from: descriptor, to: destinationURL, identifier: identifier)
+                let marker = destinationURL.appendingPathComponent("com.apple.posterkit.provider.descriptor.identifier")
+                let versions = destinationURL.appendingPathComponent("versions", isDirectory: true)
+                guard fm.fileExists(atPath: marker.path), fm.fileExists(atPath: versions.path) else {
+                    throw InstallError.failed("дескриптор скопирован неполностью: \(destination)")
+                }
                 report.installed += 1
                 if !report.providers.contains(provider) { report.providers.append(provider) }
-                log("установлен дескриптор в \(provider) (id \(identifier))")
+                log("дескриптор записан: \(destination) (id \(identifier))")
             }
         }
 
+        guard report.installed > 0 else {
+            throw InstallError.failed("в архиве найден дескриптор, но ни одного каталога не удалось установить")
+        }
         report.descriptorsTotal = Posterboard.descriptorCount(version: version)
+        guard report.descriptorsTotal >= existing + report.installed else {
+            throw InstallError.failed("файлы скопированы, но проверка PosterBoard показывает \(report.descriptorsTotal) дескрипторов вместо ожидаемых не менее \(existing + report.installed). Перезагрузка это не исправит: проверь путь и доступ.")
+        }
         if report.descriptorsTotal > Posterboard.softLimit {
             report.warnings.append("дескрипторов \(report.descriptorsTotal), PosterBoard держит примерно \(Posterboard.softLimit) — лишние могут не отобразиться")
         }
