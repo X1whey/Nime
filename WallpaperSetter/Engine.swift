@@ -66,7 +66,7 @@ enum Engine {
         var resolved: NSString?
         var detail: NSString?
         var handle: Int64 = -1
-        let ok = hd_kamui_grant(path as NSString, &resolved, &handle, &detail)
+        let ok = hd_kamui_grant(path, &resolved, &handle, &detail)
         return GrantOutcome(ok: ok,
                             resolvedPath: resolved as String? ?? path,
                             tokenClass: ok ? "MCM class-7 App Group" : "none",
