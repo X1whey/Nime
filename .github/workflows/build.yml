@@ -38,7 +38,8 @@ jobs:
           import os
           from pathlib import Path
           lines = Path("xcodebuild.log").read_text(errors="replace").splitlines()
-          relevant = [line for line in lines if " error: " in line or "fatal error:" in line or "BUILD FAILED" in line]
+          markers = (" error: ", "fatal error:", "BUILD FAILED", "Undefined symbols for architecture", "symbol(s) not found", "ld: ", "framework not found", "library not found")
+          relevant = [line for line in lines if any(marker in line for marker in markers)]
           for line in relevant[-80:]:
               escaped = line.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
               print(f"::error title=Xcode build::{escaped}")
