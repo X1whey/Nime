@@ -91,6 +91,7 @@ final class Installer {
             throw InstallError.containerDump
         }
         guard !sources.isEmpty else {
+            logArchivePreview(workRoot)
             if containsConfigurations(in: workRoot) { throw InstallError.configurationsOnly }
             throw InstallError.emptyArchive
         }
@@ -170,6 +171,7 @@ final class Installer {
                     ? root
                     : url.deletingLastPathComponent()
                 found[parent.path] = parent
+                log("найдена папка дескриптора: \(url.lastPathComponent)")
             } else if name.contains("descriptor") && hasSubdirectories(url) {
                 found[url.path] = url
             }
@@ -194,9 +196,22 @@ final class Installer {
                                                          options: [.skipsHiddenFiles]) else { return false }
         return children.contains { child in
             let name = child.lastPathComponent.lowercased()
-            return name == "com.apple.posterkit.provider.descriptor.identifier"
+            return name == "providerinfo.plist"
+                || name == "com.apple.posterkit.provider.descriptor.identifier"
                 || name.hasSuffix(".descriptor.identifier")
         }
+    }
+
+    private func logArchivePreview(_ root: URL) {
+        guard let enumerator = fm.enumerator(at: root, includingPropertiesForKeys: [.isDirectoryKey]) else { return }
+        var logged = 0
+        for case let url as URL in enumerator {
+            guard logged < 60 else { break }
+            let relative = url.path.replacingOccurrences(of: root.path + "/", with: "")
+            log("содержимое архива: \(relative)")
+            logged += 1
+        }
+        if logged == 60 { log("содержимое архива: показаны первые 60 элементов") }
     }
 
     private func containsConfigurations(in root: URL) -> Bool {
