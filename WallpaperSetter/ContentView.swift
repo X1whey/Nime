@@ -154,6 +154,7 @@ final class AppModel: ObservableObject {
 struct ContentView: View {
     @StateObject private var model = AppModel()
     @State private var showImporter = false
+    @State private var showRebootHelp = false
 
     var body: some View {
         NavigationView {
@@ -185,6 +186,8 @@ struct ContentView: View {
                     Button("Очистить галерею обоев") { model.reset() }
                         .disabled(model.busy)
                         .foregroundColor(.red)
+                    Button("Перезагрузить устройство") { showRebootHelp = true }
+                        .disabled(model.busy)
                 }
 
                 Section("Как это работает") {
@@ -204,6 +207,11 @@ struct ContentView: View {
                 }
             }
             .navigationTitle("Обои PosterBoard")
+            .alert("Перезагрузка устройства", isPresented: $showRebootHelp) {
+                Button("Понятно", role: .cancel) { }
+            } message: {
+                Text("Приложение не может безопасно перезагрузить iOS автоматически. Удерживай боковую кнопку и кнопку громкости, выключи устройство, затем включи его снова. На устройствах с кнопкой Home удерживай боковую (или верхнюю) кнопку для выключения.")
+            }
             .sheet(isPresented: $showImporter) {
                 TendiesDocumentPicker { result in
                     showImporter = false
