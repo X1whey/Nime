@@ -1,4 +1,6 @@
 import SwiftUI
+import UniformTypeIdentifiers
+import UIKit
 
 final class AppModel: ObservableObject {
     @Published var logText = ""
@@ -195,17 +197,16 @@ struct ContentView: View {
                 }
             }
             .navigationTitle("Обои PosterBoard")
-            .fileImporter(isPresented: $showImporter,
-                          // Some Files providers do not recognize .tendies' exported UTI.
-                          // Accept any file item; ZipExtractor validates ZIP content on install.
-                          allowedContentTypes: [.item],
-                          allowsMultipleSelection: false) { result in
-                switch result {
-                case .success(let urls):
-                    if let url = urls.first { model.take(file: url) }
-                case .failure(let error):
-                    model.append("выбор файла: \(error.localizedDescription)")
+            .sheet(isPresented: $showImporter) {
+                TendiesDocumentPicker { result in
+                    showImporter = false
+                    switch result {
+                    case .selected(let url): model.take(file: url)
+                    case .failed(let error): model.append("выбор файла: \(error.localizedDescription)")
+                    case .cancelled: break
+                    }
                 }
+                .ignoresSafeArea()
             }
         }
         .navigationViewStyle(.stack)
