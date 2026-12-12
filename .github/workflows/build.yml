@@ -69,14 +69,34 @@ jobs:
           set -euo pipefail
           SIMULATOR_UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; found=[x for runtime,items in d.items() if "iOS-26" in runtime for x in items if x.get("isAvailable") and "iPhone" in x["name"]]; print(found[0]["udid"] if found else "")')
           test -n "$SIMULATOR_UDID"
-          xcodebuild test \
-            -project WallpaperSetter.xcodeproj \
-            -scheme WallpaperSetter \
-            -destination "platform=iOS Simulator,id=$SIMULATOR_UDID" \
-            -derivedDataPath build-ui \
-            -resultBundlePath TestResults.xcresult \
-            -parallel-testing-enabled NO \
-            CODE_SIGNING_ALLOWED=NO
+          export SIMULATOR_UDID
+          python3 - <<'PY'
+          import os, subprocess, sys
+          udid = os.environ["SIMULATOR_UDID"]
+          command = [
+              "xcodebuild", "test",
+              "-project", "WallpaperSetter.xcodeproj",
+              "-scheme", "WallpaperSetter",
+              "-destination", f"platform=iOS Simulator,id={udid}",
+              "-derivedDataPath", "build-ui",
+              "-resultBundlePath", "TestResults.xcresult",
+              "-parallel-testing-enabled", "NO",
+              "CODE_SIGNING_ALLOWED=NO",
+          ]
+          try:
+              result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                      text=True, timeout=300)
+              print(result.stdout[-50000:])
+              if result.returncode:
+                  raise SystemExit(result.returncode)
+          except subprocess.TimeoutExpired as error:
+              output = error.stdout or ""
+              if isinstance(output, bytes):
+                  output = output.decode(errors="replace")
+              print(output[-50000:])
+              print("::error::UI simulator test exceeded the five-minute limit")
+              raise SystemExit(124)
+          PY
           mkdir -p screenshots
           xcrun xcresulttool export attachments --path TestResults.xcresult --output-path screenshots
           find screenshots -type f -name '*.png' -print
