@@ -58,6 +58,26 @@ enum Engine {
         hd_open_posterboard()
     }
 
+    static var hasKamuiAppGroup: Bool {
+        hd_kamui_has_app_group()
+    }
+
+    static func kamuiGrant(path: String) -> GrantOutcome {
+        var resolved: NSString?
+        var detail: NSString?
+        var handle: Int64 = -1
+        let ok = hd_kamui_grant(path as NSString, &resolved, &handle, &detail)
+        return GrantOutcome(ok: ok,
+                            resolvedPath: resolved as String? ?? path,
+                            tokenClass: ok ? "MCM class-7 App Group" : "none",
+                            handle: handle,
+                            detail: detail as String? ?? "class-7 grant failed")
+    }
+
+    static func endKamuiGrant(handle: Int64) {
+        hd_kamui_end(handle)
+    }
+
     static func inodeSweep(maxInodes: UInt64 = 1_200_000, seconds: Double = 10) -> [[String: Any]] {
         let result = asDict(hd_inode_sweep(maxInodes, seconds))
         return result["paths"] as? [[String: Any]] ?? []

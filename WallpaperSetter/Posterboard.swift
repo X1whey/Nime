@@ -13,10 +13,12 @@ enum Posterboard {
     // On current iOS releases PosterBoard owns a separate MCM app container. KAMUI
     // locates that live store rather than assuming the legacy global Library path.
     private(set) static var activeStoreRoot = storeRoot
+    private(set) static var activeContainerAccessRoot: String?
     static let library    = "/private/var/mobile/Library"
 
-    static func selectStoreRoot(_ path: String) {
+    static func selectStoreRoot(_ path: String, containerAccessRoot: String? = nil) {
         activeStoreRoot = path
+        activeContainerAccessRoot = containerAccessRoot
     }
 
     struct Provider {
