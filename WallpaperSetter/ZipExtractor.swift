@@ -28,18 +28,13 @@ enum ZipExtractor {
         let localOffset: Int
     }
 
-    static func extract(archive: URL, to destination: URL) throws {
-        let data = try Data(contentsOf: archive, options: .mappedIfSafe)
-        guard data.count <= maximumExpandedBytes else {
-            throw ZipError.unsupported("сжатый архив превышает лимит 512 МБ")
-        }
-        let entries = try centralDirectory(in: data)
-        guard !entries.isEmpty else { throw ZipError.broken("пустой архив") }
-        let expandedSize = entries.reduce(Int64(0)) { $0 + Int64($1.uncompressedSize) }
-        guard expandedSize <= Int64(maximumExpandedBytes) else {
-            throw ZipError.unsupported("распакованный архив превышает лимит 512 МБ")
-        }
+    /// Validate a candidate before marking it as selected in the UI.
+    static func validate(archive: URL) throws {
+        _ = try checkedArchive(archive)
+    }
 
+    static func extract(archive: URL, to destination: URL) throws {
+        let (data, entries) = try checkedArchive(archive)
         let fm = FileManager.default
         try fm.createDirectory(at: destination, withIntermediateDirectories: true)
         let base = destination.standardizedFileURL.path
@@ -66,6 +61,20 @@ enum ZipExtractor {
             }
             try output.write(to: target, options: .atomic)
         }
+    }
+
+    private static func checkedArchive(_ archive: URL) throws -> (Data, [Entry]) {
+        let data = try Data(contentsOf: archive, options: .mappedIfSafe)
+        guard data.count <= maximumExpandedBytes else {
+            throw ZipError.unsupported("сжатый архив превышает лимит 512 МБ")
+        }
+        let entries = try centralDirectory(in: data)
+        guard !entries.isEmpty else { throw ZipError.broken("пустой архив") }
+        let expandedSize = entries.reduce(Int64(0)) { $0 + Int64($1.uncompressedSize) }
+        guard expandedSize <= Int64(maximumExpandedBytes) else {
+            throw ZipError.unsupported("распакованный архив превышает лимит 512 МБ")
+        }
+        return (data, entries)
     }
 
     // MARK: - центральный каталог

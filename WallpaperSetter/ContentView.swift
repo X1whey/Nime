@@ -1,4 +1,6 @@
 import SwiftUI
+import UniformTypeIdentifiers
+import UIKit
 
 final class AppModel: ObservableObject {
     @Published var logText = ""
@@ -58,6 +60,7 @@ final class AppModel: ObservableObject {
                                                               options: [],
                                                               error: &coordinationError) { readableURL in
                 do {
+                    try ZipExtractor.validate(archive: readableURL)
                     try fm.copyItem(at: readableURL, to: staging)
                 } catch {
                     copyError = error
@@ -86,9 +89,13 @@ final class AppModel: ObservableObject {
                 try? fm.removeItem(at: staging)
                 DispatchQueue.main.async {
                     self.busy = false
-                    self.status = "не удалось открыть файл"
-                    self.summary = error.localizedDescription
-                    self.append("файл не скопировался: \(error.localizedDescription)")
+                    self.status = "файл не поддерживается"
+                    if error is ZipExtractor.ZipError {
+                        self.summary = "Этот файл выбран, но формат не подходит. Для установки нужна корректная tendies/ZIP-упаковка с дескрипторами обоев."
+                    } else {
+                        self.summary = "Не удалось прочитать выбранный файл: \(error.localizedDescription)"
+                    }
+                    self.append("файл не принят: \(error.localizedDescription)")
                 }
             }
         }
@@ -163,9 +170,9 @@ struct ContentView: View {
                 }
 
                 Section("Обои") {
-                    Button("Выбрать файл .tendies") { showImporter = true }
+                    Button("Выбрать файл") { showImporter = true }
                         .disabled(model.busy)
-                    Text("В окне «Файлы» нажми на архив, затем — «Открыть». Поддерживаются ZIP-архивы .tendies.")
+                    Text("Можно выбрать любой файл. Приложение проверит его и сообщит, если формат не поддерживается.")
                         .font(.footnote)
                         .foregroundColor(.secondary)
                     if let name = model.importedName {
@@ -195,17 +202,16 @@ struct ContentView: View {
                 }
             }
             .navigationTitle("Обои PosterBoard")
-            .fileImporter(isPresented: $showImporter,
-                          // Some Files providers do not recognize .tendies' exported UTI.
-                          // Accept any file item; ZipExtractor validates ZIP content on install.
-                          allowedContentTypes: [.item],
-                          allowsMultipleSelection: false) { result in
-                switch result {
-                case .success(let urls):
-                    if let url = urls.first { model.take(file: url) }
-                case .failure(let error):
-                    model.append("выбор файла: \(error.localizedDescription)")
+            .sheet(isPresented: $showImporter) {
+                TendiesDocumentPicker { result in
+                    showImporter = false
+                    switch result {
+                    case .selected(let url): model.take(file: url)
+                    case .failed(let error): model.append("выбор файла: \(error.localizedDescription)")
+                    case .cancelled: break
+                    }
                 }
+                .ignoresSafeArea()
             }
         }
         .navigationViewStyle(.stack)
