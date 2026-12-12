@@ -322,8 +322,7 @@ struct ContentView: View {
                     Text("Твои обои.")
                         .font(.system(size: 35, weight: .heavy, design: .rounded))
                         .foregroundColor(.white)
-                    Text("Импортируй и применяй обои
-в формате .tendies.")
+                    Text("Импортируй и применяй обои в формате .tendies.")
                         .font(.system(size: 14, weight: .medium, design: .rounded))
                         .lineSpacing(3)
                         .foregroundColor(.white.opacity(0.52))
