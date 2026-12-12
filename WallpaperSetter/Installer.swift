@@ -1,0 +1,287 @@
+import Foundation
+
+/// Установка .tendies-архивов прямо в хранилище PosterBoard.
+final class Installer {
+
+    enum InstallError: LocalizedError {
+        case access(String)
+        case emptyArchive
+        case containerDump
+        case configurationsOnly
+        case failed(String)
+
+        var errorDescription: String? {
+            switch self {
+            case .access(let detail):
+                return "не удалось получить доступ к PosterBoard: \(detail)"
+            case .emptyArchive:
+                return "в архиве не нашлось ни одного дескриптора обоев"
+            case .containerDump:
+                return "это полный дамп контейнера PosterBoard (с базой). Такой режим требует сброса обоев — в приложении не поддерживается, используй архив с дескрипторами"
+            case .configurationsOnly:
+                return "архив в режиме «configurations» — он требует правки базы PosterBoard, этот режим здесь не поддержан"
+            case .failed(let text):
+                return text
+            }
+        }
+    }
+
+    struct Report {
+        var installed: Int = 0
+        var providers: [String] = []
+        var warnings: [String] = []
+        var descriptorsTotal: Int = 0
+    }
+
+    private let log: (String) -> Void
+    private let fm = FileManager.default
+
+    init(log: @escaping (String) -> Void) {
+        self.log = log
+    }
+
+    // MARK: - доступ
+
+    /// Пробует прямой bookmark, затем маршрут через inode. Возвращает первый путь, к которому есть доступ.
+    @discardableResult
+    func escalate(version: String) throws -> String {
+        guard Engine.connected || Engine.connect().ok else {
+            throw InstallError.access("канал к системному сервису не открылся")
+        }
+        var lastDetail = "нет подходящего каталога"
+
+        for candidate in Posterboard.accessCandidates(version: version) {
+            let direct = Engine.grant(path: candidate)
+            if direct.ok, direct.tokenClass != "none" || fm.fileExists(atPath: candidate) {
+                log("доступ выдан: \(candidate) [\(direct.tokenClass)]")
+                return direct.resolvedPath
+            }
+            lastDetail = "\(candidate): \(direct.detail)"
+
+            let byInode = Engine.grantByInode(path: candidate)
+            if byInode.ok {
+                log("доступ выдан по inode: \(candidate) [\(byInode.tokenClass)]")
+                return candidate
+            }
+            if !byInode.detail.isEmpty {
+                lastDetail = "\(candidate): \(byInode.detail)"
+            }
+        }
+        throw InstallError.access(lastDetail)
+    }
+
+    // MARK: - установка
+
+    func install(archive: URL) throws -> Report {
+        var report = Report()
+        let workRoot = fm.temporaryDirectory.appendingPathComponent("tendie-\(UUID().uuidString)")
+        try fm.createDirectory(at: workRoot, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: workRoot) }
+
+        try ZipExtractor.extract(archive: archive, to: workRoot)
+        log("архив распакован")
+
+        let version = currentVersion()
+        let access = try escalate(version: version)
+        log("работаю в версии структуры \(version) (точка доступа: \(access))")
+
+        let sources = descriptorSources(in: workRoot)
+        if sources.contains(where: { $0.lastPathComponent.lowercased() == "container" }) {
+            throw InstallError.containerDump
+        }
+        guard !sources.isEmpty else {
+            if containsConfigurations(in: workRoot) { throw InstallError.configurationsOnly }
+            throw InstallError.emptyArchive
+        }
+
+        let existing = Posterboard.descriptorCount(version: version)
+        log("сейчас в системе дескрипторов: \(existing)")
+
+        for source in sources {
+            let provider = providerID(for: source.lastPathComponent)
+            let destinationRoot = Posterboard.descriptorsRoot(version: version, provider: provider)
+            try ensureDirectory(destinationRoot)
+
+            for descriptor in descriptorDirs(in: source) {
+                let identifier = Int.random(in: 10_000...99_999)
+                let destination = "\(destinationRoot)/\(UUID().uuidString.uppercased())"
+                try copyTree(from: descriptor,
+                             to: URL(fileURLWithPath: destination),
+                             identifier: identifier)
+                report.installed += 1
+                if !report.providers.contains(provider) { report.providers.append(provider) }
+                log("установлен дескриптор в \(provider) (id \(identifier))")
+            }
+        }
+
+        report.descriptorsTotal = Posterboard.descriptorCount(version: version)
+        if report.descriptorsTotal > Posterboard.softLimit {
+            report.warnings.append("дескрипторов \(report.descriptorsTotal), PosterBoard держит примерно \(Posterboard.softLimit) — лишние могут не отобразиться")
+        }
+        return report
+    }
+
+    /// Удаляет все дескрипторы во всех провайдерах (галерея обоев вернётся к заводской).
+    func reset() throws {
+        let version = currentVersion()
+        _ = try escalate(version: version)
+        for provider in Posterboard.providers {
+            let path = Posterboard.descriptorsRoot(version: version, provider: provider.id)
+            guard let items = try? fm.contentsOfDirectory(atPath: path) else { continue }
+            for item in items where !item.hasPrefix(".") {
+                try? fm.removeItem(atPath: "\(path)/\(item)")
+            }
+            log("очищено: \(provider.title)")
+        }
+    }
+
+    // MARK: - версия структуры
+
+    private func currentVersion() -> String {
+        if let items = try? fm.contentsOfDirectory(atPath: Posterboard.storeRoot),
+           let maxVersion = items.filter({ $0.allSatisfy(\.isNumber) }).max(by: { (Int($0) ?? 0) < (Int($1) ?? 0) }) {
+            return maxVersion
+        }
+        return Posterboard.detectVersion()
+    }
+
+    // MARK: - разбор архива
+
+    /// Каталоги верхнего уровня, внутри которых лежат дескрипторы.
+    private func descriptorSources(in root: URL) -> [URL] {
+        var found: [URL] = []
+        var queue: [(URL, Int)] = [(root, 0)]
+        while let (dir, depth) = queue.first {
+            queue.removeFirst()
+            guard depth <= 3 else { continue }
+            let children = (try? fm.contentsOfDirectory(at: dir,
+                                                        includingPropertiesForKeys: [.isDirectoryKey],
+                                                        options: [.skipsHiddenFiles])) ?? []
+            for child in children {
+                var isDir: ObjCBool = false
+                guard fm.fileExists(atPath: child.path, isDirectory: &isDir), isDir.boolValue else { continue }
+                let name = child.lastPathComponent.lowercased()
+                if name.contains("descriptor") && hasSubdirectories(child) {
+                    found.append(child)
+                } else if name == "container" {
+                    found.append(child)
+                } else {
+                    queue.append((child, depth + 1))
+                }
+            }
+        }
+        return found
+    }
+
+    private func descriptorDirs(in source: URL) -> [URL] {
+        let children = (try? fm.contentsOfDirectory(at: source,
+                                                     includingPropertiesForKeys: [.isDirectoryKey],
+                                                     options: [.skipsHiddenFiles])) ?? []
+        return children.filter { child in
+            var isDir: ObjCBool = false
+            return fm.fileExists(atPath: child.path, isDirectory: &isDir) && isDir.boolValue
+        }
+    }
+
+    private func containsConfigurations(in root: URL) -> Bool {
+        guard let enumerator = fm.enumerator(at: root, includingPropertiesForKeys: [.isDirectoryKey]) else { return false }
+        for case let url as URL in enumerator where url.lastPathComponent.lowercased() == "configurations" {
+            return true
+        }
+        return false
+    }
+
+    private func hasSubdirectories(_ url: URL) -> Bool {
+        let children = (try? fm.contentsOfDirectory(at: url,
+                                                     includingPropertiesForKeys: [.isDirectoryKey],
+                                                     options: [.skipsHiddenFiles])) ?? []
+        return children.contains { child in
+            var isDir: ObjCBool = false
+            return fm.fileExists(atPath: child.path, isDirectory: &isDir) && isDir.boolValue
+        }
+    }
+
+    private func providerID(for folderName: String) -> String {
+        let name = folderName.lowercased()
+        if name.contains("video") || name.contains("photos") {
+            return "com.apple.PhotosUIPrivate.PhotosPosterProvider"
+        }
+        if name.contains("mercury") {
+            return "com.apple.MercuryPoster"
+        }
+        return "com.apple.WallpaperKit.CollectionsPoster"
+    }
+
+    // MARK: - копирование
+
+    private func ensureDirectory(_ path: String) throws {
+        if fm.fileExists(atPath: path) { return }
+        do {
+            try fm.createDirectory(atPath: path, withIntermediateDirectories: true)
+        } catch {
+            throw InstallError.failed("каталог \(path) не создаётся: \(error.localizedDescription)")
+        }
+    }
+
+    private func copyTree(from source: URL, to destination: URL, identifier: Int) throws {
+        try fm.createDirectory(at: destination, withIntermediateDirectories: true)
+        let children = (try? fm.contentsOfDirectory(at: source,
+                                                     includingPropertiesForKeys: [.isDirectoryKey],
+                                                     options: [.skipsHiddenFiles])) ?? []
+
+        for child in children.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
+            let name = child.lastPathComponent
+            if name.lowercased().contains("__macosx") { continue }
+            var isDir: ObjCBool = false
+            fm.fileExists(atPath: child.path, isDirectory: &isDir)
+
+            if isDir.boolValue {
+                let lower = name.lowercased()
+                if lower.hasPrefix("ordered-descriptor") {
+                    // PosterBoard сортирует такие каталоги по убыванию id.
+                    let items = (try? fm.contentsOfDirectory(at: child,
+                                                             includingPropertiesForKeys: [.isDirectoryKey],
+                                                             options: [.skipsHiddenFiles]))?
+                        .filter { $0.hasDirectoryPath || (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
+                        .sorted { $0.lastPathComponent < $1.lastPathComponent } ?? []
+                    var ids = (0..<items.count).map { _ in Int.random(in: 1_000...9_999) }.sorted(by: >)
+                    for item in items {
+                        let next = ids.isEmpty ? identifier : ids.removeFirst()
+                        let target = destination.appendingPathComponent(UUID().uuidString.uppercased())
+                        try copyTree(from: item, to: target, identifier: next)
+                    }
+                } else {
+                    try copyTree(from: child,
+                                 to: destination.appendingPathComponent(name),
+                                 identifier: identifier)
+                }
+                continue
+            }
+
+            let target = destination.appendingPathComponent(name)
+            switch name {
+            case "com.apple.posterkit.provider.descriptor.identifier":
+                try "\(identifier)".data(using: .utf8)?.write(to: target)
+            case "com.apple.posterkit.provider.contents.userInfo":
+                try patchPlist(at: child, to: target, key: "wallpaperRepresentingIdentifier", value: identifier)
+            default:
+                if name.hasSuffix("Wallpaper.plist") {
+                    try patchPlist(at: child, to: target, key: "identifier", value: identifier)
+                } else {
+                    try fm.copyItem(at: child, to: target)
+                }
+            }
+        }
+    }
+
+    private func patchPlist(at source: URL, to destination: URL, key: String, value: Int) throws {
+        guard let data = try? Data(contentsOf: source),
+              var plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else {
+            try fm.copyItem(at: source, to: destination)
+            return
+        }
+        plist[key] = value
+        let output = try PropertyListSerialization.data(fromPropertyList: plist, format: .binary, options: 0)
+        try output.write(to: destination, options: .atomic)
+    }
+}

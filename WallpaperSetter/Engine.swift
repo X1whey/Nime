@@ -1,0 +1,80 @@
+import Foundation
+
+/// Результат попытки получить доступ к пути через hotd0g.
+struct GrantOutcome {
+    var ok: Bool
+    var resolvedPath: String
+    var tokenClass: String
+    var handle: Int64
+    var detail: String
+}
+
+/// Тонкая обёртка над C-шимом hotd0g (Hotd0gShim.m).
+enum Engine {
+
+    private(set) static var connected = false
+
+    static func setLogHandler(_ handler: @escaping (String) -> Void) {
+        hd_set_logger { line in handler(line ?? "") }
+    }
+
+    @discardableResult
+    static func connect() -> (ok: Bool, detail: String) {
+        let d = asDict(hd_connect())
+        connected = bool(d["ok"])
+        if connected {
+            let real = bool(d["protocolReal"])
+            let control = d["control"] as? String ?? "?"
+            return (true, "канал открыт (\(real ? "реальный протокол" : "локальный протокол")), контроль: \(control)")
+        }
+        return (false, d["error"] as? String ?? "сервис не ответил")
+    }
+
+    /// Прямой маршрут: bookmarked path -> sandbox extension.
+    static func grant(path: String) -> GrantOutcome {
+        let d = asDict(hd_grant(path))
+        return GrantOutcome(
+            ok: bool(d["ok"]),
+            resolvedPath: d["resolvedPath"] as? String ?? path,
+            tokenClass: d["tokenClass"] as? String ?? "none",
+            handle: (d["handle"] as? NSNumber)?.int64Value ?? -1,
+            detail: d["error"] as? String ?? (d["stage"] as? String ?? "")
+        )
+    }
+
+    /// Маршрут через LocalStorage + inode: работает там, где путь нельзя даже stat-нуть.
+    static func grantByInode(path: String) -> GrantOutcome {
+        let d = asDict(hd_fid_grant(path))
+        return GrantOutcome(
+            ok: bool(d["ok"]),
+            resolvedPath: d["resolved"] as? String ?? path,
+            tokenClass: d["tokenClass"] as? String ?? "none",
+            handle: 0,
+            detail: d["detail"] as? String ?? (d["stage"] as? String ?? "")
+        )
+    }
+
+    static func entries(at path: String) -> [String] {
+        let d = asDict(hd_list(path))
+        let list = d["entries"] as? [[AnyHashable: Any]] ?? []
+        return list.compactMap { $0["name"] as? String }
+    }
+}
+
+// MARK: - helpers
+
+func asDict(_ value: Any?) -> [String: Any] {
+    if let d = value as? [String: Any] { return d }
+    if let d = value as? [AnyHashable: Any] {
+        var out: [String: Any] = [:]
+        for (k, v) in d { if let key = k as? String { out[key] = v } }
+        return out
+    }
+    return [:]
+}
+
+func bool(_ value: Any?) -> Bool {
+    if let b = value as? Bool { return b }
+    if let n = value as? NSNumber { return n.boolValue }
+    return false
+}
