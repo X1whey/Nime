@@ -26,6 +26,7 @@
 #import "Hotd0gShim.h"
 #import <FileProvider/FileProvider.h>
 #import <dlfcn.h>
+#import <objc/message.h>
 #import <dirent.h>
 #import <sys/stat.h>
 #import <unistd.h>

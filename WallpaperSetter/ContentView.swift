@@ -8,6 +8,7 @@ final class AppModel: ObservableObject {
     @Published var status = "движок не подключён"
     @Published var importedName: String?
     @Published var summary = ""
+    @Published var showRefreshHelp = false
 
     private var importedURL: URL?
     private lazy var installer = Installer { [weak self] line in self?.append(line) }
@@ -113,7 +114,8 @@ final class AppModel: ObservableObject {
                 DispatchQueue.main.async {
                     self.busy = false
                     self.status = "готово"
-                    self.summary = "Установлено обоев: \(report.installed). Всего в системе: \(report.descriptorsTotal). Полная перезагрузка устройства не требуется. По схеме KAMUI открой PosterBoard один раз, закрой его через переключатель приложений и выполни респринг SpringBoard; затем открой галерею на экране блокировки."
+                    self.summary = "Установлено обоев: \(report.installed). Всего в системе: \(report.descriptorsTotal). Полная перезагрузка устройства не требуется."
+                    self.showRefreshHelp = true
                     if !report.warnings.isEmpty {
                         self.append("внимание: " + report.warnings.joined(separator: "; "))
                     }
@@ -154,7 +156,6 @@ final class AppModel: ObservableObject {
 struct ContentView: View {
     @StateObject private var model = AppModel()
     @State private var showImporter = false
-    @State private var showRefreshHelp = false
 
     var body: some View {
         NavigationView {
@@ -186,7 +187,7 @@ struct ContentView: View {
                     Button("Очистить галерею обоев") { model.reset() }
                         .disabled(model.busy)
                         .foregroundColor(.red)
-                    Button("Как обновить обои без перезагрузки") { showRefreshHelp = true }
+                    Button("Как обновить обои без перезагрузки") { model.showRefreshHelp = true }
                         .disabled(model.busy)
                 }
 
@@ -207,10 +208,14 @@ struct ContentView: View {
                 }
             }
             .navigationTitle("Обои PosterBoard")
-            .alert("Обновление без полной перезагрузки", isPresented: $showRefreshHelp) {
+            .alert("Обновление без полной перезагрузки", isPresented: $model.showRefreshHelp) {
+                Button("Открыть PosterBoard") {
+                    let opened = Engine.openPosterBoard()
+                    model.append(opened ? "PosterBoard открыт через LaunchServices" : "LaunchServices не смог открыть PosterBoard")
+                }
                 Button("Понятно", role: .cancel) { }
             } message: {
-                Text("По инструкции KAMUI: открой PosterBoard один раз, закрой его через переключатель приложений, затем перезапусти SpringBoard (респринг). После этого открой галерею удержанием экрана блокировки и нажми «+». Это перезапускает оболочку, но не выключает и не перезагружает всё устройство.")
+                Text("Открой PosterBoard здесь, закрой его через переключатель приложений, затем открой галерею удержанием экрана блокировки и нажми «+». Перезагрузка всего устройства не требуется. Если галерея не обновит кэш сразу, может понадобиться респринг SpringBoard.")
             }
             .sheet(isPresented: $showImporter) {
                 TendiesDocumentPicker { result in

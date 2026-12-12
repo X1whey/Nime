@@ -54,6 +54,15 @@ enum Engine {
         )
     }
 
+    static func openPosterBoard() -> Bool {
+        hd_open_posterboard()
+    }
+
+    static func inodeSweep(maxInodes: UInt64 = 1_200_000, seconds: Double = 10) -> [[String: Any]] {
+        let result = asDict(hd_inode_sweep(maxInodes, seconds))
+        return result["paths"] as? [[String: Any]] ?? []
+    }
+
     static func entries(at path: String) -> [String] {
         let d = asDict(hd_list(path))
         let list = d["entries"] as? [[AnyHashable: Any]] ?? []

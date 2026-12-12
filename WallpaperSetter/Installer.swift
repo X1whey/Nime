@@ -92,6 +92,7 @@ final class Installer {
         }
         log("архив распакован")
 
+        selectPosterBoardStoreRoot()
         let version = currentVersion()
         let access = try escalate(version: version)
         log("работаю в версии структуры \(version) (точка доступа: \(access))")
@@ -110,7 +111,7 @@ final class Installer {
         log("сейчас в системе дескрипторов: \(existing)")
 
         for source in sources {
-            let provider = providerID(for: source.lastPathComponent)
+            let provider = providerID(for: source.path)
             let destinationRoot = Posterboard.descriptorsRoot(version: version, provider: provider)
             try ensureDirectory(destinationRoot)
             log("целевая папка PosterBoard: \(destinationRoot)")
@@ -135,7 +136,7 @@ final class Installer {
                 }
                 report.installed += 1
                 if !report.providers.contains(provider) { report.providers.append(provider) }
-                log("дескриптор скопирован без изменения содержимого: \(destination)")
+                log("дескриптор установлен с новым согласованным ID \(wallpaperID): \(destination)")
             }
         }
 
@@ -149,11 +150,48 @@ final class Installer {
         if report.descriptorsTotal > Posterboard.softLimit {
             report.warnings.append("дескрипторов \(report.descriptorsTotal), PosterBoard держит примерно \(Posterboard.softLimit) — лишние могут не отобразиться")
         }
+        if !writePosterBoardRefreshPreferences() {
+            report.warnings.append("не удалось записать флаги обновления PosterBoard; может потребоваться респринг")
+        }
         return report
+    }
+
+    /// Ask PosterBoard to rebuild cached wallpaper data on its next launch.
+    /// Preserve unrelated preferences rather than replacing the entire plist.
+    private func writePosterBoardRefreshPreferences() -> Bool {
+        let marker = "/Library/Application Support/PRBPosterExtensionDataStore"
+        guard let range = Posterboard.activeStoreRoot.range(of: marker),
+              Posterboard.activeStoreRoot.hasPrefix("/private/var/mobile/Containers/Data/Application/") else {
+            log("PosterBoard refresh prefs skipped: active store is not in its app container")
+            return false
+        }
+        let container = String(Posterboard.activeStoreRoot[..<range.lowerBound])
+        let grant = Engine.grantByInode(path: container)
+        guard grant.ok else {
+            log("PosterBoard refresh prefs: app-container access failed (\(grant.detail))")
+            return false
+        }
+        let base = grant.resolvedPath.isEmpty ? container : grant.resolvedPath
+        let prefsDir = base + "/Library/Preferences"
+        do {
+            try fm.createDirectory(atPath: prefsDir, withIntermediateDirectories: true)
+            let prefs = prefsDir + "/com.apple.PosterBoard.unprotectedUserDefaults.plist"
+            var values = (NSDictionary(contentsOfFile: prefs) as? [String: Any]) ?? [:]
+            values["PBF_RESET_FILE_PROTECTIONS"] = true
+            values["PBF_LOCALE_DID_CHANGE"] = false
+            let data = try PropertyListSerialization.data(fromPropertyList: values, format: .binary, options: 0)
+            try data.write(to: URL(fileURLWithPath: prefs), options: .atomic)
+            log("PosterBoard refresh prefs updated: \(prefs)")
+            return true
+        } catch {
+            log("PosterBoard refresh prefs failed: \(error.localizedDescription)")
+            return false
+        }
     }
 
     /// Удаляет все дескрипторы во всех провайдерах (галерея обоев вернётся к заводской).
     func reset() throws {
+        selectPosterBoardStoreRoot()
         let version = currentVersion()
         _ = try escalate(version: version)
         for provider in Posterboard.providers {
@@ -168,8 +206,43 @@ final class Installer {
 
     // MARK: - версия структуры
 
+    /// KAMUI searches the actual PosterBoard MCM app container. Build 7 showed
+    /// that assuming /var/mobile/Library/Application Support can write somewhere
+    /// other than the live PosterBoard store, so discover the store by filesystem IDs.
+    private func selectPosterBoardStoreRoot() {
+        guard Engine.connected || Engine.connect().ok else {
+            Posterboard.selectStoreRoot(Posterboard.storeRoot)
+            log("поиск контейнера PosterBoard пропущен: системный движок недоступен")
+            return
+        }
+
+        let marker = "/Library/Application Support/PRBPosterExtensionDataStore"
+        let sweepPaths = Engine.inodeSweep().compactMap { $0["path"] as? String }
+        let candidates = Set(sweepPaths.compactMap { path -> String? in
+            guard path.hasPrefix("/private/var/mobile/Containers/Data/Application/"),
+                  let range = path.range(of: marker) else { return nil }
+            return String(path[..<range.upperBound])
+        }).sorted()
+
+        for candidate in candidates {
+            let grant = Engine.grantByInode(path: candidate)
+            guard grant.ok else { continue }
+            let accessibleRoot = grant.resolvedPath.isEmpty ? candidate : grant.resolvedPath
+            let versions = Engine.entries(at: accessibleRoot).filter { $0.allSatisfy(\.isNumber) }
+            guard let version = versions.max(by: { (Int($0) ?? 0) < (Int($1) ?? 0) }) else { continue }
+            let extensions = Engine.entries(at: accessibleRoot + "/" + version + "/Extensions")
+            guard extensions.contains(Posterboard.providers[0].id) else { continue }
+            Posterboard.selectStoreRoot(accessibleRoot)
+            log("найдено активное хранилище PosterBoard: \(accessibleRoot) (структура \(version))")
+            return
+        }
+
+        Posterboard.selectStoreRoot(Posterboard.storeRoot)
+        log("контейнер PosterBoard не найден сканированием; использую совместимый legacy-путь: \(Posterboard.storeRoot)")
+    }
+
     private func currentVersion() -> String {
-        if let items = try? fm.contentsOfDirectory(atPath: Posterboard.storeRoot),
+        if let items = try? fm.contentsOfDirectory(atPath: Posterboard.activeStoreRoot),
            let maxVersion = items.filter({ $0.allSatisfy(\.isNumber) }).max(by: { (Int($0) ?? 0) < (Int($1) ?? 0) }) {
             return maxVersion
         }
