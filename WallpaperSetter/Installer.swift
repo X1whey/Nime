@@ -116,10 +116,16 @@ final class Installer {
             log("целевая папка PosterBoard: \(destinationRoot)")
 
             for descriptor in descriptorDirs(in: source) {
-                let identifier = Int.random(in: 10_000...99_999)
-                let destination = "\(destinationRoot)/\(UUID().uuidString.uppercased())"
-                let destinationURL = URL(fileURLWithPath: destination, isDirectory: true)
-                try copyTree(from: descriptor, to: destinationURL, identifier: identifier)
+                // Keep the package's UUID and its metadata internally consistent. The
+                // descriptor's provider identifier is not an arbitrary numeric sort key.
+                let folderName = UUID(uuidString: descriptor.lastPathComponent)?.uuidString.uppercased()
+                    ?? UUID().uuidString.uppercased()
+                let destinationURL = destinationRoot.appendingPathComponent(folderName, isDirectory: true)
+                let destination = destinationURL.path
+                guard !fm.fileExists(atPath: destination) else {
+                    throw InstallError.failed("дескриптор \(folderName) уже установлен; повторное копирование не выполнялось")
+                }
+                try fm.copyItem(at: descriptor, to: destinationURL)
                 let marker = destinationURL.appendingPathComponent("com.apple.posterkit.provider.descriptor.identifier")
                 let versions = destinationURL.appendingPathComponent("versions", isDirectory: true)
                 guard fm.fileExists(atPath: marker.path), fm.fileExists(atPath: versions.path) else {
@@ -127,7 +133,7 @@ final class Installer {
                 }
                 report.installed += 1
                 if !report.providers.contains(provider) { report.providers.append(provider) }
-                log("дескриптор записан: \(destination) (id \(identifier))")
+                log("дескриптор скопирован без изменения содержимого: \(destination)")
             }
         }
 
@@ -272,65 +278,4 @@ final class Installer {
         }
     }
 
-    private func copyTree(from source: URL, to destination: URL, identifier: Int) throws {
-        try fm.createDirectory(at: destination, withIntermediateDirectories: true)
-        let children = (try? fm.contentsOfDirectory(at: source,
-                                                     includingPropertiesForKeys: [.isDirectoryKey],
-                                                     options: [.skipsHiddenFiles])) ?? []
-
-        for child in children.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
-            let name = child.lastPathComponent
-            if name.lowercased().contains("__macosx") { continue }
-            var isDir: ObjCBool = false
-            fm.fileExists(atPath: child.path, isDirectory: &isDir)
-
-            if isDir.boolValue {
-                let lower = name.lowercased()
-                if lower.hasPrefix("ordered-descriptor") {
-                    // PosterBoard сортирует такие каталоги по убыванию id.
-                    let items = (try? fm.contentsOfDirectory(at: child,
-                                                             includingPropertiesForKeys: [.isDirectoryKey],
-                                                             options: [.skipsHiddenFiles]))?
-                        .filter { $0.hasDirectoryPath || (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
-                        .sorted { $0.lastPathComponent < $1.lastPathComponent } ?? []
-                    var ids = (0..<items.count).map { _ in Int.random(in: 1_000...9_999) }.sorted(by: >)
-                    for item in items {
-                        let next = ids.isEmpty ? identifier : ids.removeFirst()
-                        let target = destination.appendingPathComponent(UUID().uuidString.uppercased())
-                        try copyTree(from: item, to: target, identifier: next)
-                    }
-                } else {
-                    try copyTree(from: child,
-                                 to: destination.appendingPathComponent(name),
-                                 identifier: identifier)
-                }
-                continue
-            }
-
-            let target = destination.appendingPathComponent(name)
-            switch name {
-            case "com.apple.posterkit.provider.descriptor.identifier":
-                try "\(identifier)".data(using: .utf8)?.write(to: target)
-            case "com.apple.posterkit.provider.contents.userInfo":
-                try patchPlist(at: child, to: target, key: "wallpaperRepresentingIdentifier", value: identifier)
-            default:
-                if name.hasSuffix("Wallpaper.plist") {
-                    try patchPlist(at: child, to: target, key: "identifier", value: identifier)
-                } else {
-                    try fm.copyItem(at: child, to: target)
-                }
-            }
-        }
-    }
-
-    private func patchPlist(at source: URL, to destination: URL, key: String, value: Int) throws {
-        guard let data = try? Data(contentsOf: source),
-              var plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else {
-            try fm.copyItem(at: source, to: destination)
-            return
-        }
-        plist[key] = value
-        let output = try PropertyListSerialization.data(fromPropertyList: plist, format: .binary, options: 0)
-        try output.write(to: destination, options: .atomic)
-    }
 }
