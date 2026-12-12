@@ -203,6 +203,14 @@ final class AppModel: ObservableObject {
     }
 }
 
+private struct SoftPressButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.94 : 1)
+            .animation(.spring(response: 0.26, dampingFraction: 0.62), value: configuration.isPressed)
+    }
+}
+
 struct ContentView: View {
     @Namespace private var tabAnimation
     @StateObject private var model = AppModel()
@@ -233,6 +241,8 @@ struct ContentView: View {
                     case .logs: logsScreen
                     }
                 }
+                .id(selectedTab)
+                .transition(.opacity.combined(with: .scale(scale: 0.985)))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 bottomBar
             }
@@ -669,17 +679,38 @@ struct ContentView: View {
     }
 
     private var bottomBar: some View {
-        HStack(spacing: 3) {
-            ForEach(MainTab.allCases, id: \.self) { tab in
-                tabButton(tab)
+        HStack(spacing: 10) {
+            HStack(spacing: 3) {
+                ForEach(MainTab.allCases, id: \.self) { tab in
+                    tabButton(tab)
+                }
             }
+            .padding(5)
+            .background(.ultraThinMaterial, in: Capsule())
+            .overlay {
+                Capsule().stroke(LinearGradient(colors: [.white.opacity(0.25), .white.opacity(0.045)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
+            }
+            .frame(maxWidth: .infinity)
+            .shadow(color: .black.opacity(0.24), radius: 22, y: 10)
+
+            Button {
+                haptic(.light)
+                showImporter = true
+            } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 21, weight: .medium, design: .rounded))
+                    .foregroundColor(palette.secondary)
+                    .frame(width: 58, height: 58)
+                    .background(.ultraThinMaterial, in: Circle())
+                    .overlay(Circle().stroke(LinearGradient(colors: [.white.opacity(0.28), .white.opacity(0.06)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1))
+                    .shadow(color: palette.color.opacity(0.12), radius: 18, y: 8)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Импортировать обои")
+            .disabled(model.busy)
         }
-        .padding(5)
-        .background(.ultraThinMaterial, in: Capsule())
-        .overlay {
-            Capsule().stroke(LinearGradient(colors: [.white.opacity(0.22), .white.opacity(0.055)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
-        }
-        .shadow(color: .black.opacity(0.24), radius: 22, y: 10)
+        .padding(.horizontal, 1)
+        .padding(.vertical, 2)
     }
 
     private func tabButton(_ tab: MainTab) -> some View {
@@ -688,14 +719,18 @@ struct ContentView: View {
             withAnimation(.spring(response: 0.38, dampingFraction: 0.78)) { selectedTab = tab }
         } label: {
             VStack(spacing: 5) {
-                Image(systemName: tab.icon).font(.system(size: 16, weight: .semibold))
-                Text(tab.rawValue).font(.system(size: 9, weight: .semibold, design: .rounded))
+                Image(systemName: tab.icon)
+                    .font(.system(size: 17, weight: selectedTab == tab ? .semibold : .medium))
+                    .scaleEffect(selectedTab == tab ? 1.08 : 1)
+                Text(tab.rawValue)
+                    .font(.system(size: 9, weight: selectedTab == tab ? .bold : .medium, design: .rounded))
             }
-            .foregroundColor(selectedTab == tab ? palette.secondary : .white.opacity(0.45))
-            .frame(maxWidth: .infinity).frame(height: 53)
+            .foregroundColor(selectedTab == tab ? palette.secondary : .white.opacity(0.48))
+            .frame(maxWidth: .infinity).frame(height: 55)
             .background { activeTabBackground(for: tab) }
+            .animation(.spring(response: 0.34, dampingFraction: 0.72), value: selectedTab == tab)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SoftPressButtonStyle())
         .contextMenu {
             ForEach(MainTab.allCases, id: \.self) { destination in
                 Button {
