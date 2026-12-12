@@ -226,7 +226,7 @@ jobs:
           xcodegen generate
           ls -la
 
-            - name: Build
+      - name: Build
         run: |
           set -euo pipefail
           cd proj
