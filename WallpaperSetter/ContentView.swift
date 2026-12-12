@@ -1,5 +1,4 @@
 import SwiftUI
-import UniformTypeIdentifiers
 
 final class AppModel: ObservableObject {
     @Published var logText = ""
@@ -40,21 +39,58 @@ final class AppModel: ObservableObject {
     }
 
     func take(file url: URL) {
-        let scoped = url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        guard !busy else { return }
+        busy = true
+        status = "читаю выбранный файл…"
 
-        let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        let destination = documents.appendingPathComponent(url.lastPathComponent)
-        do {
-            if FileManager.default.fileExists(atPath: destination.path) {
-                try FileManager.default.removeItem(at: destination)
+        DispatchQueue.global(qos: .userInitiated).async {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+
+            let fm = FileManager.default
+            let documents = fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            let destination = documents.appendingPathComponent(url.lastPathComponent)
+            let staging = documents.appendingPathComponent(".import-\(UUID().uuidString)")
+            var coordinationError: NSError?
+            var copyError: Error?
+
+            NSFileCoordinator(filePresenter: nil).coordinate(readingItemAt: url,
+                                                              options: [],
+                                                              error: &coordinationError) { readableURL in
+                do {
+                    try fm.copyItem(at: readableURL, to: staging)
+                } catch {
+                    copyError = error
+                }
             }
-            try FileManager.default.copyItem(at: url, to: destination)
-            importedURL = destination
-            importedName = destination.lastPathComponent
-            append("файл принят: \(destination.lastPathComponent)")
-        } catch {
-            append("файл не скопировался: \(error.localizedDescription)")
+
+            do {
+                if let coordinationError { throw coordinationError }
+                if let copyError { throw copyError }
+                guard fm.fileExists(atPath: staging.path) else {
+                    throw CocoaError(.fileReadUnknown)
+                }
+                if fm.fileExists(atPath: destination.path) {
+                    try fm.removeItem(at: destination)
+                }
+                try fm.moveItem(at: staging, to: destination)
+
+                DispatchQueue.main.async {
+                    self.busy = false
+                    self.status = "файл выбран"
+                    self.importedURL = destination
+                    self.importedName = destination.lastPathComponent
+                    self.append("файл принят: \(destination.lastPathComponent)")
+                }
+            } catch {
+                try? fm.removeItem(at: staging)
+                DispatchQueue.main.async {
+                    self.busy = false
+                    self.status = "не удалось открыть файл"
+                    self.summary = error.localizedDescription
+                    self.append("файл не скопировался: \(error.localizedDescription)")
+                }
+            }
         }
     }
 
@@ -110,8 +146,6 @@ struct ContentView: View {
     @StateObject private var model = AppModel()
     @State private var showImporter = false
 
-    private let tendiesType = UTType(exportedAs: "com.zaka.tendies", conformingTo: .zip)
-
     var body: some View {
         NavigationView {
             Form {
@@ -129,8 +163,11 @@ struct ContentView: View {
                 }
 
                 Section("Обои") {
-                    Button("Выбрать .tendies") { showImporter = true }
+                    Button("Выбрать файл .tendies") { showImporter = true }
                         .disabled(model.busy)
+                    Text("В окне «Файлы» нажми на архив, затем — «Открыть». Поддерживаются ZIP-архивы .tendies.")
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
                     if let name = model.importedName {
                         Text(name).font(.footnote).foregroundColor(.secondary)
                     }
@@ -159,9 +196,9 @@ struct ContentView: View {
             }
             .navigationTitle("Обои PosterBoard")
             .fileImporter(isPresented: $showImporter,
-                          // Files/providers sometimes report .tendies as generic data instead of
-                          // the exported UTType. Accept data files here; ZipExtractor validates ZIP.
-                          allowedContentTypes: [.data, tendiesType, .zip],
+                          // Some Files providers do not recognize .tendies' exported UTI.
+                          // Accept any file item; ZipExtractor validates ZIP content on install.
+                          allowedContentTypes: [.item],
                           allowsMultipleSelection: false) { result in
                 switch result {
                 case .success(let urls):
