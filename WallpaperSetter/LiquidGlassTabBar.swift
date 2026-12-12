@@ -8,6 +8,14 @@ enum MainTab: String, CaseIterable, Identifiable {
     case logs = "Журнал"
 
     var id: Self { self }
+    var accessibilityID: String {
+        switch self {
+        case .home: return "tab.home"
+        case .engine: return "tab.engine"
+        case .settings: return "tab.settings"
+        case .logs: return "tab.logs"
+        }
+    }
     var icon: String {
         switch self {
         case .home: return "photo.on.rectangle"
@@ -40,6 +48,7 @@ struct LiquidGlassTabBar: View {
             .contentShape(Capsule())
             .simultaneousGesture(dragGesture(width: width), including: .gesture)
             .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("liquidGlassTabBar")
         }
         .frame(height: 62)
         .padding(.horizontal, 22)
@@ -93,6 +102,7 @@ struct LiquidGlassTabBar: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier(tab.accessibilityID)
         .accessibilityLabel(tab.rawValue)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
