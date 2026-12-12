@@ -1,4 +1,3 @@
-
 import SwiftUI
 import UIKit
 
@@ -18,202 +17,207 @@ enum MainTab: String, CaseIterable, Identifiable {
         case .logs: return "doc.text"
         }
     }
+
+    var accessibilityID: String {
+        switch self {
+        case .home: return "tab.home"
+        case .engine: return "tab.engine"
+        case .settings: return "tab.settings"
+        case .logs: return "tab.logs"
+        }
+    }
 }
 
+/// Floating native Liquid Glass navigation with tap and horizontal scrub selection.
 struct LiquidGlassTabBar: View {
     @Binding var selection: MainTab
     var tint: Color = .accentColor
     var hapticsEnabled = true
 
+    @Namespace private var glassNamespace
     @State private var dragLocation: CGFloat?
     @State private var isHorizontalDrag = false
-    @State private var lastHapticIndex: Int?
 
+    private let barHeight: CGFloat = 66
     private var tabs: [MainTab] { MainTab.allCases }
 
     var body: some View {
         GeometryReader { proxy in
-            let width = proxy.size.width
+            let width = max(proxy.size.width, 1)
 
-            barLayers(width: width)
-                .frame(width: width, height: 64)
-                .contentShape(Capsule())
-                .simultaneousGesture(dragGesture(width: width))
-                .accessibilityElement(children: .contain)
+            ZStack {
+                glassBackground
+                activeIndicator(width: width)
+
+                HStack(spacing: 0) {
+                    ForEach(tabs) { tab in
+                        tabButton(tab)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                }
+            }
+            .frame(width: width, height: barHeight)
+            .contentShape(Capsule())
+            .simultaneousGesture(scrubGesture(width: width))
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("liquidGlassTabBar")
         }
-        .frame(height: 64)
+        .frame(height: barHeight)
         .padding(.horizontal, 22)
         .padding(.top, 8)
         .padding(.bottom, 6)
     }
 
-    private func barLayers(width: CGFloat) -> some View {
-        let itemWidth = width / CGFloat(tabs.count)
-
-        return ZStack {
+    @ViewBuilder
+    private var glassBackground: some View {
+        if #available(iOS 26.0, *) {
             Capsule()
                 .fill(.clear)
-                .adaptiveGlass(in: Capsule())
+                .glassEffect(.regular, in: Capsule())
                 .overlay {
                     Capsule()
-                        .strokeBorder(.white.opacity(0.13), lineWidth: 0.7)
+                        .strokeBorder(.white.opacity(0.16), lineWidth: 0.75)
+                        .allowsHitTesting(false)
                 }
-
-            activeIndicator(
-                itemWidth: itemWidth,
-                totalWidth: width
-            )
-
-            HStack(spacing: 0) {
-                ForEach(tabs) { tab in
-                    tabButton(tab)
-                        .frame(width: itemWidth, height: 64)
+        } else {
+            Capsule()
+                .fill(.ultraThinMaterial)
+                .overlay {
+                    Capsule()
+                        .strokeBorder(.white.opacity(0.18), lineWidth: 0.8)
+                        .allowsHitTesting(false)
                 }
-            }
         }
-        .frame(width: width, height: 64)
-        .clipped()
     }
 
-    private func activeIndicator(
-        itemWidth: CGFloat,
-        totalWidth: CGFloat
-    ) -> some View {
-        let restingCenter =
-            (CGFloat(index(of: selection)) + 0.5) * itemWidth
+    @ViewBuilder
+    private func activeIndicator(width: CGFloat) -> some View {
+        let itemWidth = width / CGFloat(tabs.count)
+        let restingCenter = (CGFloat(index(of: selection)) + 0.5) * itemWidth
+        let center = min(max(dragLocation ?? restingCenter, itemWidth / 2),
+                         width - itemWidth / 2)
 
-        let proposedCenter = dragLocation ?? restingCenter
-
-        let center = min(
-            max(proposedCenter, itemWidth / 2),
-            totalWidth - itemWidth / 2
-        )
-
-        return Capsule()
-            .fill(tint.opacity(0.12))
-            .frame(width: max(0, itemWidth - 8), height: 52)
-            .overlay {
+        if #available(iOS 26.0, *) {
+            GlassEffectContainer(spacing: 10) {
                 Capsule()
-                    .strokeBorder(tint.opacity(0.28), lineWidth: 0.8)
+                    .fill(.clear)
+                    .frame(width: max(itemWidth - 8, 1), height: 54)
+                    .glassEffect(
+                        .clear.tint(tint.opacity(0.24)).interactive(),
+                        in: Capsule()
+                    )
+                    .glassEffectID("selected-tab", in: glassNamespace)
+                    .overlay {
+                        Capsule()
+                            .strokeBorder(tint.opacity(0.35), lineWidth: 0.8)
+                            .allowsHitTesting(false)
+                    }
+                    .offset(x: center - width / 2)
+                    .animation(
+                        dragLocation == nil
+                            ? .spring(response: 0.34, dampingFraction: 0.82)
+                            : nil,
+                        value: selection
+                    )
             }
-            .adaptiveInteractiveGlass(in: Capsule())
-            .offset(x: center - totalWidth / 2)
-            .animation(
-                dragLocation == nil
-                    ? .spring(response: 0.32, dampingFraction: 0.82)
-                    : nil,
-                value: selection
-            )
+            .frame(width: width, height: barHeight)
             .allowsHitTesting(false)
+        } else {
+            Capsule()
+                .fill(tint.opacity(0.15))
+                .frame(width: max(itemWidth - 8, 1), height: 54)
+                .overlay {
+                    Capsule()
+                        .strokeBorder(tint.opacity(0.32), lineWidth: 0.8)
+                        .allowsHitTesting(false)
+                }
+                .offset(x: center - width / 2)
+                .animation(
+                    dragLocation == nil
+                        ? .spring(response: 0.34, dampingFraction: 0.82)
+                        : nil,
+                    value: selection
+                )
+                .allowsHitTesting(false)
+        }
     }
 
     private func tabButton(_ tab: MainTab) -> some View {
-        let selected = selection == tab
+        let isSelected = selection == tab
 
         return Button {
-            setSelection(tab)
+            select(tab, animated: true)
         } label: {
             VStack(spacing: 4) {
                 Image(systemName: tab.icon)
-                    .font(
-                        .system(
-                            size: 18,
-                            weight: selected ? .semibold : .regular
-                        )
-                    )
-                    .symbolVariant(selected ? .fill : .none)
+                    .font(.system(size: 18, weight: isSelected ? .semibold : .regular))
                     .frame(height: 22)
 
                 Text(tab.rawValue)
-                    .font(
-                        .system(
-                            size: 10,
-                            weight: selected ? .semibold : .medium
-                        )
-                    )
+                    .font(.system(size: 10, weight: isSelected ? .semibold : .medium))
                     .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
+                    .minimumScaleFactor(0.8)
             }
-            .foregroundStyle(
-                selected ? tint : Color.secondary
-            )
+            .foregroundStyle(isSelected ? Color.primary : Color.secondary)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier(tab.accessibilityID)
         .accessibilityLabel(tab.rawValue)
-        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
-    private func dragGesture(width: CGFloat) -> some Gesture {
-        DragGesture(
-            minimumDistance: 8,
-            coordinateSpace: .local
-        )
-        .onChanged { value in
-            guard abs(value.translation.width) >
-                    abs(value.translation.height) * 1.15 else {
-                return
-            }
-
-            isHorizontalDrag = true
-
-            let x = min(max(value.location.x, 0), width)
-            dragLocation = x
-
-            let item = min(
-                max(
-                    Int(x / max(width, 1) * CGFloat(tabs.count)),
-                    0
-                ),
-                tabs.count - 1
-            )
-
-            setSelection(tabs[item])
-        }
-        .onEnded { value in
-            defer {
-                isHorizontalDrag = false
-                lastHapticIndex = nil
-
-                withAnimation(
-                    .spring(response: 0.32, dampingFraction: 0.82)
-                ) {
-                    dragLocation = nil
+    private func scrubGesture(width: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 8, coordinateSpace: .local)
+            .onChanged { value in
+                // Do not steal vertical scrolling gestures from the screen content.
+                guard abs(value.translation.width) > abs(value.translation.height) * 1.15 else {
+                    return
                 }
+
+                isHorizontalDrag = true
+                let x = min(max(value.location.x, 0), width)
+                dragLocation = x
+                select(tab(at: x, width: width), animated: false)
             }
+            .onEnded { value in
+                defer {
+                    isHorizontalDrag = false
+                    withAnimation(.spring(response: 0.34, dampingFraction: 0.82)) {
+                        dragLocation = nil
+                    }
+                }
 
-            guard isHorizontalDrag else { return }
+                guard isHorizontalDrag else { return }
+                let x = min(max(value.location.x, 0), width)
+                select(tab(at: x, width: width), animated: true)
+            }
+    }
 
-            let x = min(max(value.location.x, 0), width)
-
-            let item = min(
-                max(
-                    Int(x / max(width, 1) * CGFloat(tabs.count)),
-                    0
-                ),
-                tabs.count - 1
-            )
-
-            setSelection(tabs[item])
-        }
+    private func tab(at x: CGFloat, width: CGFloat) -> MainTab {
+        let rawIndex = Int((x / max(width, 1)) * CGFloat(tabs.count))
+        let safeIndex = min(max(rawIndex, 0), tabs.count - 1)
+        return tabs[safeIndex]
     }
 
     private func index(of tab: MainTab) -> Int {
         tabs.firstIndex(of: tab) ?? 0
     }
 
-    private func setSelection(_ tab: MainTab) {
+    private func select(_ tab: MainTab, animated: Bool) {
         guard selection != tab else { return }
 
-        selection = tab
-
-        let newIndex = index(of: tab)
-
-        if hapticsEnabled && lastHapticIndex != newIndex {
-            UISelectionFeedbackGenerator().selectionChanged()
+        if animated {
+            withAnimation(.spring(response: 0.34, dampingFraction: 0.82)) {
+                selection = tab
+            }
+        } else {
+            selection = tab
         }
 
-        lastHapticIndex = newIndex
+        if hapticsEnabled {
+            UISelectionFeedbackGenerator().selectionChanged()
+        }
     }
 }
