@@ -5,7 +5,7 @@ final class Installer {
 
     enum InstallError: LocalizedError {
         case access(String)
-        case emptyArchive
+        case emptyArchive([String])
         case containerDump
         case configurationsOnly
         case failed(String)
@@ -14,8 +14,9 @@ final class Installer {
             switch self {
             case .access(let detail):
                 return "не удалось получить доступ к PosterBoard: \(detail)"
-            case .emptyArchive:
-                return "в архиве не нашлось ни одного дескриптора обоев"
+            case .emptyArchive(let contents):
+                let preview = contents.isEmpty ? "содержимое архива пустое" : contents.joined(separator: "\n")
+                return "в архиве не нашлось ни одного дескриптора обоев. Первые элементы архива:\n\(preview)"
             case .containerDump:
                 return "это полный дамп контейнера PosterBoard (с базой). Такой режим требует сброса обоев — в приложении не поддерживается, используй архив с дескрипторами"
             case .configurationsOnly:
@@ -91,9 +92,9 @@ final class Installer {
             throw InstallError.containerDump
         }
         guard !sources.isEmpty else {
-            logArchivePreview(workRoot)
+            let preview = archivePreview(workRoot)
             if containsConfigurations(in: workRoot) { throw InstallError.configurationsOnly }
-            throw InstallError.emptyArchive
+            throw InstallError.emptyArchive(preview)
         }
 
         let existing = Posterboard.descriptorCount(version: version)
@@ -197,21 +198,18 @@ final class Installer {
         return children.contains { child in
             let name = child.lastPathComponent.lowercased()
             return name == "providerinfo.plist"
-                || name == "com.apple.posterkit.provider.descriptor.identifier"
-                || name.hasSuffix(".descriptor.identifier")
+                || (name.contains("descriptor") && name.hasSuffix("identifier"))
         }
     }
 
-    private func logArchivePreview(_ root: URL) {
-        guard let enumerator = fm.enumerator(at: root, includingPropertiesForKeys: [.isDirectoryKey]) else { return }
-        var logged = 0
+    private func archivePreview(_ root: URL) -> [String] {
+        guard let enumerator = fm.enumerator(at: root, includingPropertiesForKeys: [.isDirectoryKey]) else { return [] }
+        var preview: [String] = []
         for case let url as URL in enumerator {
-            guard logged < 60 else { break }
-            let relative = url.path.replacingOccurrences(of: root.path + "/", with: "")
-            log("содержимое архива: \(relative)")
-            logged += 1
+            guard preview.count < 30 else { break }
+            preview.append(url.path.replacingOccurrences(of: root.path + "/", with: ""))
         }
-        if logged == 60 { log("содержимое архива: показаны первые 60 элементов") }
+        return preview
     }
 
     private func containsConfigurations(in root: URL) -> Bool {
