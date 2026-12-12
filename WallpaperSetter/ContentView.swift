@@ -648,42 +648,7 @@ struct ContentView: View {
     private var bottomBar: some View {
         HStack(spacing: 3) {
             ForEach(MainTab.allCases, id: \.self) { tab in
-                Button {
-                    selectionHaptic()
-                    withAnimation(.spring(response: 0.38, dampingFraction: 0.78)) { selectedTab = tab }
-                } label: {
-                    VStack(spacing: 5) {
-                        Image(systemName: tab.icon).font(.system(size: 16, weight: .semibold))
-                        Text(tab.rawValue).font(.system(size: 9, weight: .semibold, design: .rounded))
-                    }
-                    .foregroundColor(selectedTab == tab ? palette.secondary : .white.opacity(0.45))
-                    .frame(maxWidth: .infinity).frame(height: 53)
-                    .background {
-                        if selectedTab == tab {
-                            if #available(iOS 26.0, *) {
-                                Capsule().fill(.white.opacity(0.10))
-                                    .overlay(Capsule().stroke(.white.opacity(0.18), lineWidth: 1))
-                                    .glassEffect(.regular.tint(palette.color.opacity(0.16)).interactive(), in: Capsule())
-                                    .matchedGeometryEffect(id: "activeTabGlass", in: tabAnimation)
-                            } else {
-                                Capsule().fill(palette.color.opacity(0.16))
-                                    .overlay(Capsule().stroke(.white.opacity(0.18), lineWidth: 1))
-                                    .matchedGeometryEffect(id: "activeTabGlass", in: tabAnimation)
-                            }
-                        }
-                    }
-                }
-                .buttonStyle(.plain)
-                .contextMenu {
-                    ForEach(MainTab.allCases, id: \.self) { destination in
-                        Button {
-                            selectionHaptic()
-                            withAnimation(.spring(response: 0.38, dampingFraction: 0.78)) { selectedTab = destination }
-                        } label: {
-                            Label(destination.rawValue, systemImage: destination.icon)
-                        }
-                    }
-                }
+                tabButton(tab)
             }
         }
         .padding(5)
@@ -699,6 +664,48 @@ struct ContentView: View {
             Capsule().stroke(LinearGradient(colors: [.white.opacity(0.22), .white.opacity(0.055)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
         }
         .shadow(color: .black.opacity(0.24), radius: 22, y: 10)
+    }
+
+    private func tabButton(_ tab: MainTab) -> some View {
+        Button {
+            selectionHaptic()
+            withAnimation(.spring(response: 0.38, dampingFraction: 0.78)) { selectedTab = tab }
+        } label: {
+            VStack(spacing: 5) {
+                Image(systemName: tab.icon).font(.system(size: 16, weight: .semibold))
+                Text(tab.rawValue).font(.system(size: 9, weight: .semibold, design: .rounded))
+            }
+            .foregroundColor(selectedTab == tab ? palette.secondary : .white.opacity(0.45))
+            .frame(maxWidth: .infinity).frame(height: 53)
+            .background { activeTabBackground(for: tab) }
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            ForEach(MainTab.allCases, id: \.self) { destination in
+                Button {
+                    selectionHaptic()
+                    withAnimation(.spring(response: 0.38, dampingFraction: 0.78)) { selectedTab = destination }
+                } label: {
+                    Label(destination.rawValue, systemImage: destination.icon)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func activeTabBackground(for tab: MainTab) -> some View {
+        if selectedTab == tab {
+            if #available(iOS 26.0, *) {
+                Capsule().fill(.white.opacity(0.10))
+                    .overlay(Capsule().stroke(.white.opacity(0.18), lineWidth: 1))
+                    .glassEffect(.regular.tint(palette.color.opacity(0.16)).interactive(), in: Capsule())
+                    .matchedGeometryEffect(id: "activeTabGlass", in: tabAnimation)
+            } else {
+                Capsule().fill(palette.color.opacity(0.16))
+                    .overlay(Capsule().stroke(.white.opacity(0.18), lineWidth: 1))
+                    .matchedGeometryEffect(id: "activeTabGlass", in: tabAnimation)
+            }
+        }
     }
 
     private func pageTitle(_ title: String, subtitle: String) -> some View {
