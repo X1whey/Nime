@@ -14,6 +14,8 @@ final class AppModel: ObservableObject {
 
     init() {
         Engine.setLogHandler { [weak self] line in self?.append(line) }
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
+        append("WallpaperSetter build \(build)")
     }
 
     func append(_ line: String) {
