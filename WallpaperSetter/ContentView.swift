@@ -201,17 +201,18 @@ struct ContentView: View {
     @AppStorage("installEngine") private var installEngineRaw = InstallEngine.automatic.rawValue
 
     private var installEngine: InstallEngine { InstallEngine(rawValue: installEngineRaw) ?? .automatic }
-
     private var palette: AccentPalette { AccentPalette(rawValue: accentName) ?? .ice }
     private var edgeColor: Color { colorScheme == .dark ? .white : .black }
 
     var body: some View {
         ZStack {
-            background
+            LiquidScreenBackdrop(accent: palette.color, secondary: palette.secondary)
+
             VStack(spacing: 0) {
                 header
                     .padding(.horizontal, 20)
                     .padding(.top, 8)
+
                 Group {
                     switch selectedTab {
                     case .home: homeScreen
@@ -220,9 +221,12 @@ struct ContentView: View {
                     case .logs: logsScreen
                     }
                 }
+                .padding(.horizontal, 20)
                 .id(selectedTab)
                 .transition(.opacity)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
                 LiquidGlassTabBar(selection: $selectedTab, tint: palette.color, hapticsEnabled: hapticsEnabled)
             }
         }
@@ -255,7 +259,10 @@ struct ContentView: View {
             Text("После запуска закрой PosterBoard через переключатель приложений и открой галерею обоев удержанием экрана блокировки. Перезагрузка всего устройства не нужна. Если кэш не обновился, может понадобиться респринг SpringBoard")
         }
         .confirmationDialog("Удалить все сторонние дескрипторы?", isPresented: $showResetConfirmation, titleVisibility: .visible) {
-            Button("Очистить галерею", role: .destructive) { haptic(.heavy); model.reset(engine: installEngine) }
+            Button("Очистить галерею", role: .destructive) {
+                haptic(.heavy)
+                model.reset(engine: installEngine)
+            }
             Button("Отмена", role: .cancel) { }
         } message: {
             Text("Это удалит дескрипторы обоев из поддерживаемых разделов PosterBoard")
@@ -265,12 +272,8 @@ struct ContentView: View {
         }
     }
 
-    private var background: some View {
-        Color(uiColor: .systemGroupedBackground).ignoresSafeArea()
-    }
-
     private var header: some View {
-        GlassNavigation(title: "AETHER", subtitle: "Wallpaper Studio", isBusy: model.busy)
+        GlassNavigation(title: "AETHER", subtitle: "Wallpaper Studio", isBusy: model.busy, tint: palette.color)
     }
 
     private var homeScreen: some View {
@@ -279,14 +282,14 @@ struct ContentView: View {
                 VStack(alignment: .leading, spacing: 5) {
                     Text("КОЛЛЕКЦИЯ")
                         .font(.system(size: 10, weight: .bold, design: .rounded))
-                        .foregroundColor(palette.color)
+                        .foregroundStyle(palette.color)
                     Text("Твои обои")
                         .font(.system(size: 35, weight: .heavy, design: .rounded))
-                        .foregroundColor(.primary)
+                        .foregroundStyle(.primary)
                     Text("Импортируй и применяй обои в формате .tendies")
                         .font(.system(size: 14, weight: .medium, design: .rounded))
                         .lineSpacing(3)
-                        .foregroundColor(Color.primary.opacity(0.52))
+                        .foregroundStyle(.secondary)
                         .padding(.top, 3)
                 }
                 .padding(.top, 10)
@@ -319,11 +322,11 @@ struct ContentView: View {
                 HStack(alignment: .firstTextBaseline) {
                     Text("Мои обои")
                         .font(.title2.weight(.bold))
-                        .foregroundColor(.primary)
+                        .foregroundStyle(.primary)
                     Spacer()
                     Text(model.importedName == nil ? "0 ФАЙЛОВ" : "1 ФАЙЛ")
                         .font(.system(size: 9, weight: .bold, design: .monospaced))
-                        .foregroundColor(Color.primary.opacity(0.46))
+                        .foregroundStyle(.secondary)
                 }
                 .padding(.top, 1)
 
@@ -332,17 +335,22 @@ struct ContentView: View {
                         HStack(spacing: 13) {
                             Image(systemName: "doc.zipper")
                                 .font(.system(size: 20, weight: .semibold))
-                                .foregroundColor(palette.color)
+                                .foregroundStyle(palette.color)
                                 .frame(width: 48, height: 48)
-                                .background(palette.color.opacity(0.12), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                                .background(palette.color.opacity(0.14), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(name).font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundColor(.primary).lineLimit(1)
+                                Text(name)
+                                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                                    .foregroundStyle(.primary)
+                                    .lineLimit(1)
                                 Text(model.status == "готово" ? "Установлено в PosterBoard" : "Файл готов к установке")
-                                    .font(.system(size: 10, weight: .medium, design: .rounded)).foregroundColor(Color.primary.opacity(0.48))
+                                    .font(.system(size: 10, weight: .medium, design: .rounded))
+                                    .foregroundStyle(.secondary)
                             }
                             Spacer(minLength: 0)
                             Image(systemName: model.status == "готово" ? "checkmark.circle.fill" : "arrow.down.circle.fill")
-                                .font(.system(size: 18)).foregroundColor(model.status == "готово" ? Color.green : palette.secondary)
+                                .font(.system(size: 18))
+                                .foregroundStyle(model.status == "готово" ? Color.green : palette.color)
                         }
                     }
                 } else {
@@ -350,13 +358,13 @@ struct ContentView: View {
                         VStack(spacing: 12) {
                             Image(systemName: "square.3.layers.3d")
                                 .font(.system(size: 32, weight: .light))
-                                .foregroundColor(palette.color)
+                                .foregroundStyle(palette.color)
                             Text("Здесь пока пусто")
                                 .font(.system(size: 16, weight: .semibold))
-                                .foregroundColor(.primary)
+                                .foregroundStyle(.primary)
                             Text("Добавь первый набор обоев")
                                 .font(.system(size: 12, weight: .regular))
-                                .foregroundColor(.secondary)
+                                .foregroundStyle(.secondary)
                         }
                         .frame(maxWidth: .infinity)
                         .frame(height: 150)
@@ -366,7 +374,7 @@ struct ContentView: View {
                 if !model.summary.isEmpty {
                     Text(model.summary)
                         .font(.system(size: 11, weight: .medium, design: .rounded))
-                        .foregroundColor(model.status == "не вышло" ? Color(red: 1, green: 0.42, blue: 0.44) : Color.secondary)
+                        .foregroundStyle(model.status == "не вышло" ? Color(red: 1, green: 0.42, blue: 0.44) : .secondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 3)
                 }
@@ -382,7 +390,8 @@ struct ContentView: View {
                             Text(model.busy ? "Устанавливаю…" : "Применить обои")
                                 .font(.system(size: 14, weight: .semibold))
                             Spacer()
-                            Image(systemName: "arrow.right").font(.system(size: 13, weight: .semibold))
+                            Image(systemName: "arrow.right")
+                                .font(.system(size: 13, weight: .semibold))
                         }
                         .frame(maxWidth: .infinity, minHeight: 54)
                         .contentShape(Capsule())
@@ -391,11 +400,11 @@ struct ContentView: View {
                 }
 
                 HStack(spacing: 10) {
-                    smallAction(title: "Очистить", icon: "trash", tint: Color(red: 1, green: 0.55, blue: 0.58)) {
+                    smallAction(title: "Очистить", icon: "trash", tint: Color(red: 1, green: 0.45, blue: 0.48)) {
                         haptic(.light)
                         if confirmReset { showResetConfirmation = true } else { model.reset(engine: installEngine) }
                     }
-                    smallAction(title: "PosterBoard", icon: "rectangle.stack.fill", tint: palette.secondary) {
+                    smallAction(title: "PosterBoard", icon: "rectangle.stack.fill", tint: palette.color) {
                         haptic(.light)
                         let opened = Engine.openPosterBoard()
                         model.append(opened ? "PosterBoard открыт через LaunchServices" : "LaunchServices не смог открыть PosterBoard")
@@ -404,17 +413,23 @@ struct ContentView: View {
 
                 if !model.busy && model.status != "готово" {
                     HStack(spacing: 8) {
-                        Circle().fill(model.status == "движок подключён" ? Color.green : palette.color).frame(width: 7, height: 7)
+                        Circle()
+                            .fill(model.status == "движок подключён" ? Color.green : palette.color)
+                            .frame(width: 7, height: 7)
                         Text(model.status)
                             .font(.system(size: 10, weight: .medium, design: .rounded))
-                            .foregroundColor(Color.primary.opacity(0.48))
+                            .foregroundStyle(.secondary)
                         Spacer()
-                        Button("Диагностика") { haptic(.light); selectedTab = .engine }
-                            .font(.system(size: 10, weight: .semibold, design: .rounded))
-                            .foregroundColor(palette.secondary)
+                        Button("Диагностика") {
+                            haptic(.light)
+                            selectedTab = .engine
+                        }
+                        .font(.system(size: 10, weight: .semibold, design: .rounded))
+                        .foregroundStyle(palette.color)
                     }
                     .padding(.horizontal, 3)
                 }
+
                 Spacer(minLength: 10)
             }
             .padding(.bottom, 18)
@@ -425,29 +440,33 @@ struct ContentView: View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 17) {
                 pageTitle("Системный доступ", subtitle: "Диагностика движка и PosterBoard")
+
                 GlassCard {
                     VStack(alignment: .leading, spacing: 14) {
                         settingHeading("СОСТОЯНИЕ", symbol: "bolt.horizontal.circle.fill")
                         HStack(spacing: 12) {
                             Image(systemName: model.busy ? "arrow.triangle.2.circlepath" : "checkmark.shield.fill")
                                 .font(.system(size: 20, weight: .semibold))
-                                .foregroundColor(palette.secondary)
+                                .foregroundStyle(palette.color)
                                 .frame(width: 44, height: 44)
                                 .background(palette.color.opacity(0.14), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(model.status).font(.system(size: 14, weight: .semibold, design: .rounded)).foregroundColor(.primary)
+                                Text(model.status)
+                                    .font(.system(size: 14, weight: .semibold, design: .rounded))
+                                    .foregroundStyle(.primary)
                                 Text("App Group: \(Engine.hasKamuiAppGroup ? "доступна" : "не обнаружена")")
                                     .font(.system(size: 10, weight: .medium, design: .rounded))
-                                    .foregroundColor(Engine.hasKamuiAppGroup ? palette.secondary : Color.secondary)
+                                    .foregroundStyle(Engine.hasKamuiAppGroup ? palette.color : .secondary)
                             }
                             Spacer()
                         }
                         Text("На iOS 27.2–27.2.1 используется Class-7 с App Group. На iOS 27.3 выбирай Legacy — он работает без App Group entitlement")
                             .font(.system(size: 11, weight: .medium, design: .rounded))
-                            .foregroundColor(Color.primary.opacity(0.54))
+                            .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
+
                 GlassButton(prominent: true) {
                     haptic(.light)
                     model.connect()
@@ -458,12 +477,13 @@ struct ContentView: View {
                         .contentShape(Capsule())
                 }
                 .disabled(model.busy)
+
                 GlassCard {
                     VStack(alignment: .leading, spacing: 11) {
                         settingHeading("POSTERBOARD", symbol: "rectangle.stack.fill")
                         Text("После установки открой PosterBoard, закрой его через переключатель приложений и открой галерею обоев на экране блокировки. Полная перезагрузка устройства не требуется")
                             .font(.system(size: 11, weight: .medium, design: .rounded))
-                            .foregroundColor(Color.primary.opacity(0.58))
+                            .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                         Button {
                             haptic(.light)
@@ -472,15 +492,19 @@ struct ContentView: View {
                         } label: {
                             Label("Открыть PosterBoard", systemImage: "arrow.up.right.square")
                                 .font(.system(size: 12, weight: .semibold, design: .rounded))
-                                .foregroundColor(palette.secondary)
+                                .foregroundStyle(palette.color)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 8)
+                                .adaptiveInteractiveGlass(in: Capsule())
                         }
                         .buttonStyle(GlassButtonStyle())
                     }
                 }
+
                 if !model.logText.isEmpty {
                     Text("Последняя диагностика: \(model.logText.components(separatedBy: .newlines).last ?? "—")")
                         .font(.system(size: 10, weight: .regular, design: .monospaced))
-                        .foregroundColor(Color.primary.opacity(0.38))
+                        .foregroundStyle(.secondary)
                         .lineLimit(3)
                         .textSelection(.enabled)
                 }
@@ -493,6 +517,7 @@ struct ContentView: View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 17) {
                 pageTitle("Настройки", subtitle: "Подстрой приложение под себя")
+
                 GlassCard {
                     VStack(alignment: .leading, spacing: 11) {
                         settingHeading("ДВИЖОК УСТАНОВКИ", symbol: "cpu.fill")
@@ -502,34 +527,41 @@ struct ContentView: View {
                             }
                         }
                         .pickerStyle(.menu)
-                        .tint(palette.secondary)
+                        .tint(palette.color)
+
                         Text(installEngine.detail)
                             .font(.system(size: 10, weight: .medium, design: .rounded))
-                            .foregroundColor(Color.primary.opacity(0.52))
+                            .foregroundStyle(.secondary)
+
                         if installEngine == .class7 {
                             Text("Class-7 требует App Group entitlement в подписи приложения")
                                 .font(.system(size: 10, weight: .medium, design: .rounded))
-                                .foregroundColor(palette.secondary.opacity(0.8))
+                                .foregroundStyle(palette.color)
                         }
                     }
                 }
+
                 GlassCard {
                     VStack(alignment: .leading, spacing: 15) {
                         settingHeading("ЦВЕТ ИНТЕРФЕЙСА", symbol: "paintpalette.fill")
                         HStack(spacing: 10) {
                             ForEach(AccentPalette.allCases) { option in
+                                let isActive = accentName == option.rawValue
                                 Button {
                                     haptic(.light)
                                     accentName = option.rawValue
                                 } label: {
                                     HStack(spacing: 8) {
-                                        Circle().fill(option.color).frame(width: 12, height: 12)
-                                        Text(option.rawValue).font(.system(size: 12, weight: .semibold, design: .rounded))
+                                        Circle()
+                                            .fill(option.color)
+                                            .frame(width: 12, height: 12)
+                                        Text(option.rawValue)
+                                            .font(.system(size: 12, weight: .semibold, design: .rounded))
                                     }
-                                    .foregroundColor(Color.primary.opacity(0.92))
-                                    .padding(.horizontal, 12).padding(.vertical, 10)
-                                    .background(accentName == option.rawValue ? option.color.opacity(0.22) : edgeColor.opacity(0.045), in: Capsule())
-                                    .overlay(Capsule().stroke(accentName == option.rawValue ? option.color.opacity(0.55) : edgeColor.opacity(0.10), lineWidth: 1))
+                                    .foregroundStyle(.primary)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 10)
+                                    .adaptiveTintedGlass(isActive ? option.color : .clear, in: Capsule())
                                 }
                                 .buttonStyle(GlassButtonStyle())
                             }
@@ -553,17 +585,22 @@ struct ContentView: View {
                     VStack(alignment: .leading, spacing: 13) {
                         settingHeading("УТИЛИТЫ", symbol: "wrench.and.screwdriver.fill")
                         utilityRow(title: "Подключить движок", detail: "Проверить системный канал", icon: "bolt.horizontal.circle.fill") {
-                            haptic(.light); model.connect()
+                            haptic(.light)
+                            model.connect()
                         }
                         settingsDivider
-                        utilityRow(title: "Очистить журнал", detail: "Удалить сохранённую диагностику", icon: "trash.slash.fill", tint: Color(red: 1, green: 0.58, blue: 0.60)) {
-                            haptic(.light); model.clearLogs()
+                        utilityRow(title: "Очистить журнал", detail: "Удалить сохранённую диагностику", icon: "trash.slash.fill", tint: Color(red: 1, green: 0.48, blue: 0.50)) {
+                            haptic(.light)
+                            model.clearLogs()
                         }
                     }
                 }
+
                 Text("AETHER WALLPAPER STUDIO  ·  BUILD \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—")")
                     .font(.system(size: 9, weight: .bold, design: .rounded))
-                    .foregroundColor(Color.primary.opacity(0.33)).frame(maxWidth: .infinity).padding(.vertical, 10)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
             }
             .padding(.bottom, 20)
         }
@@ -572,16 +609,18 @@ struct ContentView: View {
     private var logsScreen: some View {
         VStack(alignment: .leading, spacing: 14) {
             pageTitle("Журнал", subtitle: "Диагностика установки и PosterBoard")
+
             GlassCard {
                 ScrollView {
                     Text(model.logText.isEmpty ? "Пока пусто. После проверки или установки здесь появится журнал." : model.logText)
                         .font(.system(size: 11, weight: .regular, design: .monospaced))
-                        .foregroundColor(Color.primary.opacity(0.82))
+                        .foregroundStyle(.primary.opacity(0.86))
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .textSelection(.enabled)
                 }
                 .frame(maxHeight: .infinity)
             }
+
             Button {
                 haptic(.light)
                 UIPasteboard.general.string = model.logText
@@ -589,10 +628,10 @@ struct ContentView: View {
             } label: {
                 Label("Скопировать журнал", systemImage: "doc.on.doc.fill")
                     .font(.system(size: 13, weight: .semibold, design: .rounded))
-                    .foregroundColor(palette.secondary)
-                    .frame(maxWidth: .infinity).frame(height: 48)
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(edgeColor.opacity(colorScheme == .dark ? 0.14 : 0.09), lineWidth: 1))
+                    .foregroundStyle(palette.color)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 48)
+                    .adaptiveInteractiveGlass(in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
             .buttonStyle(GlassButtonStyle())
             .disabled(model.logText.isEmpty)
@@ -604,10 +643,10 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title)
                 .font(.largeTitle.weight(.bold))
-                .foregroundColor(.primary)
+                .foregroundStyle(.primary)
             Text(subtitle)
                 .font(.subheadline)
-                .foregroundColor(.secondary)
+                .foregroundStyle(.secondary)
         }
         .padding(.vertical, 8)
     }
@@ -615,7 +654,7 @@ struct ContentView: View {
     private func settingHeading(_ title: String, symbol: String) -> some View {
         Label(title, systemImage: symbol)
             .font(.system(size: 10, weight: .bold, design: .rounded))
-            .foregroundColor(palette.color)
+            .foregroundStyle(palette.color)
     }
 
     private func settingToggle(_ title: String, subtitle: String, icon: String, isOn: Binding<Bool>) -> some View {
@@ -623,19 +662,31 @@ struct ContentView: View {
     }
 
     private var settingsDivider: some View {
-        Rectangle().fill(edgeColor.opacity(colorScheme == .dark ? 0.08 : 0.09)).frame(height: 1).padding(.leading, 35)
+        Rectangle()
+            .fill(edgeColor.opacity(colorScheme == .dark ? 0.08 : 0.09))
+            .frame(height: 1)
+            .padding(.leading, 35)
     }
 
     private func utilityRow(title: String, detail: String, icon: String, tint: Color? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 12) {
-                Image(systemName: icon).font(.system(size: 16, weight: .semibold)).foregroundColor(tint ?? palette.secondary).frame(width: 23)
+                Image(systemName: icon)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(tint ?? palette.color)
+                    .frame(width: 23)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundColor(.primary)
-                    Text(detail).font(.system(size: 10, weight: .medium, design: .rounded)).foregroundColor(Color.primary.opacity(0.48))
+                    Text(title)
+                        .font(.system(size: 13, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.primary)
+                    Text(detail)
+                        .font(.system(size: 10, weight: .medium, design: .rounded))
+                        .foregroundStyle(.secondary)
                 }
                 Spacer()
-                Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundColor(Color.primary.opacity(0.35))
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(.tertiary)
             }
             .contentShape(Rectangle())
         }
@@ -645,13 +696,16 @@ struct ContentView: View {
     private func smallAction(title: String, icon: String, tint: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 8) {
-                Image(systemName: icon).font(.system(size: 12, weight: .semibold))
-                Text(title).font(.system(size: 11, weight: .semibold, design: .rounded)).lineLimit(1)
+                Image(systemName: icon)
+                    .font(.system(size: 12, weight: .semibold))
+                Text(title)
+                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                    .lineLimit(1)
             }
-            .foregroundColor(tint)
-            .frame(maxWidth: .infinity).frame(height: 46)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous).stroke(edgeColor.opacity(colorScheme == .dark ? 0.13 : 0.09), lineWidth: 1))
+            .foregroundStyle(tint)
+            .frame(maxWidth: .infinity)
+            .frame(height: 46)
+            .adaptiveInteractiveGlass(in: RoundedRectangle(cornerRadius: 15, style: .continuous))
         }
         .buttonStyle(GlassButtonStyle())
         .disabled(model.busy)
@@ -661,5 +715,4 @@ struct ContentView: View {
         guard hapticsEnabled else { return }
         UIImpactFeedbackGenerator(style: style).impactOccurred()
     }
-
 }
