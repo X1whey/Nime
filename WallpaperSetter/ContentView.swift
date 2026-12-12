@@ -236,7 +236,7 @@ struct ContentView: View {
                     }
                 }
                 .id(selectedTab)
-                .transition(.opacity.combined(with: .scale(scale: 0.985)))
+                .transition(.opacity.combined(with: .scale(scale: 0.99)))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 bottomBar
             }
