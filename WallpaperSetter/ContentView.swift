@@ -10,10 +10,10 @@ enum MainTab: String, CaseIterable {
 
     var icon: String {
         switch self {
-        case .home: return "photo.on.rectangle.angled"
-        case .engine: return "flame.fill"
-        case .settings: return "slider.horizontal.3"
-        case .logs: return "text.alignleft"
+        case .home: return "photo.on.rectangle"
+        case .engine: return "bolt.horizontal.circle"
+        case .settings: return "gearshape"
+        case .logs: return "doc.text"
         }
     }
 }
@@ -205,7 +205,6 @@ final class AppModel: ObservableObject {
 
 struct ContentView: View {
     @Environment(\.colorScheme) private var colorScheme
-    @Namespace private var tabAnimation
     @StateObject private var model = AppModel()
     @State private var showImporter = false
     @State private var selectedTab: MainTab = .home
@@ -227,22 +226,28 @@ struct ContentView: View {
             background
             VStack(spacing: 0) {
                 header
-                Group {
-                    switch selectedTab {
-                    case .home: homeScreen
-                    case .engine: engineScreen
-                    case .settings: settingsScreen
-                    case .logs: logsScreen
-                    }
+                    .padding(.horizontal, 18)
+                    .padding(.top, 8)
+                TabView(selection: $selectedTab) {
+                    homeScreen
+                        .padding(.horizontal, 18)
+                        .tabItem { Label(MainTab.home.rawValue, systemImage: MainTab.home.icon) }
+                        .tag(MainTab.home)
+                    engineScreen
+                        .padding(.horizontal, 18)
+                        .tabItem { Label(MainTab.engine.rawValue, systemImage: MainTab.engine.icon) }
+                        .tag(MainTab.engine)
+                    settingsScreen
+                        .padding(.horizontal, 18)
+                        .tabItem { Label(MainTab.settings.rawValue, systemImage: MainTab.settings.icon) }
+                        .tag(MainTab.settings)
+                    logsScreen
+                        .padding(.horizontal, 18)
+                        .tabItem { Label(MainTab.logs.rawValue, systemImage: MainTab.logs.icon) }
+                        .tag(MainTab.logs)
                 }
-                .id(selectedTab)
-                .transition(.opacity.combined(with: .scale(scale: 0.99)))
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                bottomBar
+                .tint(palette.color)
             }
-            .padding(.horizontal, 18)
-            .padding(.top, 8)
-            .padding(.bottom, 8)
         }
         .animation(.spring(response: 0.36, dampingFraction: 0.84), value: model.busy)
         .animation(.easeInOut(duration: 0.28), value: model.importedName)
@@ -277,67 +282,48 @@ struct ContentView: View {
         } message: {
             Text("Это удалит дескрипторы обоев из поддерживаемых разделов PosterBoard")
         }
+        .onChange(of: selectedTab) { _ in
+            selectionHaptic()
+        }
         .onChange(of: saveLogs) { enabled in
             if !enabled { UserDefaults.standard.removeObject(forKey: "savedLogs") }
         }
     }
 
     private var background: some View {
-        ZStack {
-            Color(uiColor: colorScheme == .dark ? .systemBackground : .systemGroupedBackground)
-            LinearGradient(
-                colors: colorScheme == .dark
-                    ? [Color(red: 0.045, green: 0.075, blue: 0.16), Color(red: 0.012, green: 0.02, blue: 0.055)]
-                    : [Color(uiColor: .systemBackground), Color(uiColor: .secondarySystemBackground)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-            RadialGradient(colors: [palette.color.opacity(colorScheme == .dark ? 0.22 : 0.11), .clear], center: .topTrailing, startRadius: 0, endRadius: 390)
-            RadialGradient(colors: [palette.secondary.opacity(colorScheme == .dark ? 0.12 : 0.08), .clear], center: .bottomLeading, startRadius: 0, endRadius: 340)
-        }
-        .ignoresSafeArea()
+        Color(uiColor: .systemGroupedBackground).ignoresSafeArea()
     }
 
     private var header: some View {
-        GlassNavigationBar {
-            HStack(spacing: 11) {
-                Image("Mascot")
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: 42, height: 42)
-                    .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).stroke(edgeColor.opacity(colorScheme == .dark ? 0.18 : 0.10), lineWidth: 1))
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("AETHER")
-                        .font(.system(size: 12, weight: .black, design: .rounded))
-                        .tracking(1.8)
-                        .foregroundColor(.primary)
-                    Text("Wallpaper Studio")
-                        .font(.system(size: 10, weight: .medium, design: .rounded))
-                        .foregroundColor(Color.primary.opacity(0.52))
-                }
-                Spacer()
-                HStack(spacing: 6) {
-                    Circle().fill(model.busy ? palette.color : Color.green.opacity(0.9)).frame(width: 6, height: 6)
-                    Text(model.busy ? "РАБОТАЮ" : (model.importedName == nil ? "ГОТОВО К ИМПОРТУ" : "АРХИВ ВЫБРАН"))
-                        .font(.system(size: 8, weight: .bold, design: .rounded))
-                        .tracking(0.7)
-                        .foregroundColor(Color.primary.opacity(0.68))
-                }
-                .padding(.horizontal, 10).padding(.vertical, 8)
-                .background(.ultraThinMaterial, in: Capsule())
-                .overlay(Capsule().stroke(edgeColor.opacity(colorScheme == .dark ? 0.10 : 0.07), lineWidth: 1))
+        HStack(spacing: 10) {
+            Image("Mascot")
+                .resizable()
+                .scaledToFill()
+                .frame(width: 36, height: 36)
+                .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+            VStack(alignment: .leading, spacing: 1) {
+                Text("AETHER")
+                    .font(.system(size: 13, weight: .bold))
+                    .tracking(1.2)
+                    .foregroundColor(.primary)
+                Text("Wallpaper Studio")
+                    .font(.caption2)
+                    .foregroundColor(.secondary)
             }
+            Spacer()
+            Circle()
+                .fill(model.busy ? palette.color : Color.green)
+                .frame(width: 8, height: 8)
+                .accessibilityLabel(model.busy ? "Идёт операция" : "Готово к импорту")
         }
-        .padding(.top, 6)
-        .padding(.bottom, 12)
+        .padding(.vertical, 8)
     }
 
     private var homeScreen: some View {
         ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("ТВОЯ КОЛЛЕКЦИЯ")
+                    Text("КОЛЛЕКЦИЯ")
                         .font(.system(size: 10, weight: .bold, design: .rounded))
                         .foregroundColor(palette.color)
                     Text("Твои обои")
@@ -376,10 +362,8 @@ struct ContentView: View {
                             .foregroundColor(Color(red: 0.07, green: 0.11, blue: 0.16).opacity(0.85))
                     }
                     .padding(.horizontal, 16)
-                    .frame(maxWidth: .infinity, minHeight: 92)
-                    .background(LinearGradient(colors: [palette.secondary, palette.color], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(.white.opacity(0.45), lineWidth: 1))
-                    .shadow(color: palette.color.opacity(0.20), radius: 22, y: 8)
+                    .frame(maxWidth: .infinity, minHeight: 76)
+                    .background(palette.color, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
                 .buttonStyle(GlassButtonStyle())
                 .disabled(model.busy)
@@ -387,7 +371,7 @@ struct ContentView: View {
 
                 HStack(alignment: .firstTextBaseline) {
                     Text("Мои обои")
-                        .font(.system(size: 24, weight: .bold, design: .rounded))
+                        .font(.title2.weight(.bold))
                         .foregroundColor(.primary)
                     Spacer()
                     Text(model.importedName == nil ? "0 ФАЙЛОВ" : "1 ФАЙЛ")
@@ -428,12 +412,7 @@ struct ContentView: View {
                     }
                     .frame(maxWidth: .infinity)
                     .frame(height: 178)
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 25, style: .continuous))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 25, style: .continuous)
-                            .stroke(LinearGradient(colors: [edgeColor.opacity(colorScheme == .dark ? 0.18 : 0.10), edgeColor.opacity(0.035)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
-                    }
-                    .shadow(color: .black.opacity(0.12), radius: 18, y: 9)
+                    .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
 
                 if !model.summary.isEmpty {
@@ -460,7 +439,7 @@ struct ContentView: View {
                         .foregroundColor(Color(red: 0.07, green: 0.11, blue: 0.16))
                         .padding(.horizontal, 17)
                         .frame(height: 54)
-                        .background(LinearGradient(colors: [palette.secondary, palette.color], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .background(palette.color, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
                     .buttonStyle(GlassButtonStyle())
                     .disabled(model.busy)
@@ -532,7 +511,7 @@ struct ContentView: View {
                         .font(.system(size: 13, weight: .bold, design: .rounded))
                         .foregroundColor(Color(red: 0.07, green: 0.11, blue: 0.16))
                         .frame(maxWidth: .infinity).frame(height: 50)
-                        .background(LinearGradient(colors: [palette.secondary, palette.color], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 17, style: .continuous))
+                        .background(palette.color, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
                 .buttonStyle(GlassButtonStyle())
                 .disabled(model.busy)
@@ -678,23 +657,14 @@ struct ContentView: View {
         .padding(.bottom, 16)
     }
 
-    private var bottomBar: some View {
-        GlassTabBar(
-            selection: $selectedTab,
-            accent: palette.color,
-            onSelection: selectionHaptic,
-            onImport: {
-                haptic(.light)
-                showImporter = true
-            },
-            importDisabled: model.busy
-        )
-    }
-
     private func pageTitle(_ title: String, subtitle: String) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(title).font(.system(size: 27, weight: .bold, design: .rounded)).foregroundColor(.primary)
-            Text(subtitle).font(.system(size: 12, weight: .medium, design: .rounded)).foregroundColor(Color.primary.opacity(0.55))
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.largeTitle.weight(.bold))
+                .foregroundColor(.primary)
+            Text(subtitle)
+                .font(.subheadline)
+                .foregroundColor(.secondary)
         }
         .padding(.vertical, 8)
     }
