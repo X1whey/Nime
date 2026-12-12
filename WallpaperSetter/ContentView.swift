@@ -204,6 +204,7 @@ final class AppModel: ObservableObject {
 }
 
 struct ContentView: View {
+    @Namespace private var tabAnimation
     @StateObject private var model = AppModel()
     @State private var showImporter = false
     @State private var selectedTab: MainTab = .home
@@ -237,11 +238,22 @@ struct ContentView: View {
             .padding(.bottom, 8)
         }
         .preferredColorScheme(.dark)
-        .fileImporter(isPresented: $showImporter, allowedContentTypes: [.data, .zip], allowsMultipleSelection: false) { result in
-            switch result {
-            case .success(let urls): if let first = urls.first { model.take(file: first) }
-            case .failure(let error): model.append("выбор файла: \(error.localizedDescription)")
+        .animation(.spring(response: 0.36, dampingFraction: 0.84), value: model.busy)
+        .animation(.easeInOut(duration: 0.28), value: model.importedName)
+        .sheet(isPresented: $showImporter) {
+            TendiesDocumentPicker { selection in
+                showImporter = false
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                    switch selection {
+                    case .selected(let url): model.take(file: url)
+                    case .failed(let error):
+                        model.summary = "Не удалось открыть файл: \(error.localizedDescription)"
+                        model.append("выбор файла: \(error.localizedDescription)")
+                    case .cancelled: break
+                    }
+                }
             }
+            .ignoresSafeArea()
         }
         .alert("Открыть Wallpaper Studio", isPresented: $model.showRefreshHelp) {
             Button("Открыть PosterBoard") {
@@ -251,13 +263,13 @@ struct ContentView: View {
             }
             Button("Позже", role: .cancel) { }
         } message: {
-            Text("После запуска закрой PosterBoard через переключатель приложений и открой галерею обоев удержанием экрана блокировки. Перезагрузка всего устройства не нужна. Если кэш не обновился, может понадобиться респринг SpringBoard.")
+            Text("После запуска закрой PosterBoard через переключатель приложений и открой галерею обоев удержанием экрана блокировки. Перезагрузка всего устройства не нужна. Если кэш не обновился, может понадобиться респринг SpringBoard")
         }
         .confirmationDialog("Удалить все сторонние дескрипторы?", isPresented: $showResetConfirmation, titleVisibility: .visible) {
             Button("Очистить галерею", role: .destructive) { haptic(.heavy); model.reset() }
             Button("Отмена", role: .cancel) { }
         } message: {
-            Text("Это удалит дескрипторы обоев из поддерживаемых разделов PosterBoard.")
+            Text("Это удалит дескрипторы обоев из поддерживаемых разделов PosterBoard")
         }
         .onChange(of: saveLogs) { enabled in
             if !enabled { UserDefaults.standard.removeObject(forKey: "savedLogs") }
@@ -267,9 +279,10 @@ struct ContentView: View {
     private var background: some View {
         ZStack {
             Color(red: 0.025, green: 0.035, blue: 0.055)
-            LinearGradient(colors: [Color(red: 0.09, green: 0.12, blue: 0.18).opacity(0.62), .clear], startPoint: .topLeading, endPoint: .center)
-            Circle().fill(palette.color.opacity(0.17)).frame(width: 280, height: 280).blur(radius: 110).offset(x: 170, y: -330)
-            Circle().fill(palette.secondary.opacity(0.10)).frame(width: 250, height: 250).blur(radius: 110).offset(x: -170, y: 110)
+            LinearGradient(colors: [Color(red: 0.09, green: 0.12, blue: 0.18).opacity(0.74), .clear], startPoint: .topLeading, endPoint: .center)
+            RadialGradient(colors: [palette.color.opacity(0.17), .clear], center: .topTrailing, startRadius: 12, endRadius: 370)
+            Circle().fill(palette.color.opacity(0.12)).frame(width: 250, height: 250).blur(radius: 100).offset(x: 180, y: -285)
+            Circle().fill(palette.secondary.opacity(0.09)).frame(width: 230, height: 230).blur(radius: 105).offset(x: -175, y: 125)
         }
         .ignoresSafeArea()
     }
@@ -282,31 +295,26 @@ struct ContentView: View {
                 .frame(width: 42, height: 42)
                 .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).stroke(.white.opacity(0.18), lineWidth: 1))
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text("AETHER")
                     .font(.system(size: 12, weight: .black, design: .rounded))
+                    .tracking(1.8)
                     .foregroundColor(.white)
                 Text("Wallpaper Studio")
                     .font(.system(size: 10, weight: .medium, design: .rounded))
-                    .foregroundColor(.white.opacity(0.5))
+                    .foregroundColor(.white.opacity(0.52))
             }
             Spacer()
-            Text("iOS 15 – 27.3")
-                .font(.system(size: 9, weight: .medium, design: .monospaced))
-                .foregroundColor(.white.opacity(0.46))
-            Button {
-                haptic(.light)
-                selectedTab = .settings
-            } label: {
-                Image(systemName: "gearshape.fill")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundColor(palette.secondary)
-                    .frame(width: 36, height: 36)
-                    .background(.ultraThinMaterial, in: Circle())
-                    .overlay(Circle().stroke(.white.opacity(0.14), lineWidth: 1))
+            HStack(spacing: 6) {
+                Circle().fill(model.busy ? palette.color : Color.green.opacity(0.9)).frame(width: 6, height: 6)
+                Text(model.busy ? "РАБОТАЮ" : "ГОТОВО К ИМПОРТУ")
+                    .font(.system(size: 8, weight: .bold, design: .rounded))
+                    .tracking(0.7)
+                    .foregroundColor(.white.opacity(0.68))
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Настройки")
+            .padding(.horizontal, 10).padding(.vertical, 8)
+            .background(.white.opacity(0.055), in: Capsule())
+            .overlay(Capsule().stroke(.white.opacity(0.09), lineWidth: 1))
         }
         .padding(.top, 6)
         .padding(.bottom, 12)
@@ -319,10 +327,10 @@ struct ContentView: View {
                     Text("ТВОЯ КОЛЛЕКЦИЯ")
                         .font(.system(size: 10, weight: .bold, design: .rounded))
                         .foregroundColor(palette.color)
-                    Text("Твои обои.")
+                    Text("Твои обои")
                         .font(.system(size: 35, weight: .heavy, design: .rounded))
                         .foregroundColor(.white)
-                    Text("Импортируй и применяй обои в формате .tendies.")
+                    Text("Импортируй и применяй обои в формате .tendies")
                         .font(.system(size: 14, weight: .medium, design: .rounded))
                         .lineSpacing(3)
                         .foregroundColor(.white.opacity(0.52))
@@ -407,8 +415,12 @@ struct ContentView: View {
                     }
                     .frame(maxWidth: .infinity)
                     .frame(height: 178)
-                    .background(Color.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 25, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 25, style: .continuous).stroke(.white.opacity(0.08), lineWidth: 1))
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 25, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 25, style: .continuous)
+                            .stroke(LinearGradient(colors: [.white.opacity(0.18), .white.opacity(0.035)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
+                    }
+                    .shadow(color: .black.opacity(0.12), radius: 18, y: 9)
                 }
 
                 if !model.summary.isEmpty {
@@ -493,7 +505,7 @@ struct ContentView: View {
                             }
                             Spacer()
                         }
-                        Text("На iOS 27.2 используется class-7 App Group. Для него entitlement должен быть включён в подпись приложения.")
+                        Text("На iOS 27.2 используется class-7 App Group. Для него entitlement должен быть включён в подпись приложения")
                             .font(.system(size: 11, weight: .medium, design: .rounded))
                             .foregroundColor(.white.opacity(0.54))
                             .fixedSize(horizontal: false, vertical: true)
@@ -514,7 +526,7 @@ struct ContentView: View {
                 GlassPanel {
                     VStack(alignment: .leading, spacing: 11) {
                         settingHeading("POSTERBOARD", symbol: "rectangle.stack.fill")
-                        Text("После установки открой PosterBoard, закрой его через переключатель приложений и открой галерею обоев на экране блокировки. Полная перезагрузка устройства не требуется.")
+                        Text("После установки открой PosterBoard, закрой его через переключатель приложений и открой галерею обоев на экране блокировки. Полная перезагрузка устройства не требуется")
                             .font(.system(size: 11, weight: .medium, design: .rounded))
                             .foregroundColor(.white.opacity(0.58))
                             .fixedSize(horizontal: false, vertical: true)
@@ -638,7 +650,7 @@ struct ContentView: View {
             ForEach(MainTab.allCases, id: \.self) { tab in
                 Button {
                     selectionHaptic()
-                    withAnimation(.easeOut(duration: 0.18)) { selectedTab = tab }
+                    withAnimation(.spring(response: 0.38, dampingFraction: 0.78)) { selectedTab = tab }
                 } label: {
                     VStack(spacing: 5) {
                         Image(systemName: tab.icon).font(.system(size: 16, weight: .semibold))
@@ -646,15 +658,47 @@ struct ContentView: View {
                     }
                     .foregroundColor(selectedTab == tab ? palette.secondary : .white.opacity(0.45))
                     .frame(maxWidth: .infinity).frame(height: 53)
-                    .background(selectedTab == tab ? palette.color.opacity(0.16) : .clear, in: Capsule())
+                    .background {
+                        if selectedTab == tab {
+                            if #available(iOS 26.0, *) {
+                                Capsule().fill(.white.opacity(0.10))
+                                    .overlay(Capsule().stroke(.white.opacity(0.18), lineWidth: 1))
+                                    .glassEffect(.regular.tint(palette.color.opacity(0.16)).interactive(), in: Capsule())
+                                    .matchedGeometryEffect(id: "activeTabGlass", in: tabAnimation)
+                            } else {
+                                Capsule().fill(palette.color.opacity(0.16))
+                                    .overlay(Capsule().stroke(.white.opacity(0.18), lineWidth: 1))
+                                    .matchedGeometryEffect(id: "activeTabGlass", in: tabAnimation)
+                            }
+                        }
+                    }
                 }
                 .buttonStyle(.plain)
+                .contextMenu {
+                    ForEach(MainTab.allCases, id: \.self) { destination in
+                        Button {
+                            selectionHaptic()
+                            withAnimation(.spring(response: 0.38, dampingFraction: 0.78)) { selectedTab = destination }
+                        } label: {
+                            Label(destination.rawValue, systemImage: destination.icon)
+                        }
+                    }
+                }
             }
         }
         .padding(5)
-        .background(.ultraThinMaterial, in: Capsule())
-        .overlay(Capsule().stroke(.white.opacity(0.15), lineWidth: 1))
-        .shadow(color: .black.opacity(0.20), radius: 18, y: 8)
+        .background {
+            if #available(iOS 26.0, *) {
+                Capsule().fill(.white.opacity(0.08))
+                    .glassEffect(.regular, in: Capsule())
+            } else {
+                Capsule().fill(.ultraThinMaterial)
+            }
+        }
+        .overlay {
+            Capsule().stroke(LinearGradient(colors: [.white.opacity(0.22), .white.opacity(0.055)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
+        }
+        .shadow(color: .black.opacity(0.24), radius: 22, y: 10)
     }
 
     private func pageTitle(_ title: String, subtitle: String) -> some View {
