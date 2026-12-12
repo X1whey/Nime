@@ -2,22 +2,6 @@ import SwiftUI
 import UniformTypeIdentifiers
 import UIKit
 
-enum MainTab: String, CaseIterable {
-    case home = "Обои"
-    case engine = "Движок"
-    case settings = "Настройки"
-    case logs = "Журнал"
-
-    var icon: String {
-        switch self {
-        case .home: return "photo.on.rectangle"
-        case .engine: return "bolt.horizontal.circle"
-        case .settings: return "gearshape"
-        case .logs: return "doc.text"
-        }
-    }
-}
-
 private enum AccentPalette: String, CaseIterable, Identifiable {
     case ice = "Лёд"
     case sunset = "Закат"
@@ -226,28 +210,24 @@ struct ContentView: View {
             background
             VStack(spacing: 0) {
                 header
-                    .padding(.horizontal, 18)
+                    .padding(.horizontal, 20)
                     .padding(.top, 8)
-                TabView(selection: $selectedTab) {
-                    homeScreen
-                        .padding(.horizontal, 18)
-                        .tabItem { Label(MainTab.home.rawValue, systemImage: MainTab.home.icon) }
-                        .tag(MainTab.home)
-                    engineScreen
-                        .padding(.horizontal, 18)
-                        .tabItem { Label(MainTab.engine.rawValue, systemImage: MainTab.engine.icon) }
-                        .tag(MainTab.engine)
-                    settingsScreen
-                        .padding(.horizontal, 18)
-                        .tabItem { Label(MainTab.settings.rawValue, systemImage: MainTab.settings.icon) }
-                        .tag(MainTab.settings)
-                    logsScreen
-                        .padding(.horizontal, 18)
-                        .tabItem { Label(MainTab.logs.rawValue, systemImage: MainTab.logs.icon) }
-                        .tag(MainTab.logs)
+                Group {
+                    switch selectedTab {
+                    case .home: homeScreen
+                    case .engine: engineScreen
+                    case .settings: settingsScreen
+                    case .logs: logsScreen
+                    }
                 }
-                .tint(palette.color)
+                .id(selectedTab)
+                .transition(.opacity)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+        }
+        .tint(palette.color)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            LiquidGlassTabBar(selection: $selectedTab, tint: palette.color, hapticsEnabled: hapticsEnabled)
         }
         .animation(.spring(response: 0.36, dampingFraction: 0.84), value: model.busy)
         .animation(.easeInOut(duration: 0.28), value: model.importedName)
@@ -282,9 +262,6 @@ struct ContentView: View {
         } message: {
             Text("Это удалит дескрипторы обоев из поддерживаемых разделов PosterBoard")
         }
-        .onChange(of: selectedTab) { _ in
-            selectionHaptic()
-        }
         .onChange(of: saveLogs) { enabled in
             if !enabled { UserDefaults.standard.removeObject(forKey: "savedLogs") }
         }
@@ -295,28 +272,7 @@ struct ContentView: View {
     }
 
     private var header: some View {
-        HStack(spacing: 10) {
-            Image("Mascot")
-                .resizable()
-                .scaledToFill()
-                .frame(width: 36, height: 36)
-                .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
-            VStack(alignment: .leading, spacing: 1) {
-                Text("AETHER")
-                    .font(.system(size: 13, weight: .bold))
-                    .tracking(1.2)
-                    .foregroundColor(.primary)
-                Text("Wallpaper Studio")
-                    .font(.caption2)
-                    .foregroundColor(.secondary)
-            }
-            Spacer()
-            Circle()
-                .fill(model.busy ? palette.color : Color.green)
-                .frame(width: 8, height: 8)
-                .accessibilityLabel(model.busy ? "Идёт операция" : "Готово к импорту")
-        }
-        .padding(.vertical, 8)
+        GlassNavigation(title: "AETHER", subtitle: "Wallpaper Studio", isBusy: model.busy)
     }
 
     private var homeScreen: some View {
@@ -337,35 +293,28 @@ struct ContentView: View {
                 }
                 .padding(.top, 10)
 
-                Button {
+                GlassButton(prominent: true) {
                     haptic(.light)
                     showImporter = true
                 } label: {
                     HStack(spacing: 15) {
                         Image(systemName: "plus")
-                            .font(.system(size: 22, weight: .bold))
-                            .foregroundColor(Color(red: 0.07, green: 0.11, blue: 0.16))
-                            .frame(width: 52, height: 52)
-                            .background(.white.opacity(0.83), in: RoundedRectangle(cornerRadius: 17, style: .continuous))
-                        VStack(alignment: .leading, spacing: 5) {
+                            .font(.system(size: 20, weight: .semibold))
+                        VStack(alignment: .leading, spacing: 4) {
                             Text(model.importedName == nil ? "Импортировать .tendies" : "Выбрать другой файл")
-                                .font(.system(size: 15, weight: .bold, design: .rounded))
-                                .foregroundColor(Color(red: 0.07, green: 0.11, blue: 0.16))
+                                .font(.system(size: 15, weight: .semibold))
                             Text(model.importedName ?? "Выбрать файл из «Файлов»")
-                                .font(.system(size: 11, weight: .medium, design: .rounded))
-                                .foregroundColor(Color(red: 0.12, green: 0.19, blue: 0.27).opacity(0.76))
+                                .font(.system(size: 11, weight: .medium))
                                 .lineLimit(1)
+                                .opacity(0.8)
                         }
                         Spacer(minLength: 0)
                         Image(systemName: "arrow.up.right")
-                            .font(.system(size: 16, weight: .bold))
-                            .foregroundColor(Color(red: 0.07, green: 0.11, blue: 0.16).opacity(0.85))
+                            .font(.system(size: 15, weight: .semibold))
                     }
-                    .padding(.horizontal, 16)
-                    .frame(maxWidth: .infinity, minHeight: 76)
-                    .background(palette.color, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .frame(maxWidth: .infinity, minHeight: 66)
+                    .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                 }
-                .buttonStyle(GlassButtonStyle())
                 .disabled(model.busy)
                 .opacity(model.busy ? 0.60 : 1)
 
@@ -381,7 +330,7 @@ struct ContentView: View {
                 .padding(.top, 1)
 
                 if let name = model.importedName {
-                    GlassSurface {
+                    GlassCard {
                         HStack(spacing: 13) {
                             Image(systemName: "doc.zipper")
                                 .font(.system(size: 20, weight: .semibold))
@@ -480,7 +429,7 @@ struct ContentView: View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 17) {
                 pageTitle("Системный доступ", subtitle: "Диагностика движка и PosterBoard")
-                GlassSurface {
+                GlassCard {
                     VStack(alignment: .leading, spacing: 14) {
                         settingHeading("СОСТОЯНИЕ", symbol: "bolt.horizontal.circle.fill")
                         HStack(spacing: 12) {
@@ -515,7 +464,7 @@ struct ContentView: View {
                 }
                 .buttonStyle(GlassButtonStyle())
                 .disabled(model.busy)
-                GlassSurface {
+                GlassCard {
                     VStack(alignment: .leading, spacing: 11) {
                         settingHeading("POSTERBOARD", symbol: "rectangle.stack.fill")
                         Text("После установки открой PosterBoard, закрой его через переключатель приложений и открой галерею обоев на экране блокировки. Полная перезагрузка устройства не требуется")
@@ -550,7 +499,7 @@ struct ContentView: View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 17) {
                 pageTitle("Настройки", subtitle: "Подстрой приложение под себя")
-                GlassSurface {
+                GlassCard {
                     VStack(alignment: .leading, spacing: 11) {
                         settingHeading("ДВИЖОК УСТАНОВКИ", symbol: "cpu.fill")
                         Picker("Движок", selection: $installEngineRaw) {
@@ -570,7 +519,7 @@ struct ContentView: View {
                         }
                     }
                 }
-                GlassSurface {
+                GlassCard {
                     VStack(alignment: .leading, spacing: 15) {
                         settingHeading("ЦВЕТ ИНТЕРФЕЙСА", symbol: "paintpalette.fill")
                         HStack(spacing: 10) {
@@ -594,7 +543,7 @@ struct ContentView: View {
                     }
                 }
 
-                GlassSurface {
+                GlassCard {
                     VStack(spacing: 0) {
                         settingToggle("Тактильный отклик", subtitle: "Лёгкая вибрация кнопок", icon: "waveform", isOn: $hapticsEnabled)
                         settingsDivider
@@ -606,7 +555,7 @@ struct ContentView: View {
                     }
                 }
 
-                GlassSurface {
+                GlassCard {
                     VStack(alignment: .leading, spacing: 13) {
                         settingHeading("УТИЛИТЫ", symbol: "wrench.and.screwdriver.fill")
                         utilityRow(title: "Подключить движок", detail: "Проверить системный канал", icon: "bolt.horizontal.circle.fill") {
@@ -629,7 +578,7 @@ struct ContentView: View {
     private var logsScreen: some View {
         VStack(alignment: .leading, spacing: 14) {
             pageTitle("Журнал", subtitle: "Диагностика установки и PosterBoard")
-            GlassSurface {
+            GlassCard {
                 ScrollView {
                     Text(model.logText.isEmpty ? "Пока пусто. После проверки или установки здесь появится журнал." : model.logText)
                         .font(.system(size: 11, weight: .regular, design: .monospaced))
@@ -719,8 +668,4 @@ struct ContentView: View {
         UIImpactFeedbackGenerator(style: style).impactOccurred()
     }
 
-    private func selectionHaptic() {
-        guard hapticsEnabled else { return }
-        UISelectionFeedbackGenerator().selectionChanged()
-    }
 }
