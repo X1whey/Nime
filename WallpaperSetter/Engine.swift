@@ -27,6 +27,9 @@ enum Engine {
             let control = d["control"] as? String ?? "?"
             return (true, "канал открыт (\(real ? "реальный протокол" : "локальный протокол")), контроль: \(control)")
         }
+        if hd_kamui_has_app_group() {
+            return (true, "legacy VoiceShortcuts helper не ответил; доступ к контейнеру будет пробоваться через KAMUI class-7 App Group")
+        }
         return (false, d["error"] as? String ?? "сервис не ответил")
     }
 
