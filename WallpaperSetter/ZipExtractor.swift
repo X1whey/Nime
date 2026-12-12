@@ -37,7 +37,7 @@ enum ZipExtractor {
         let (data, entries) = try checkedArchive(archive)
         let fm = FileManager.default
         try fm.createDirectory(at: destination, withIntermediateDirectories: true)
-        let base = destination.standardizedFileURL.path
+        let rootComponents = destination.standardizedFileURL.pathComponents
         var extractedCount = 0
 
         for entry in entries {
@@ -46,8 +46,16 @@ enum ZipExtractor {
             if name.isEmpty || name.hasPrefix("__MACOSX/") || name.hasSuffix("/") { continue }
             guard !name.split(separator: "/").contains("..") else { continue }
 
-            let target = destination.appendingPathComponent(name)
-            guard target.standardizedFileURL.path.hasPrefix(base + "/") else { continue }
+            // Append one component at a time and compare path components. String-prefix
+            // containment fails for URLs with a trailing slash (and can admit sibling paths).
+            let target = name.split(separator: "/").reduce(destination) { partial, component in
+                partial.appendingPathComponent(String(component))
+            }
+            let targetComponents = target.standardizedFileURL.pathComponents
+            guard targetComponents.count > rootComponents.count,
+                  targetComponents.starts(with: rootComponents) else {
+                throw ZipError.broken("путь «\(name)» выходит за пределы каталога распаковки")
+            }
             try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
 
             let payload = try rawPayload(data, entry: entry)
