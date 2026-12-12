@@ -223,12 +223,10 @@ struct ContentView: View {
                 .id(selectedTab)
                 .transition(.opacity)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                LiquidGlassTabBar(selection: $selectedTab, tint: palette.color, hapticsEnabled: hapticsEnabled)
             }
         }
         .tint(palette.color)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            LiquidGlassTabBar(selection: $selectedTab, tint: palette.color, hapticsEnabled: hapticsEnabled)
-        }
         .animation(.spring(response: 0.36, dampingFraction: 0.84), value: model.busy)
         .animation(.easeInOut(duration: 0.28), value: model.importedName)
         .sheet(isPresented: $showImporter) {
@@ -348,20 +346,21 @@ struct ContentView: View {
                         }
                     }
                 } else {
-                    VStack(spacing: 14) {
-                        Image(systemName: "square.3.layers.3d")
-                            .font(.system(size: 34, weight: .light))
-                            .foregroundColor(palette.color)
-                        Text("Здесь пока пусто")
-                            .font(.system(size: 16, weight: .semibold, design: .rounded))
-                            .foregroundColor(Color.primary.opacity(0.9))
-                        Text("Добавь первый набор обоев")
-                            .font(.system(size: 11, weight: .medium, design: .rounded))
-                            .foregroundColor(Color.primary.opacity(0.42))
+                    GlassCard {
+                        VStack(spacing: 12) {
+                            Image(systemName: "square.3.layers.3d")
+                                .font(.system(size: 32, weight: .light))
+                                .foregroundColor(palette.color)
+                            Text("Здесь пока пусто")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundColor(.primary)
+                            Text("Добавь первый набор обоев")
+                                .font(.system(size: 12, weight: .regular))
+                                .foregroundColor(.secondary)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 150)
                     }
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 178)
-                    .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
 
                 if !model.summary.isEmpty {
@@ -373,24 +372,21 @@ struct ContentView: View {
                 }
 
                 if model.importedName != nil {
-                    Button {
+                    GlassButton(prominent: true) {
                         haptic(.medium)
                         model.install(openPosterBoardAfterward: autoOpenPosterBoard, engine: installEngine)
                     } label: {
                         HStack(spacing: 10) {
-                            if model.busy { ProgressView().tint(Color(red: 0.07, green: 0.11, blue: 0.16)) }
+                            if model.busy { ProgressView() }
                             else { Image(systemName: "sparkles.rectangle.stack.fill") }
                             Text(model.busy ? "Устанавливаю…" : "Применить обои")
-                                .font(.system(size: 14, weight: .bold, design: .rounded))
+                                .font(.system(size: 14, weight: .semibold))
                             Spacer()
-                            Image(systemName: "arrow.right").font(.system(size: 13, weight: .bold))
+                            Image(systemName: "arrow.right").font(.system(size: 13, weight: .semibold))
                         }
-                        .foregroundColor(Color(red: 0.07, green: 0.11, blue: 0.16))
-                        .padding(.horizontal, 17)
-                        .frame(height: 54)
-                        .background(palette.color, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .frame(maxWidth: .infinity, minHeight: 54)
+                        .contentShape(Capsule())
                     }
-                    .buttonStyle(GlassButtonStyle())
                     .disabled(model.busy)
                 }
 
@@ -452,17 +448,15 @@ struct ContentView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                Button {
+                GlassButton(prominent: true) {
                     haptic(.light)
                     model.connect()
                 } label: {
                     Label(model.busy ? "Проверяю…" : "Проверить подключение", systemImage: "bolt.fill")
-                        .font(.system(size: 13, weight: .bold, design: .rounded))
-                        .foregroundColor(Color(red: 0.07, green: 0.11, blue: 0.16))
-                        .frame(maxWidth: .infinity).frame(height: 50)
-                        .background(palette.color, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .font(.system(size: 14, weight: .semibold))
+                        .frame(maxWidth: .infinity, minHeight: 50)
+                        .contentShape(Capsule())
                 }
-                .buttonStyle(GlassButtonStyle())
                 .disabled(model.busy)
                 GlassCard {
                     VStack(alignment: .leading, spacing: 11) {

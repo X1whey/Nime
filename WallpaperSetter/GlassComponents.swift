@@ -1,24 +1,39 @@
 import SwiftUI
 import UIKit
 
-/// Shared view helpers for adaptive Liquid Glass with an iOS 15-compatible fallback.
+/// Adaptive Liquid Glass surface for grouped content. Older iOS versions use the native material fallback.
 struct GlassCard<Content: View>: View {
-    var cornerRadius: CGFloat = 18
+    var cornerRadius: CGFloat = 20
     var inset: CGFloat = 16
     let content: Content
+    @Environment(\.colorScheme) private var colorScheme
 
-    init(cornerRadius: CGFloat = 18, inset: CGFloat = 16, @ViewBuilder content: () -> Content) {
+    init(cornerRadius: CGFloat = 20, inset: CGFloat = 16, @ViewBuilder content: () -> Content) {
         self.cornerRadius = cornerRadius
         self.inset = inset
         self.content = content()
+    }
+
+    private var shape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
     }
 
     var body: some View {
         content
             .padding(inset)
             .background {
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .fill(Color(uiColor: .secondarySystemGroupedBackground))
+                if #available(iOS 26.0, *) {
+                    shape.fill(.clear).glassEffect(.regular, in: shape)
+                } else {
+                    shape.fill(.ultraThinMaterial)
+                }
+            }
+            .overlay {
+                shape.strokeBorder(
+                    Color.primary.opacity(colorScheme == .dark ? 0.13 : 0.08),
+                    lineWidth: 0.75
+                )
+                .allowsHitTesting(false)
             }
     }
 }
@@ -49,7 +64,7 @@ struct GlassToggleRow: View {
 }
 
 extension View {
-    /// Applies Apple's native material on iOS 26+, with a material fallback on older systems.
+    /// Liquid Glass on iOS 26+, with a system material fallback on iOS 15–25.
     @ViewBuilder
     func adaptiveGlass<S: Shape>(in shape: S = Capsule()) -> some View {
         if #available(iOS 26.0, *) {
@@ -60,13 +75,9 @@ extension View {
     }
 
     @ViewBuilder
-    func adaptiveInteractiveGlass<S: Shape>(in shape: S = Capsule(), tint: Color? = nil) -> some View {
+    func adaptiveInteractiveGlass<S: Shape>(in shape: S = Capsule()) -> some View {
         if #available(iOS 26.0, *) {
-            if let tint {
-                self.glassEffect(.clear.tint(tint).interactive(), in: shape)
-            } else {
-                self.glassEffect(.clear.interactive(), in: shape)
-            }
+            self.glassEffect(.clear.interactive(), in: shape)
         } else {
             self.background(.ultraThinMaterial, in: shape)
         }
