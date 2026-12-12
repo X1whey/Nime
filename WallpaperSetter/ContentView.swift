@@ -159,7 +159,9 @@ struct ContentView: View {
             }
             .navigationTitle("Обои PosterBoard")
             .fileImporter(isPresented: $showImporter,
-                          allowedContentTypes: [tendiesType, .zip],
+                          // Files/providers sometimes report .tendies as generic data instead of
+                          // the exported UTType. Accept data files here; ZipExtractor validates ZIP.
+                          allowedContentTypes: [.data, tendiesType, .zip],
                           allowsMultipleSelection: false) { result in
                 switch result {
                 case .success(let urls):
