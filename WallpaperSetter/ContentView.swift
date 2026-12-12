@@ -652,14 +652,7 @@ struct ContentView: View {
             }
         }
         .padding(5)
-        .background {
-            if #available(iOS 26.0, *) {
-                Capsule().fill(.white.opacity(0.08))
-                    .glassEffect(.regular, in: Capsule())
-            } else {
-                Capsule().fill(.ultraThinMaterial)
-            }
-        }
+        .background(.ultraThinMaterial, in: Capsule())
         .overlay {
             Capsule().stroke(LinearGradient(colors: [.white.opacity(0.22), .white.opacity(0.055)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
         }
@@ -695,16 +688,10 @@ struct ContentView: View {
     @ViewBuilder
     private func activeTabBackground(for tab: MainTab) -> some View {
         if selectedTab == tab {
-            if #available(iOS 26.0, *) {
-                Capsule().fill(.white.opacity(0.10))
-                    .overlay(Capsule().stroke(.white.opacity(0.18), lineWidth: 1))
-                    .glassEffect(.regular.tint(palette.color.opacity(0.16)).interactive(), in: Capsule())
-                    .matchedGeometryEffect(id: "activeTabGlass", in: tabAnimation)
-            } else {
-                Capsule().fill(palette.color.opacity(0.16))
-                    .overlay(Capsule().stroke(.white.opacity(0.18), lineWidth: 1))
-                    .matchedGeometryEffect(id: "activeTabGlass", in: tabAnimation)
-            }
+            Capsule().fill(.ultraThinMaterial)
+                .overlay(Capsule().fill(palette.color.opacity(0.14)))
+                .overlay(Capsule().stroke(.white.opacity(0.18), lineWidth: 1))
+                .matchedGeometryEffect(id: "activeTabGlass", in: tabAnimation)
         }
     }
 
