@@ -81,8 +81,25 @@ jobs:
           test -n "$SIMULATOR_UDID"
           echo "SIMULATOR_UDID=$SIMULATOR_UDID" >> "$GITHUB_ENV"
           echo "Starting iOS simulator $SIMULATOR_UDID"
-          xcrun simctl boot "$SIMULATOR_UDID" || true
-          python3 -c 'import subprocess,sys; subprocess.run(["xcrun","simctl","bootstatus",sys.argv[1],"-b"],check=True,timeout=180)' "$SIMULATOR_UDID"
+          python3 - "$SIMULATOR_UDID" <<'PY'
+          import json, subprocess, sys, time
+          udid = sys.argv[1]
+          boot = subprocess.run(["xcrun", "simctl", "boot", udid], text=True, capture_output=True)
+          if boot.returncode and "current state: Booted" not in (boot.stdout + boot.stderr):
+              print(boot.stdout, boot.stderr)
+              raise SystemExit(boot.returncode)
+          deadline = time.time() + 150
+          while time.time() < deadline:
+              listing = subprocess.run(["xcrun", "simctl", "list", "devices", "available", "-j"], check=True, capture_output=True, text=True)
+              devices = json.loads(listing.stdout)["devices"]
+              state = next((item["state"] for group in devices.values() for item in group if item["udid"] == udid), "missing")
+              print(f"Simulator state: {state}")
+              if state == "Booted":
+                  break
+              time.sleep(2)
+          else:
+              raise TimeoutError(f"Simulator {udid} did not boot")
+          PY
           APP=$(find build-ui/Build/Products/Debug-iphonesimulator -maxdepth 1 -name "*.app" -print -quit)
           test -n "$APP"
           mkdir -p screenshots
