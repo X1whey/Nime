@@ -6,6 +6,7 @@ final class Installer {
     enum InstallError: LocalizedError {
         case access(String)
         case emptyArchive([String])
+        case noExtractedFiles([String])
         case containerDump
         case configurationsOnly
         case failed(String)
@@ -17,6 +18,9 @@ final class Installer {
             case .emptyArchive(let contents):
                 let preview = contents.isEmpty ? "содержимое архива пустое" : contents.joined(separator: "\n")
                 return "в архиве не нашлось ни одного дескриптора обоев. Первые элементы архива:\n\(preview)"
+            case .noExtractedFiles(let names):
+                let preview = names.isEmpty ? "ZIP не содержит записей" : names.prefix(30).joined(separator: "\n")
+                return "ZIP прочитан, но ни один файл не распакован. Записи архива:\n\(preview)"
             case .containerDump:
                 return "это полный дамп контейнера PosterBoard (с базой). Такой режим требует сброса обоев — в приложении не поддерживается, используй архив с дескрипторами"
             case .configurationsOnly:
@@ -80,7 +84,12 @@ final class Installer {
         try fm.createDirectory(at: workRoot, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: workRoot) }
 
-        try ZipExtractor.extract(archive: archive, to: workRoot)
+        let extraction = try ZipExtractor.extract(archive: archive, to: workRoot)
+        log("ZIP entries: \(extraction.entryNames.count), распаковано файлов: \(extraction.extractedCount)")
+        for name in extraction.entryNames.prefix(30) { log("ZIP: \(name)") }
+        guard extraction.extractedCount > 0 else {
+            throw InstallError.noExtractedFiles(extraction.entryNames)
+        }
         log("архив распакован")
 
         let version = currentVersion()
