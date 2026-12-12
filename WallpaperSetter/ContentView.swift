@@ -151,14 +151,14 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func install(openPosterBoardAfterward: Bool) {
+    func install(openPosterBoardAfterward: Bool, engine: InstallEngine) {
         guard !busy, let archive = importedURL else { return }
         busy = true
         status = "устанавливаю…"
         summary = "Проверяю архив и хранилище PosterBoard…"
         DispatchQueue.global(qos: .userInitiated).async {
             do {
-                let report = try self.installer.install(archive: archive)
+                let report = try self.installer.install(archive: archive, engine: engine)
                 DispatchQueue.main.async {
                     self.busy = false
                     self.status = "готово"
@@ -179,13 +179,13 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func reset() {
+    func reset(engine: InstallEngine) {
         guard !busy else { return }
         busy = true
         status = "очищаю галерею…"
         DispatchQueue.global(qos: .userInitiated).async {
             do {
-                try self.installer.reset()
+                try self.installer.reset(engine: engine)
                 DispatchQueue.main.async {
                     self.busy = false
                     self.status = "галерея очищена"
@@ -214,6 +214,9 @@ struct ContentView: View {
     @AppStorage("autoOpenPosterBoard") private var autoOpenPosterBoard = true
     @AppStorage("confirmReset") private var confirmReset = true
     @AppStorage("saveLogs") private var saveLogs = true
+    @AppStorage("installEngine") private var installEngineRaw = InstallEngine.automatic.rawValue
+
+    private var installEngine: InstallEngine { InstallEngine(rawValue: installEngineRaw) ?? .automatic }
 
     private var palette: AccentPalette { AccentPalette(rawValue: accentName) ?? .ice }
 
@@ -266,7 +269,7 @@ struct ContentView: View {
             Text("После запуска закрой PosterBoard через переключатель приложений и открой галерею обоев удержанием экрана блокировки. Перезагрузка всего устройства не нужна. Если кэш не обновился, может понадобиться респринг SpringBoard")
         }
         .confirmationDialog("Удалить все сторонние дескрипторы?", isPresented: $showResetConfirmation, titleVisibility: .visible) {
-            Button("Очистить галерею", role: .destructive) { haptic(.heavy); model.reset() }
+            Button("Очистить галерею", role: .destructive) { haptic(.heavy); model.reset(engine: installEngine) }
             Button("Отмена", role: .cancel) { }
         } message: {
             Text("Это удалит дескрипторы обоев из поддерживаемых разделов PosterBoard")
@@ -434,7 +437,7 @@ struct ContentView: View {
                 if model.importedName != nil {
                     Button {
                         haptic(.medium)
-                        model.install(openPosterBoardAfterward: autoOpenPosterBoard)
+                        model.install(openPosterBoardAfterward: autoOpenPosterBoard, engine: installEngine)
                     } label: {
                         HStack(spacing: 10) {
                             if model.busy { ProgressView().tint(Color(red: 0.07, green: 0.11, blue: 0.16)) }
@@ -456,7 +459,7 @@ struct ContentView: View {
                 HStack(spacing: 10) {
                     smallAction(title: "Очистить", icon: "trash", tint: Color(red: 1, green: 0.55, blue: 0.58)) {
                         haptic(.light)
-                        if confirmReset { showResetConfirmation = true } else { model.reset() }
+                        if confirmReset { showResetConfirmation = true } else { model.reset(engine: installEngine) }
                     }
                     smallAction(title: "PosterBoard", icon: "rectangle.stack.fill", tint: palette.secondary) {
                         haptic(.light)
@@ -505,7 +508,7 @@ struct ContentView: View {
                             }
                             Spacer()
                         }
-                        Text("На iOS 27.2 используется class-7 App Group. Для него entitlement должен быть включён в подпись приложения")
+                        Text("На iOS 27.2+ используется class-7 App Group. Для него entitlement должен быть включён в подпись приложения")
                             .font(.system(size: 11, weight: .medium, design: .rounded))
                             .foregroundColor(.white.opacity(0.54))
                             .fixedSize(horizontal: false, vertical: true)
@@ -558,6 +561,26 @@ struct ContentView: View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 17) {
                 pageTitle("Настройки", subtitle: "Подстрой приложение под себя")
+                GlassPanel {
+                    VStack(alignment: .leading, spacing: 11) {
+                        settingHeading("ДВИЖОК УСТАНОВКИ", symbol: "cpu.fill")
+                        Picker("Движок", selection: $installEngineRaw) {
+                            ForEach(InstallEngine.allCases) { engine in
+                                Text(engine.title).tag(engine.rawValue)
+                            }
+                        }
+                        .pickerStyle(.menu)
+                        .tint(palette.secondary)
+                        Text(installEngine.detail)
+                            .font(.system(size: 10, weight: .medium, design: .rounded))
+                            .foregroundColor(.white.opacity(0.52))
+                        if installEngine == .class7 {
+                            Text("Class-7 требует App Group entitlement в подписи приложения")
+                                .font(.system(size: 10, weight: .medium, design: .rounded))
+                                .foregroundColor(palette.secondary.opacity(0.8))
+                        }
+                    }
+                }
                 GlassPanel {
                     VStack(alignment: .leading, spacing: 15) {
                         settingHeading("ЦВЕТ ИНТЕРФЕЙСА", symbol: "paintpalette.fill")
