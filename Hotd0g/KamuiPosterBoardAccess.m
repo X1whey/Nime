@@ -12,7 +12,7 @@ extern int sandbox_extension_release(int64_t handle);
 
 typedef void *(*KAMUICreateQuery)(void);
 typedef void (*KAMUISetU64)(void *, uint64_t);
-typedef void (*KAMUISetObject)(void *, void *);
+typedef void (*KAMUISetObject)(void *, xpc_object_t);
 typedef void *(*KAMUIGetResult)(void *);
 typedef char *(*KAMUICopyToken)(void *);
 typedef const char *(*KAMUIGetPath)(void *);
