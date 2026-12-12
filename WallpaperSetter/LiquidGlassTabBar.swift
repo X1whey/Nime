@@ -45,15 +45,11 @@ struct LiquidGlassTabBar: View {
         GeometryReader { proxy in
             let width = max(proxy.size.width, 1)
 
-            ZStack {
-                glassBackground
-                activeIndicator(width: width)
-
-                HStack(spacing: 0) {
-                    ForEach(tabs) { tab in
-                        tabButton(tab)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    }
+            Group {
+                if #available(iOS 26.0, *) {
+                    liquidGlassBody(width: width)
+                } else {
+                    legacyFrostedBody(width: width)
                 }
             }
             .frame(width: width, height: barHeight)
@@ -64,22 +60,56 @@ struct LiquidGlassTabBar: View {
         }
         .frame(height: barHeight)
         .padding(.horizontal, 22)
-        .padding(.top, 8)
+        .padding(.top, 6)
         .padding(.bottom, 6)
     }
 
-    @ViewBuilder
-    private var glassBackground: some View {
-        if #available(iOS 26.0, *) {
-            Capsule()
-                .fill(.clear)
-                .glassEffect(.regular, in: Capsule())
-                .overlay {
-                    Capsule()
-                        .strokeBorder(.white.opacity(0.16), lineWidth: 0.75)
-                        .allowsHitTesting(false)
+    @available(iOS 26.0, *)
+    private func liquidGlassBody(width: CGFloat) -> some View {
+        let itemWidth = width / CGFloat(tabs.count)
+        let restingCenter = (CGFloat(index(of: selection)) + 0.5) * itemWidth
+        let center = min(max(dragLocation ?? restingCenter, itemWidth / 2), width - itemWidth / 2)
+
+        return GlassEffectContainer(spacing: 8) {
+            ZStack {
+                Capsule()
+                    .fill(.clear)
+                    .glassEffect(.regular, in: Capsule())
+                    .glassEffectID("tabbar-base", in: glassNamespace)
+
+                Capsule()
+                    .fill(.clear)
+                    .frame(width: max(itemWidth - 10, 1), height: 54)
+                    .glassEffect(
+                        .regular.tint(tint.opacity(0.26)).interactive(),
+                        in: Capsule()
+                    )
+                    .glassEffectID("tabbar-lens", in: glassNamespace)
+                    .offset(x: center - width / 2)
+                    .animation(
+                        dragLocation == nil
+                            ? .spring(response: 0.32, dampingFraction: 0.8)
+                            : nil,
+                        value: selection
+                    )
+                    .allowsHitTesting(false)
+
+                HStack(spacing: 0) {
+                    ForEach(tabs) { tab in
+                        tabButton(tab)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
                 }
-        } else {
+            }
+        }
+    }
+
+    private func legacyFrostedBody(width: CGFloat) -> some View {
+        let itemWidth = width / CGFloat(tabs.count)
+        let restingCenter = (CGFloat(index(of: selection)) + 0.5) * itemWidth
+        let center = min(max(dragLocation ?? restingCenter, itemWidth / 2), width - itemWidth / 2)
+
+        return ZStack {
             Capsule()
                 .fill(.ultraThinMaterial)
                 .overlay {
@@ -87,58 +117,30 @@ struct LiquidGlassTabBar: View {
                         .strokeBorder(.white.opacity(0.18), lineWidth: 0.8)
                         .allowsHitTesting(false)
                 }
-        }
-    }
 
-    @ViewBuilder
-    private func activeIndicator(width: CGFloat) -> some View {
-        let itemWidth = width / CGFloat(tabs.count)
-        let restingCenter = (CGFloat(index(of: selection)) + 0.5) * itemWidth
-        let center = min(max(dragLocation ?? restingCenter, itemWidth / 2),
-                         width - itemWidth / 2)
-
-        if #available(iOS 26.0, *) {
-            GlassEffectContainer(spacing: 10) {
-                Capsule()
-                    .fill(.clear)
-                    .frame(width: max(itemWidth - 8, 1), height: 54)
-                    .glassEffect(
-                        .clear.tint(tint.opacity(0.24)).interactive(),
-                        in: Capsule()
-                    )
-                    .glassEffectID("selected-tab", in: glassNamespace)
-                    .overlay {
-                        Capsule()
-                            .strokeBorder(tint.opacity(0.35), lineWidth: 0.8)
-                            .allowsHitTesting(false)
-                    }
-                    .offset(x: center - width / 2)
-                    .animation(
-                        dragLocation == nil
-                            ? .spring(response: 0.34, dampingFraction: 0.82)
-                            : nil,
-                        value: selection
-                    )
-            }
-            .frame(width: width, height: barHeight)
-            .allowsHitTesting(false)
-        } else {
             Capsule()
-                .fill(tint.opacity(0.15))
-                .frame(width: max(itemWidth - 8, 1), height: 54)
+                .fill(tint.opacity(0.18))
+                .frame(width: max(itemWidth - 10, 1), height: 54)
                 .overlay {
                     Capsule()
-                        .strokeBorder(tint.opacity(0.32), lineWidth: 0.8)
+                        .strokeBorder(tint.opacity(0.35), lineWidth: 0.8)
                         .allowsHitTesting(false)
                 }
                 .offset(x: center - width / 2)
                 .animation(
                     dragLocation == nil
-                        ? .spring(response: 0.34, dampingFraction: 0.82)
+                        ? .spring(response: 0.32, dampingFraction: 0.8)
                         : nil,
                     value: selection
                 )
                 .allowsHitTesting(false)
+
+            HStack(spacing: 0) {
+                ForEach(tabs) { tab in
+                    tabButton(tab)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
         }
     }
 
@@ -151,6 +153,7 @@ struct LiquidGlassTabBar: View {
             VStack(spacing: 4) {
                 Image(systemName: tab.icon)
                     .font(.system(size: 18, weight: isSelected ? .semibold : .regular))
+                    .scaleEffect(isSelected ? 1.05 : 1.0)
                     .frame(height: 22)
 
                 Text(tab.rawValue)
@@ -158,7 +161,7 @@ struct LiquidGlassTabBar: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
-            .foregroundStyle(isSelected ? Color.primary : Color.secondary)
+            .foregroundStyle(isSelected ? tint : Color.secondary)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(Rectangle())
         }
@@ -171,7 +174,6 @@ struct LiquidGlassTabBar: View {
     private func scrubGesture(width: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 8, coordinateSpace: .local)
             .onChanged { value in
-                // Do not steal vertical scrolling gestures from the screen content.
                 guard abs(value.translation.width) > abs(value.translation.height) * 1.15 else {
                     return
                 }
@@ -182,16 +184,15 @@ struct LiquidGlassTabBar: View {
                 select(tab(at: x, width: width), animated: false)
             }
             .onEnded { value in
-                defer {
-                    isHorizontalDrag = false
-                    withAnimation(.spring(response: 0.34, dampingFraction: 0.82)) {
-                        dragLocation = nil
-                    }
+                if isHorizontalDrag {
+                    let x = min(max(value.location.x, 0), width)
+                    select(tab(at: x, width: width), animated: true)
                 }
 
-                guard isHorizontalDrag else { return }
-                let x = min(max(value.location.x, 0), width)
-                select(tab(at: x, width: width), animated: true)
+                isHorizontalDrag = false
+                withAnimation(.spring(response: 0.32, dampingFraction: 0.8)) {
+                    dragLocation = nil
+                }
             }
     }
 
@@ -209,7 +210,7 @@ struct LiquidGlassTabBar: View {
         guard selection != tab else { return }
 
         if animated {
-            withAnimation(.spring(response: 0.34, dampingFraction: 0.82)) {
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.8)) {
                 selection = tab
             }
         } else {
