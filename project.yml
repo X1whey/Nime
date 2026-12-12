@@ -1,0 +1,34 @@
+name: WallpaperSetter
+options:
+  bundleIdPrefix: com.zaka
+  deploymentTarget:
+    iOS: "15.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    ENABLE_BITCODE: NO
+    SWIFT_VERSION: "5.0"
+targets:
+  WallpaperSetter:
+    type: application
+    platform: iOS
+    sources:
+      - path: WallpaperSetter
+      - path: Hotd0g
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.zaka.wallpapersetter
+        PRODUCT_NAME: WallpaperSetter
+        INFOPLIST_FILE: WallpaperSetter/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        SWIFT_OBJC_BRIDGING_HEADER: WallpaperSetter/WallpaperSetter-Bridging-Header.h
+        HEADER_SEARCH_PATHS:
+          - $(SRCROOT)/Hotd0g
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGN_STYLE: Automatic
+        IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+        OTHER_LDFLAGS:
+          - -ObjC
+    dependencies:
+      - sdk: FileProvider.framework
+      - sdk: Compression.framework
