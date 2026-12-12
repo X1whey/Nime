@@ -37,24 +37,26 @@ enum ZipExtractor {
         let (data, entries) = try checkedArchive(archive)
         let fm = FileManager.default
         try fm.createDirectory(at: destination, withIntermediateDirectories: true)
-        let rootComponents = destination.standardizedFileURL.pathComponents
         var extractedCount = 0
 
         for entry in entries {
             var name = entry.name.replacingOccurrences(of: "\\", with: "/")
-            name = name.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
             if name.isEmpty || name.hasPrefix("__MACOSX/") || name.hasSuffix("/") { continue }
-            guard !name.split(separator: "/").contains("..") else { continue }
-
-            // Append one component at a time and compare path components. String-prefix
-            // containment fails for URLs with a trailing slash (and can admit sibling paths).
-            let target = name.split(separator: "/").reduce(destination) { partial, component in
-                partial.appendingPathComponent(String(component))
+            guard !name.hasPrefix("/"), !name.hasPrefix("~") else {
+                throw ZipError.broken("абсолютный путь «\(name)» запрещён")
             }
-            let targetComponents = target.standardizedFileURL.pathComponents
-            guard targetComponents.count > rootComponents.count,
-                  targetComponents.starts(with: rootComponents) else {
-                throw ZipError.broken("путь «\(name)» выходит за пределы каталога распаковки")
+            let components = name.split(separator: "/").map(String.init)
+            guard !components.isEmpty,
+                  !components.contains(where: { component in
+                      component == "." || component == ".." || component.unicodeScalars.contains { $0.value == 0 }
+                  }) else {
+                throw ZipError.broken("небезопасный путь «\(name)»")
+            }
+
+            // Build from sanitized relative components. Do not compare URL path strings:
+            // Foundation may normalize the root differently from the child URL on iOS.
+            let target = components.reduce(destination) { partial, component in
+                partial.appendingPathComponent(component)
             }
             try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
 
