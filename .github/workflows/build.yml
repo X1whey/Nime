@@ -226,9 +226,9 @@ jobs:
           xcodegen generate
           ls -la
 
-      - name: Build
+            - name: Build
         run: |
-          set -e
+          set -euo pipefail
           cd proj
           xcodebuild -project WallpaperSetter.xcodeproj \
             -scheme WallpaperSetter \
@@ -238,7 +238,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            build 2>&1 | tail -80
+            build
 
       - name: Package unsigned ipa
         run: |
