@@ -29,11 +29,6 @@ targets:
         IPHONEOS_DEPLOYMENT_TARGET: "15.0"
         OTHER_LDFLAGS:
           - -ObjC
+          - -lcompression
     dependencies:
-  - sdk: FileProvider.framework
-
-settings:
-  base:
-    OTHER_LDFLAGS:
-      - -ObjC
-      - -lcompression
+      - sdk: FileProvider.framework

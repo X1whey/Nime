@@ -52,7 +52,8 @@ final class Installer {
 
         for candidate in Posterboard.accessCandidates(version: version) {
             let direct = Engine.grant(path: candidate)
-            if direct.ok, direct.tokenClass != "none" || fm.fileExists(atPath: candidate) {
+            // Наличие пути само по себе не означает, что выдача прав прошла успешно.
+            if direct.ok {
                 log("доступ выдан: \(candidate) [\(direct.tokenClass)]")
                 return direct.resolvedPath
             }

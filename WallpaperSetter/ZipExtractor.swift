@@ -4,6 +4,9 @@ import Compression
 /// Минимальный разбор ZIP (store + deflate), без внешних зависимостей.
 /// Нужен только для импорта .tendies-архивов.
 enum ZipExtractor {
+    // Reject unexpectedly large input/output before allocating or writing attacker-controlled data.
+    private static let maximumExpandedBytes = 512 * 1024 * 1024
+    private static let maximumEntries = 10_000
 
     enum ZipError: LocalizedError {
         case broken(String)
@@ -27,8 +30,15 @@ enum ZipExtractor {
 
     static func extract(archive: URL, to destination: URL) throws {
         let data = try Data(contentsOf: archive, options: .mappedIfSafe)
+        guard data.count <= maximumExpandedBytes else {
+            throw ZipError.unsupported("сжатый архив превышает лимит 512 МБ")
+        }
         let entries = try centralDirectory(in: data)
         guard !entries.isEmpty else { throw ZipError.broken("пустой архив") }
+        let expandedSize = entries.reduce(Int64(0)) { $0 + Int64($1.uncompressedSize) }
+        guard expandedSize <= Int64(maximumExpandedBytes) else {
+            throw ZipError.unsupported("распакованный архив превышает лимит 512 МБ")
+        }
 
         let fm = FileManager.default
         try fm.createDirectory(at: destination, withIntermediateDirectories: true)
@@ -63,13 +73,20 @@ enum ZipExtractor {
     private static func centralDirectory(in data: Data) throws -> [Entry] {
         guard let eocd = lastEOCD(in: data) else { throw ZipError.broken("нет оглавления") }
         let count = Int(u16(data, eocd + 10))
+        let cdSize = Int(u32(data, eocd + 12))
         let cdOffset = Int(u32(data, eocd + 16))
-        guard cdOffset > 0, cdOffset < data.count else { throw ZipError.broken("смещение оглавления") }
+        guard count <= maximumEntries,
+              cdOffset >= 0, cdSize >= 0,
+              cdOffset <= data.count, cdSize <= data.count - cdOffset else {
+            throw ZipError.broken("границы центрального каталога")
+        }
 
         var entries: [Entry] = []
         var p = cdOffset
         for _ in 0..<count {
-            guard p + 46 <= data.count, u32(data, p) == 0x0201_4b50 else { break }
+            guard p <= data.count - 46, u32(data, p) == 0x0201_4b50 else {
+                throw ZipError.broken("неполная запись центрального каталога")
+            }
             let method = u16(data, p + 10)
             let compressed = Int(u32(data, p + 20))
             let uncompressed = Int(u32(data, p + 24))
@@ -77,7 +94,12 @@ enum ZipExtractor {
             let extraLen = Int(u16(data, p + 30))
             let commentLen = Int(u16(data, p + 32))
             let localOffset = Int(u32(data, p + 42))
-            guard p + 46 + nameLen <= data.count else { throw ZipError.broken("имя вне файла") }
+            let recordLength = 46 + nameLen + extraLen + commentLen
+            guard recordLength >= 46,
+                  recordLength <= data.count - p,
+                  p + recordLength <= cdOffset + cdSize else {
+                throw ZipError.broken("запись центрального каталога вне файла")
+            }
             let nameData = data.subdata(in: (p + 46)..<(p + 46 + nameLen))
             let name = String(data: nameData, encoding: .utf8) ?? ""
             entries.append(Entry(name: name,
@@ -85,13 +107,15 @@ enum ZipExtractor {
                                  compressedSize: compressed,
                                  uncompressedSize: uncompressed,
                                  localOffset: localOffset))
-            p += 46 + nameLen + extraLen + commentLen
+            p += recordLength
         }
+        guard entries.count == count else { throw ZipError.broken("число записей центрального каталога не совпало") }
         return entries
     }
 
     private static func lastEOCD(in data: Data) -> Int? {
         let signature: UInt32 = 0x0605_4b50
+        guard data.count >= 4 else { return nil }
         let lowerBound = max(0, data.count - 66_000)
         var index = data.count - 4
         while index >= lowerBound {
@@ -119,24 +143,26 @@ enum ZipExtractor {
     // MARK: - deflate
 
     private static func inflate(_ input: Data, expected: Int) throws -> Data {
-        guard !input.isEmpty else { return Data() }
-        var capacity = max(expected, 4096)
-        for _ in 0..<5 {
-            var output = Data(count: capacity)
-            let written = output.withUnsafeMutableBytes { dst -> Int in
-                guard let dstPtr = dst.bindMemory(to: UInt8.self).baseAddress else { return 0 }
-                return input.withUnsafeBytes { src -> Int in
-                    guard let srcPtr = src.bindMemory(to: UInt8.self).baseAddress else { return 0 }
-                    return compression_decode_buffer(dstPtr, capacity, srcPtr, input.count, nil, COMPRESSION_ZLIB)
-                }
-            }
-            if written > 0 {
-                output.removeSubrange(written..<output.count)
-                return output
-            }
-            capacity *= 4
+        guard expected >= 0, expected <= maximumExpandedBytes else {
+            throw ZipError.unsupported("размер распакованного файла превышает лимит")
         }
-        throw ZipError.unsupported("не удалось распаковать поток deflate")
+        guard !input.isEmpty else {
+            guard expected == 0 else { throw ZipError.broken("пустые сжатые данные") }
+            return Data()
+        }
+        guard expected > 0 else { throw ZipError.broken("размер распакованных данных не совпадает") }
+        var output = Data(count: expected)
+        let written = output.withUnsafeMutableBytes { dst -> Int in
+            guard let dstPtr = dst.bindMemory(to: UInt8.self).baseAddress else { return 0 }
+            return input.withUnsafeBytes { src -> Int in
+                guard let srcPtr = src.bindMemory(to: UInt8.self).baseAddress else { return 0 }
+                return compression_decode_buffer(dstPtr, expected, srcPtr, input.count, nil, COMPRESSION_ZLIB)
+            }
+        }
+        guard written == expected else {
+            throw ZipError.broken("не удалось распаковать поток deflate или размер не совпадает")
+        }
+        return output
     }
 
     // MARK: - чтение чисел
