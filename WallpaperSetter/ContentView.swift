@@ -287,12 +287,13 @@ struct ContentView: View {
             Color(uiColor: colorScheme == .dark ? .systemBackground : .systemGroupedBackground)
             LinearGradient(
                 colors: colorScheme == .dark
-                    ? [Color(red: 0.09, green: 0.12, blue: 0.18).opacity(0.74), .clear]
-                    : [palette.color.opacity(0.10), .clear],
+                    ? [Color(red: 0.045, green: 0.075, blue: 0.16), Color(red: 0.012, green: 0.02, blue: 0.055)]
+                    : [Color(uiColor: .systemBackground), Color(uiColor: .secondarySystemBackground)],
                 startPoint: .topLeading,
-                endPoint: .center
+                endPoint: .bottomTrailing
             )
-            RadialGradient(colors: [palette.color.opacity(colorScheme == .dark ? 0.13 : 0.075), .clear], center: .topTrailing, startRadius: 12, endRadius: 370)
+            RadialGradient(colors: [palette.color.opacity(colorScheme == .dark ? 0.22 : 0.11), .clear], center: .topTrailing, startRadius: 0, endRadius: 390)
+            RadialGradient(colors: [palette.secondary.opacity(colorScheme == .dark ? 0.12 : 0.08), .clear], center: .bottomLeading, startRadius: 0, endRadius: 340)
         }
         .ignoresSafeArea()
     }

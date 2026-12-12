@@ -24,7 +24,8 @@ struct GlassSurface<Content: View>: View {
             .padding(inset)
             .background {
                 shape.fill(.ultraThinMaterial)
-                    .overlay(shape.fill(Color.primary.opacity(colorScheme == .dark ? 0.035 : 0.018)))
+                    .overlay(shape.fill(Color(red: 0.20, green: 0.30, blue: 0.52).opacity(colorScheme == .dark ? 0.10 : 0.035)))
+                    .overlay(shape.fill(Color.primary.opacity(colorScheme == .dark ? 0.025 : 0.012)))
             }
             .overlay {
                 shape.stroke(
@@ -61,6 +62,7 @@ struct GlassNavigationBar<Content: View>: View {
             .padding(.horizontal, 13)
             .padding(.vertical, 9)
             .background(.ultraThinMaterial, in: Capsule())
+            .overlay(Capsule().fill(Color(red: 0.20, green: 0.30, blue: 0.52).opacity(colorScheme == .dark ? 0.10 : 0.035)))
             .overlay {
                 Capsule().stroke(
                     colorScheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.08),
@@ -123,6 +125,7 @@ struct GlassTabBar: View {
     let importDisabled: Bool
 
     private var edgeColor: Color { colorScheme == .dark ? .white : .black }
+    private var idleTabColor: Color { colorScheme == .dark ? .white.opacity(0.78) : .black.opacity(0.64) }
 
     var body: some View {
         GeometryReader { geometry in
@@ -163,6 +166,7 @@ struct GlassTabBar: View {
         }
         .padding(5)
         .background(.ultraThinMaterial, in: Capsule())
+        .overlay(Capsule().fill(Color(red: 0.20, green: 0.30, blue: 0.52).opacity(colorScheme == .dark ? 0.10 : 0.035)))
         .overlay(Capsule().stroke(edgeGradient, lineWidth: 1))
         .frame(maxWidth: .infinity)
         .shadow(color: .black.opacity(colorScheme == .dark ? 0.24 : 0.10), radius: 22, y: 10)
@@ -189,11 +193,14 @@ struct GlassTabBar: View {
             VStack(spacing: 5) {
                 Image(systemName: tab.icon)
                     .font(.system(size: 17, weight: selection == tab ? .semibold : .medium))
+                    .foregroundColor(selection == tab ? Color.primary : idleTabColor)
                     .scaleEffect(selection == tab ? 1.08 : 1)
                 Text(tab.rawValue)
                     .font(.system(size: 9, weight: selection == tab ? .bold : .medium, design: .rounded))
+                    .foregroundColor(selection == tab ? Color.primary : idleTabColor)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.78)
             }
-            .foregroundColor(selection == tab ? .primary : .secondary)
             .frame(maxWidth: .infinity)
             .frame(height: 55)
             .background { activeSelection(for: tab) }
