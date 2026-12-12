@@ -21,7 +21,8 @@ jobs:
 
       - name: Build
         run: |
-          set -euo pipefail
+          set -uo pipefail
+          set +e
           xcodebuild -project WallpaperSetter.xcodeproj \
             -scheme WallpaperSetter \
             -sdk iphoneos \
@@ -30,7 +31,24 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            build
+            build 2>&1 | tee xcodebuild.log
+          build_status=${PIPESTATUS[0]}
+          if [ "$build_status" -ne 0 ]; then
+            python3 - <<'PY'
+          import os
+          from pathlib import Path
+          lines = Path("xcodebuild.log").read_text(errors="replace").splitlines()
+          relevant = [line for line in lines if " error: " in line or "fatal error:" in line or "BUILD FAILED" in line]
+          for line in relevant[-80:]:
+              escaped = line.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+              print(f"::error title=Xcode build::{escaped}")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              summary.write("## Xcode build diagnostics\n\n```text\n")
+              summary.write("\n".join(relevant[-80:]))
+              summary.write("\n```\n")
+          PY
+          fi
+          exit "$build_status"
 
       - name: Package unsigned ipa
         run: |
