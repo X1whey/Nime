@@ -120,14 +120,14 @@ final class Installer {
                 // descriptor's provider identifier is not an arbitrary numeric sort key.
                 let folderName = UUID(uuidString: descriptor.lastPathComponent)?.uuidString.uppercased()
                     ?? UUID().uuidString.uppercased()
-                let destinationURL = destinationRoot.appendingPathComponent(folderName, isDirectory: true)
+                let destinationURL = destinationRoot.appendingPathComponent(folderName)
                 let destination = destinationURL.path
                 guard !fm.fileExists(atPath: destination) else {
                     throw InstallError.failed("дескриптор \(folderName) уже установлен; повторное копирование не выполнялось")
                 }
                 try fm.copyItem(at: descriptor, to: destinationURL)
                 let marker = destinationURL.appendingPathComponent("com.apple.posterkit.provider.descriptor.identifier")
-                let versions = destinationURL.appendingPathComponent("versions", isDirectory: true)
+                let versions = destinationURL.appendingPathComponent("versions")
                 guard fm.fileExists(atPath: marker.path), fm.fileExists(atPath: versions.path) else {
                     throw InstallError.failed("дескриптор скопирован неполностью: \(destination)")
                 }
