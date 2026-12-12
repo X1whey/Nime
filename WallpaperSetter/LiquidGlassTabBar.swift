@@ -34,11 +34,7 @@ struct LiquidGlassTabBar: View {
         GeometryReader { proxy in
             let width = proxy.size.width
             Group {
-                if #available(iOS 26.0, *) {
-                    GlassEffectContainer(spacing: 8) { barLayers(width: width) }
-                } else {
-                    barLayers(width: width)
-                }
+                barLayers(width: width)
             }
             .frame(height: 62)
             .contentShape(Capsule())
@@ -54,7 +50,10 @@ struct LiquidGlassTabBar: View {
     private func barLayers(width: CGFloat) -> some View {
         let itemWidth = width / CGFloat(tabs.count)
         return ZStack {
-            Capsule().fill(.clear).adaptiveGlass(in: Capsule())
+            Capsule()
+                .fill(.clear)
+                .adaptiveGlass(in: Capsule())
+                .overlay(Capsule().strokeBorder(.white.opacity(0.16), lineWidth: 0.7))
             activeIndicator(itemWidth: itemWidth)
             HStack(spacing: 0) {
                 ForEach(tabs) { tab in
@@ -68,16 +67,9 @@ struct LiquidGlassTabBar: View {
     private func activeIndicator(itemWidth: CGFloat) -> some View {
         let center = dragLocation ?? (CGFloat(index(of: selection)) + 0.5) * itemWidth
         return Capsule()
-            .fill(tint.opacity(0.12))
-            .frame(width: max(0, itemWidth - 8), height: 54)
-            .overlay {
-                if #available(iOS 26.0, *) {
-                    Capsule().strokeBorder(.white.opacity(0.18), lineWidth: 0.7)
-                } else {
-                    Capsule().strokeBorder(tint.opacity(0.18), lineWidth: 0.7)
-                }
-            }
-            .adaptiveInteractiveGlass(in: Capsule(), tint: tint.opacity(0.25))
+            .fill(tint.opacity(0.18))
+            .frame(width: max(0, itemWidth - 8), height: 50)
+            .overlay(Capsule().strokeBorder(tint.opacity(0.36), lineWidth: 0.8))
             .offset(x: center - itemWidth * CGFloat(tabs.count) / 2)
             .animation(dragLocation == nil ? .spring(response: 0.34, dampingFraction: 0.78) : nil, value: selection)
             .allowsHitTesting(false)

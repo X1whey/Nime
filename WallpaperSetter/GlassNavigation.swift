@@ -27,7 +27,7 @@ struct GlassNavigation: View {
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
-            .adaptiveGlass(in: Capsule())
+            .adaptiveInteractiveGlass(in: Capsule())
         }
         .padding(.vertical, 8)
     }

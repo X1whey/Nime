@@ -10,9 +10,9 @@ private enum AccentPalette: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var color: Color {
         switch self {
-        case .ice: return Color(red: 0.59, green: 0.83, blue: 0.98)
-        case .sunset: return Color(red: 1.00, green: 0.72, blue: 0.50)
-        case .lilac: return Color(red: 0.79, green: 0.70, blue: 1.00)
+        case .ice: return Color(red: 0.20, green: 0.48, blue: 0.78)
+        case .sunset: return Color(red: 0.79, green: 0.37, blue: 0.18)
+        case .lilac: return Color(red: 0.48, green: 0.37, blue: 0.76)
         }
     }
     var secondary: Color {
