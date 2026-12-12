@@ -148,39 +148,54 @@ final class Installer {
 
     // MARK: - разбор архива
 
-    /// Каталоги верхнего уровня, внутри которых лежат дескрипторы.
+    /// Find descriptor containers by their contents, not only by folder names.
+    /// .tendies files commonly store descriptors in UUID-named directories.
     private func descriptorSources(in root: URL) -> [URL] {
-        var found: [URL] = []
-        var queue: [(URL, Int)] = [(root, 0)]
-        while let (dir, depth) = queue.first {
-            queue.removeFirst()
-            guard depth <= 3 else { continue }
-            let children = (try? fm.contentsOfDirectory(at: dir,
-                                                        includingPropertiesForKeys: [.isDirectoryKey],
-                                                        options: [.skipsHiddenFiles])) ?? []
-            for child in children {
-                var isDir: ObjCBool = false
-                guard fm.fileExists(atPath: child.path, isDirectory: &isDir), isDir.boolValue else { continue }
-                let name = child.lastPathComponent.lowercased()
-                if name.contains("descriptor") && hasSubdirectories(child) {
-                    found.append(child)
-                } else if name == "container" {
-                    found.append(child)
-                } else {
-                    queue.append((child, depth + 1))
-                }
+        guard let enumerator = fm.enumerator(at: root,
+                                             includingPropertiesForKeys: [.isDirectoryKey],
+                                             options: [.skipsHiddenFiles]) else { return [] }
+        var found: [String: URL] = [:]
+
+        for case let url as URL in enumerator {
+            var isDir: ObjCBool = false
+            guard fm.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue else { continue }
+            let name = url.lastPathComponent.lowercased()
+            if name == "container" {
+                found[url.path] = url
+                continue
+            }
+
+            if isDescriptorDirectory(url) {
+                let parent = url.standardizedFileURL.path == root.standardizedFileURL.path
+                    ? root
+                    : url.deletingLastPathComponent()
+                found[parent.path] = parent
+            } else if name.contains("descriptor") && hasSubdirectories(url) {
+                found[url.path] = url
             }
         }
-        return found
+        return found.values.sorted { $0.path < $1.path }
     }
 
     private func descriptorDirs(in source: URL) -> [URL] {
+        if isDescriptorDirectory(source) { return [source] }
         let children = (try? fm.contentsOfDirectory(at: source,
                                                      includingPropertiesForKeys: [.isDirectoryKey],
                                                      options: [.skipsHiddenFiles])) ?? []
         return children.filter { child in
             var isDir: ObjCBool = false
             return fm.fileExists(atPath: child.path, isDirectory: &isDir) && isDir.boolValue
+        }
+    }
+
+    private func isDescriptorDirectory(_ url: URL) -> Bool {
+        guard let children = try? fm.contentsOfDirectory(at: url,
+                                                         includingPropertiesForKeys: nil,
+                                                         options: [.skipsHiddenFiles]) else { return false }
+        return children.contains { child in
+            let name = child.lastPathComponent.lowercased()
+            return name == "com.apple.posterkit.provider.descriptor.identifier"
+                || name.hasSuffix(".descriptor.identifier")
         }
     }
 
