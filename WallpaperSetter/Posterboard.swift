@@ -10,7 +10,14 @@ enum Posterboard {
 
     static let appSupport = "/private/var/mobile/Library/Application Support"
     static let storeRoot  = "/private/var/mobile/Library/Application Support/PRBPosterExtensionDataStore"
+    // On current iOS releases PosterBoard owns a separate MCM app container. KAMUI
+    // locates that live store rather than assuming the legacy global Library path.
+    private(set) static var activeStoreRoot = storeRoot
     static let library    = "/private/var/mobile/Library"
+
+    static func selectStoreRoot(_ path: String) {
+        activeStoreRoot = path
+    }
 
     struct Provider {
         let title: String
@@ -29,7 +36,7 @@ enum Posterboard {
     /// Определяет номер структуры по реально существующим каталогам. Требует уже выданного доступа.
     static func detectVersion() -> String {
         let fm = FileManager.default
-        if let items = try? fm.contentsOfDirectory(atPath: storeRoot) {
+        if let items = try? fm.contentsOfDirectory(atPath: activeStoreRoot) {
             let numeric = items.filter { !$0.isEmpty && $0.allSatisfy(\.isNumber) }
             if let maxVersion = numeric.max(by: { (Int($0) ?? 0) < (Int($1) ?? 0) }) {
                 return maxVersion
@@ -40,7 +47,7 @@ enum Posterboard {
     }
 
     static func versionRoot(_ version: String) -> String {
-        "\(storeRoot)/\(version)"
+        "\(activeStoreRoot)/\(version)"
     }
 
     static func extensionsRoot(_ version: String) -> String {
@@ -58,7 +65,7 @@ enum Posterboard {
             list.append("\(extensionsRoot(version))/\(provider.id)")
         }
         list.append(versionRoot(version))
-        list.append(storeRoot)
+        list.append(activeStoreRoot)
         list.append(appSupport)
         list.append(library)
         return list

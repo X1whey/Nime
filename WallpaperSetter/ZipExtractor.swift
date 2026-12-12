@@ -33,20 +33,31 @@ enum ZipExtractor {
         _ = try checkedArchive(archive)
     }
 
-    static func extract(archive: URL, to destination: URL) throws {
+    static func extract(archive: URL, to destination: URL) throws -> (entryNames: [String], extractedCount: Int) {
         let (data, entries) = try checkedArchive(archive)
         let fm = FileManager.default
         try fm.createDirectory(at: destination, withIntermediateDirectories: true)
-        let base = destination.standardizedFileURL.path
+        var extractedCount = 0
 
         for entry in entries {
             var name = entry.name.replacingOccurrences(of: "\\", with: "/")
-            name = name.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
             if name.isEmpty || name.hasPrefix("__MACOSX/") || name.hasSuffix("/") { continue }
-            guard !name.split(separator: "/").contains("..") else { continue }
+            guard !name.hasPrefix("/"), !name.hasPrefix("~") else {
+                throw ZipError.broken("абсолютный путь «\(name)» запрещён")
+            }
+            let components = name.split(separator: "/").map(String.init)
+            guard !components.isEmpty,
+                  !components.contains(where: { component in
+                      component == "." || component == ".." || component.unicodeScalars.contains { $0.value == 0 }
+                  }) else {
+                throw ZipError.broken("небезопасный путь «\(name)»")
+            }
 
-            let target = destination.appendingPathComponent(name)
-            guard target.standardizedFileURL.path.hasPrefix(base + "/") else { continue }
+            // Build from sanitized relative components. Do not compare URL path strings:
+            // Foundation may normalize the root differently from the child URL on iOS.
+            let target = components.reduce(destination) { partial, component in
+                partial.appendingPathComponent(component)
+            }
             try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
 
             let payload = try rawPayload(data, entry: entry)
@@ -60,7 +71,9 @@ enum ZipExtractor {
                 throw ZipError.unsupported("метод сжатия \(entry.method) в «\(name)»")
             }
             try output.write(to: target, options: .atomic)
+            extractedCount += 1
         }
+        return (entries.map(\.name), extractedCount)
     }
 
     private static func checkedArchive(_ archive: URL) throws -> (Data, [Entry]) {
@@ -110,7 +123,11 @@ enum ZipExtractor {
                 throw ZipError.broken("запись центрального каталога вне файла")
             }
             let nameData = data.subdata(in: (p + 46)..<(p + 46 + nameLen))
-            let name = String(data: nameData, encoding: .utf8) ?? ""
+            // ZIP names are UTF-8 when bit 11 is set; older archives commonly use a legacy
+            // single-byte encoding. Preserve those names instead of silently dropping entries.
+            let name = String(data: nameData, encoding: .utf8)
+                ?? String(data: nameData, encoding: .isoLatin1)
+                ?? ""
             entries.append(Entry(name: name,
                                  method: method,
                                  compressedSize: compressed,

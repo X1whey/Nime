@@ -21,6 +21,7 @@ targets:
         PRODUCT_NAME: WallpaperSetter
         INFOPLIST_FILE: WallpaperSetter/Info.plist
         GENERATE_INFOPLIST_FILE: NO
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         SWIFT_OBJC_BRIDGING_HEADER: WallpaperSetter/WallpaperSetter-Bridging-Header.h
         HEADER_SEARCH_PATHS:
           - $(SRCROOT)/Hotd0g
