@@ -100,6 +100,14 @@ jobs:
           mkdir -p screenshots
           xcrun xcresulttool export attachments --path TestResults.xcresult --output-path screenshots
           find screenshots -type f -name '*.png' -print
+          PREVIEW=$(find screenshots -type f -name '*.png' -print -quit)
+          test -n "$PREVIEW"
+          sips -s format jpeg -s formatOptions 38 --resampleWidth 360 "$PREVIEW" --out screenshots/Nime-review.jpg >/dev/null
+          {
+            echo '<!-- NIME_PREVIEW_BASE64_START -->'
+            base64 < screenshots/Nime-review.jpg | tr -d '\n'
+            echo '<!-- NIME_PREVIEW_BASE64_END -->'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
         with:
