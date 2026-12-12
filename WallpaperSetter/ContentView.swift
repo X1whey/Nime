@@ -282,7 +282,7 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("AETHER")
                     .font(.system(size: 12, weight: .black, design: .rounded))
-                    .kerning(2.5)
+
                     .foregroundColor(palette.secondary)
                 Text("Wallpaper Studio")
                     .font(.system(size: 19, weight: .semibold, design: .rounded))
@@ -314,7 +314,7 @@ struct ContentView: View {
                     VStack(alignment: .leading, spacing: 5) {
                         Text("ТВОЯ ЭСТЕТИКА")
                             .font(.system(size: 10, weight: .bold, design: .rounded))
-                            .kerning(2)
+
                             .foregroundColor(palette.color)
                         Text("Новые обои\nв пару касаний")
                             .font(.system(size: 29, weight: .bold, design: .rounded))
@@ -340,7 +340,7 @@ struct ContentView: View {
                         .frame(width: 42, height: 42)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(model.busy ? "В ПРОЦЕССЕ" : "СОСТОЯНИЕ")
-                                .font(.system(size: 9, weight: .bold, design: .rounded)).kerning(1.8)
+                                .font(.system(size: 9, weight: .bold, design: .rounded))
                                 .foregroundColor(.white.opacity(0.53))
                             Text(model.status)
                                 .font(.system(size: 15, weight: .semibold, design: .rounded))
@@ -371,11 +371,11 @@ struct ContentView: View {
                 VStack(alignment: .leading, spacing: 11) {
                     HStack {
                         Text("ИМПОРТ")
-                            .font(.system(size: 10, weight: .bold, design: .rounded)).kerning(2)
+                            .font(.system(size: 10, weight: .bold, design: .rounded))
                             .foregroundColor(.white.opacity(0.55))
                         Spacer()
                         Text("TENDIES · ZIP")
-                            .font(.system(size: 9, weight: .bold, design: .rounded)).kerning(1)
+                            .font(.system(size: 9, weight: .bold, design: .rounded))
                             .foregroundColor(palette.color.opacity(0.82))
                     }
                     GlassPanel {
@@ -515,7 +515,7 @@ struct ContentView: View {
                     }
                 }
                 Text("AETHER WALLPAPER STUDIO  ·  BUILD \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—")")
-                    .font(.system(size: 9, weight: .bold, design: .rounded)).kerning(1.5)
+                    .font(.system(size: 9, weight: .bold, design: .rounded))
                     .foregroundColor(.white.opacity(0.33)).frame(maxWidth: .infinity).padding(.vertical, 10)
             }
             .padding(.bottom, 20)
@@ -587,7 +587,7 @@ struct ContentView: View {
 
     private func settingHeading(_ title: String, symbol: String) -> some View {
         Label(title, systemImage: symbol)
-            .font(.system(size: 10, weight: .bold, design: .rounded)).kerning(1.6)
+            .font(.system(size: 10, weight: .bold, design: .rounded))
             .foregroundColor(palette.color)
     }
 
