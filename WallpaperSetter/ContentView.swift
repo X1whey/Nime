@@ -508,7 +508,7 @@ struct ContentView: View {
                             }
                             Spacer()
                         }
-                        Text("На iOS 27.2+ используется class-7 App Group. Для него entitlement должен быть включён в подпись приложения")
+                        Text("На iOS 27.2–27.2.1 используется Class-7 с App Group. На iOS 27.3 выбирай Legacy — он работает без App Group entitlement")
                             .font(.system(size: 11, weight: .medium, design: .rounded))
                             .foregroundColor(.white.opacity(0.54))
                             .fixedSize(horizontal: false, vertical: true)

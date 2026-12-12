@@ -9,15 +9,15 @@ enum InstallEngine: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .automatic: return "Авто"
-        case .class7: return "Class-7 · iOS 27+"
-        case .legacy: return "Legacy · iOS 15–27.1"
+        case .class7: return "Class-7 · iOS 27.2–27.2.1"
+        case .legacy: return "Legacy · до 27.2 и с iOS 27.3+"
         }
     }
     var detail: String {
         switch self {
         case .automatic: return "Подбирает способ доступа по версии iOS"
-        case .class7: return "Доступ к контейнеру PosterBoard через App Group"
-        case .legacy: return "Старый маршрут через VoiceShortcuts и inode"
+        case .class7: return "Для iOS до 27.2.2 · требует App Group entitlement"
+        case .legacy: return "Основной на iOS 27.3 · без App Group entitlement"
         }
     }
 }
@@ -118,8 +118,8 @@ final class Installer {
 
         let foundLiveStore = selectPosterBoardStoreRoot(engine: engine)
         defer { releaseKamuiAccess() }
-        if !foundLiveStore && requiresModernAppGroupEscape && engine != .legacy {
-            throw InstallError.failed("На iOS 27.2+ не найдено хранилище PosterBoard через class-7. Для этого способа приложению нужна подписанная entitlement-группа App Group. Проверь журнал: там указано, отсутствует ли entitlement или не найден контейнер PosterBoard.")
+        if !foundLiveStore && (engine == .class7 || (engine == .automatic && requiresModernAppGroupEscape)) {
+            throw InstallError.failed("Для Class-7 на iOS 27.2–27.2.1 нужен App Group entitlement и доступ к контейнеру PosterBoard. На iOS 27.3 выбери Legacy.")
         }
         let version = currentVersion()
         let access: String
@@ -218,8 +218,8 @@ final class Installer {
         log("движок очистки: \(engine.title)")
         let foundLiveStore = selectPosterBoardStoreRoot(engine: engine)
         defer { releaseKamuiAccess() }
-        if !foundLiveStore && requiresModernAppGroupEscape && engine != .legacy {
-            throw InstallError.failed("На iOS 27.2+ нужен App Group entitlement и доступ к контейнеру PosterBoard; очистка не выполнена.")
+        if !foundLiveStore && (engine == .class7 || (engine == .automatic && requiresModernAppGroupEscape)) {
+            throw InstallError.failed("Для Class-7 на iOS 27.2–27.2.1 нужен App Group entitlement и доступ к контейнеру PosterBoard; очистка не выполнена.")
         }
         let version = currentVersion()
         if !foundLiveStore { _ = try escalate(version: version) }
@@ -235,8 +235,8 @@ final class Installer {
 
     // MARK: - версия структуры
 
-    /// iOS 27.2+ patched the legacy query used by older releases. Follow KAMUI's
-    /// class-7 App Group symlink flow and search the known MCM container roots.
+    /// iOS 27.2–27.2.1 uses the class-7 App Group route; later 27.3 uses Legacy.
+    /// Search the known MCM container roots for the class-7 route.
     @discardableResult
     private func selectPosterBoardStoreRoot(engine: InstallEngine) -> Bool {
         let useLegacy = engine == .legacy || (engine == .automatic && !requiresModernAppGroupEscape)
@@ -246,7 +246,7 @@ final class Installer {
             return false
         }
         guard engine == .class7 || Engine.hasKamuiAppGroup else {
-            log("App Group entitlement отсутствует: class-7 escape для iOS 27.2+ недоступен")
+            log("App Group entitlement отсутствует: выбранный Class-7 маршрут недоступен")
             Posterboard.selectStoreRoot(Posterboard.storeRoot)
             return false
         }
@@ -321,9 +321,11 @@ final class Installer {
         return false
     }
 
+    /// Class-7 is the supported automatic route through iOS 27.2.1.
+    /// iOS 27.3 switches back to Legacy.
     private var requiresModernAppGroupEscape: Bool {
         let os = ProcessInfo.processInfo.operatingSystemVersion
-        return os.majorVersion > 27 || (os.majorVersion == 27 && os.minorVersion >= 2)
+        return os.majorVersion == 27 && os.minorVersion == 2 && os.patchVersion <= 1
     }
 
     private func releaseKamuiAccess() {
