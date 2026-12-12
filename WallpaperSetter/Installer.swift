@@ -116,10 +116,12 @@ final class Installer {
             log("целевая папка PosterBoard: \(destinationRoot)")
 
             for descriptor in descriptorDirs(in: source) {
-                // Keep the package's UUID and its metadata internally consistent. The
-                // descriptor's provider identifier is not an arbitrary numeric sort key.
-                let folderName = UUID(uuidString: descriptor.lastPathComponent)?.uuidString.uppercased()
-                    ?? UUID().uuidString.uppercased()
+                // Standalone .tendies packs need fresh identities to avoid collisions
+                // with stock descriptors and previously imported packs. Keep every
+                // identifier-bearing file in sync, as KAMUI's PosterBoard importer does.
+                let folderName = UUID().uuidString.uppercased()
+                let wallpaperID = Int.random(in: 10_000...99_999)
+                try rewriteDescriptorIdentity(at: descriptor, wallpaperID: wallpaperID)
                 let destinationURL = URL(fileURLWithPath: destinationRoot + "/" + folderName, isDirectory: true)
                 let destination = destinationURL.path
                 guard !fm.fileExists(atPath: destination) else {
@@ -268,6 +270,35 @@ final class Installer {
     }
 
     // MARK: - копирование
+
+    private func rewriteDescriptorIdentity(at root: URL, wallpaperID: Int) throws {
+        guard let enumerator = fm.enumerator(at: root, includingPropertiesForKeys: nil) else {
+            throw InstallError.failed("не удалось прочитать файлы дескриптора \(root.lastPathComponent)")
+        }
+        var updated = 0
+        for case let file as URL in enumerator {
+            let name = file.lastPathComponent
+            if name == "com.apple.posterkit.provider.descriptor.identifier" {
+                try Data(String(wallpaperID).utf8).write(to: file, options: .atomic)
+                updated += 1
+                continue
+            }
+            guard name == "com.apple.posterkit.provider.contents.userInfo" || name.hasSuffix("Wallpaper.plist") else { continue }
+            let data = try Data(contentsOf: file)
+            var format = PropertyListSerialization.PropertyListFormat.binary
+            guard var plist = try PropertyListSerialization.propertyList(from: data, options: [], format: &format) as? [String: Any] else {
+                throw InstallError.failed("неверный plist метаданных: \(name)")
+            }
+            plist[name.hasSuffix("Wallpaper.plist") ? "identifier" : "wallpaperRepresentingIdentifier"] = wallpaperID
+            let patched = try PropertyListSerialization.data(fromPropertyList: plist, format: format, options: 0)
+            try patched.write(to: file, options: .atomic)
+            updated += 1
+        }
+        guard updated > 0 else {
+            throw InstallError.failed("в дескрипторе нет файлов идентификатора PosterBoard")
+        }
+        log("идентификатор дескриптора согласован: \(wallpaperID), файлов метаданных: \(updated)")
+    }
 
     private func ensureDirectory(_ path: String) throws {
         if fm.fileExists(atPath: path) { return }

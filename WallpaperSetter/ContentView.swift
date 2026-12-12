@@ -113,7 +113,7 @@ final class AppModel: ObservableObject {
                 DispatchQueue.main.async {
                     self.busy = false
                     self.status = "готово"
-                    self.summary = "Установлено обоев: \(report.installed). Всего в системе: \(report.descriptorsTotal). Перезагрузи устройство, чтобы PosterBoard их увидел."
+                    self.summary = "Установлено обоев: \(report.installed). Всего в системе: \(report.descriptorsTotal). Полная перезагрузка устройства не требуется: закрой PosterBoard через переключатель приложений и снова открой галерею обоев на экране блокировки."
                     if !report.warnings.isEmpty {
                         self.append("внимание: " + report.warnings.joined(separator: "; "))
                     }
@@ -138,7 +138,7 @@ final class AppModel: ObservableObject {
                 DispatchQueue.main.async {
                     self.busy = false
                     self.status = "галерея очищена"
-                    self.summary = "Дескрипторы удалены. Перезагрузи устройство, чтобы изменения применились."
+                    self.summary = "Дескрипторы удалены. Полная перезагрузка не нужна: закрой PosterBoard и заново открой галерею обоев на экране блокировки."
                 }
             } catch {
                 DispatchQueue.main.async {
@@ -154,7 +154,7 @@ final class AppModel: ObservableObject {
 struct ContentView: View {
     @StateObject private var model = AppModel()
     @State private var showImporter = false
-    @State private var showRebootHelp = false
+    @State private var showRefreshHelp = false
 
     var body: some View {
         NavigationView {
@@ -186,12 +186,12 @@ struct ContentView: View {
                     Button("Очистить галерею обоев") { model.reset() }
                         .disabled(model.busy)
                         .foregroundColor(.red)
-                    Button("Перезагрузить устройство") { showRebootHelp = true }
+                    Button("Как обновить обои без перезагрузки") { showRefreshHelp = true }
                         .disabled(model.busy)
                 }
 
                 Section("Как это работает") {
-                    Text("Обои кладутся прямо в хранилище PosterBoard через побег из песочницы. После установки нужна перезагрузка — новые обои появятся в галерее, там их и выбираешь.")
+                    Text("Обои копируются в хранилище PosterBoard. После установки закрой PosterBoard и открой галерею обоев на экране блокировки. Перезагрузка всего устройства не требуется; если кэш не обновился, может понадобиться только респринг.")
                         .font(.footnote)
                         .foregroundColor(.secondary)
                 }
@@ -207,10 +207,10 @@ struct ContentView: View {
                 }
             }
             .navigationTitle("Обои PosterBoard")
-            .alert("Перезагрузка устройства", isPresented: $showRebootHelp) {
+            .alert("Обновление без полной перезагрузки", isPresented: $showRefreshHelp) {
                 Button("Понятно", role: .cancel) { }
             } message: {
-                Text("Приложение не может безопасно перезагрузить iOS автоматически. Удерживай боковую кнопку и кнопку громкости, выключи устройство, затем включи его снова. На устройствах с кнопкой Home удерживай боковую (или верхнюю) кнопку для выключения.")
+                Text("Закрой PosterBoard через переключатель приложений, затем открой галерею обоев удержанием экрана блокировки и нажми «+». Полная перезагрузка устройства не нужна. Если iOS продолжит показывать старый кэш, потребуется перезапуск SpringBoard (респринг), но не перезагрузка всего устройства.")
             }
             .sheet(isPresented: $showImporter) {
                 TendiesDocumentPicker { result in
