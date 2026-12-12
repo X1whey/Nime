@@ -113,7 +113,7 @@ final class AppModel: ObservableObject {
                 DispatchQueue.main.async {
                     self.busy = false
                     self.status = "готово"
-                    self.summary = "Установлено обоев: \(report.installed). Всего в системе: \(report.descriptorsTotal). Полная перезагрузка устройства не требуется: закрой PosterBoard через переключатель приложений и снова открой галерею обоев на экране блокировки."
+                    self.summary = "Установлено обоев: \(report.installed). Всего в системе: \(report.descriptorsTotal). Полная перезагрузка устройства не требуется. По схеме KAMUI открой PosterBoard один раз, закрой его через переключатель приложений и выполни респринг SpringBoard; затем открой галерею на экране блокировки."
                     if !report.warnings.isEmpty {
                         self.append("внимание: " + report.warnings.joined(separator: "; "))
                     }
@@ -191,7 +191,7 @@ struct ContentView: View {
                 }
 
                 Section("Как это работает") {
-                    Text("Обои копируются в хранилище PosterBoard. После установки закрой PosterBoard и открой галерею обоев на экране блокировки. Перезагрузка всего устройства не требуется; если кэш не обновился, может понадобиться только респринг.")
+                    Text("Обои копируются в хранилище PosterBoard. По подходу KAMUI: открой PosterBoard, закрой его через переключатель приложений и перезапусти SpringBoard (респринг). Это не перезагрузка всего устройства.")
                         .font(.footnote)
                         .foregroundColor(.secondary)
                 }
@@ -210,7 +210,7 @@ struct ContentView: View {
             .alert("Обновление без полной перезагрузки", isPresented: $showRefreshHelp) {
                 Button("Понятно", role: .cancel) { }
             } message: {
-                Text("Закрой PosterBoard через переключатель приложений, затем открой галерею обоев удержанием экрана блокировки и нажми «+». Полная перезагрузка устройства не нужна. Если iOS продолжит показывать старый кэш, потребуется перезапуск SpringBoard (респринг), но не перезагрузка всего устройства.")
+                Text("По инструкции KAMUI: открой PosterBoard один раз, закрой его через переключатель приложений, затем перезапусти SpringBoard (респринг). После этого открой галерею удержанием экрана блокировки и нажми «+». Это перезапускает оболочку, но не выключает и не перезагружает всё устройство.")
             }
             .sheet(isPresented: $showImporter) {
                 TendiesDocumentPicker { result in
