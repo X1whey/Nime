@@ -532,23 +532,16 @@ struct ContentView: View {
                 GlassCard(surface: .featured) {
                     VStack(alignment: .leading, spacing: 15) {
                         settingHeading("ЦВЕТ ИНТЕРФЕЙСА", symbol: "paintpalette.fill")
-                        VStack(spacing: 9) {
-                            Picker("Холодные и тёплые оттенки", selection: selectedThemeBinding) {
-                                Text("Лёд").tag(NIMETheme.ice).accessibilityIdentifier("theme-Лёд")
-                                Text("Закат").tag(NIMETheme.sunset).accessibilityIdentifier("theme-Закат")
+                        Picker("Цвет интерфейса", selection: selectedThemeBinding) {
+                            ForEach(NIMETheme.allCases) { theme in
+                                Text(theme.rawValue)
+                                    .tag(theme)
+                                    .accessibilityIdentifier("theme-\(theme.id)")
                             }
-                            .labelsHidden()
-                            .pickerStyle(.segmented)
-                            .accessibilityIdentifier("theme-picker-first")
-
-                            Picker("Фиолетовые и нейтральные оттенки", selection: selectedThemeBinding) {
-                                Text("Лаванда").tag(NIMETheme.lavender).accessibilityIdentifier("theme-Лаванда")
-                                Text("Графит").tag(NIMETheme.graphite).accessibilityIdentifier("theme-Графит")
-                            }
-                            .labelsHidden()
-                            .pickerStyle(.segmented)
-                            .accessibilityIdentifier("theme-picker-second")
                         }
+                        .labelsHidden()
+                        .pickerStyle(.segmented)
+                        .accessibilityIdentifier("theme-picker")
                     }
                 }
 
