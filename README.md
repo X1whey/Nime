@@ -1,40 +1,104 @@
-# AETHER / WallpaperSetter
+# Обои PosterBoard — приложение для iOS
 
-SwiftUI-приложение для выбора `.tendies`-файлов, безопасного импорта в app-owned `Documents`, предварительной проверки ZIP-архива, настроек темы и диагностического журнала.
+Ставит обои (`.tendies`-архивы) прямо в хранилище PosterBoard, без джейлбрейка, без
+подписки разработчика и без 99 $.
 
-## Поддержка системной установки
+Для доступа к контейнеру использует несколько маршрутов. На iOS 27.2 старый путь через
+VoiceShortcuts/MCM может не отвечать; там приложение пробует class-7 App Group symlink
+по подходу KAMUI. Этот маршрут требует entitlement `group.com.zaka.wallpapersetter`,
+включённый и разрешённый способом подписи приложения. Если entitlement не попал в
+подписанный IPA, установка на iOS 27.2 будет явно отклонена с диагностикой в журнале.
 
-iOS не предоставляет публичный API, позволяющий стороннему приложению записывать дескрипторы непосредственно в закрытое хранилище PosterBoard, очищать его или запускать PosterBoard через private LaunchServices. Поэтому прямая установка и системная очистка намеренно отключены: приложение выдаёт понятную ошибку и не изменяет системные данные. Наличие App Group entitlement само по себе не является разрешением на доступ к чужому контейнеру.
+## Что внутри
 
-В проекте сохранены исторические исходники прежнего backend в `Hotd0g/` с их upstream notices. Они не включаются в Xcode target и не вызываются. Их приватные framework / sandbox-extension маршруты не являются поддерживаемым способом установки. См. [границы платформы](docs/platform-support.md).
-
-## Безопасный импорт
-
-1. Выбрать `.tendies` через системный документ-пикер.
-2. Проверить ZIP-структуру и ограничение размера.
-3. Скопировать файл во внутренний `Documents` приложения, корректно завершив security-scoped доступ.
-4. Просмотреть диагностический журнал.
-
-Импортированный архив ещё не означает, что обои установлены в PosterBoard. Приложение не умеет преобразовать `.tendies` в системный формат или передать его PosterBoard; для применения нужен совместимый Apple-поддерживаемый процесс.
+```
+WallpaperSetter/
+  project.yml                     — спека для XcodeGen
+  Hotd0g/
+    Hotd0gShim.h / .m             — базовый движок hotd0g (GPLv3)
+    KamuiPosterBoardAccess.m      — iOS 27.2 class-7 App Group путь (адаптация KAMUI)
+    KAMUI-NOTICE.txt              — уведомление о лицензии MIT
+    LICENSE.upstream.txt
+  WallpaperSetter/
+    WallpaperSetterApp.swift      — точка входа
+    ContentView.swift             — интерфейс
+    Engine.swift                  — обёртка над движком (grant / grantByInode)
+    Posterboard.swift             — пути PosterBoard, провайдеры, версии структуры
+    Installer.swift               — установка .tendies, чистка галереи
+    ZipExtractor.swift            — свой мини-unzip (store + deflate)
+    Info.plist                    — тип файла .tendies, шаринг документов
+    WallpaperSetter-Bridging-Header.h
+  .github/workflows/build.yml     — сборка unsigned .ipa на бесплатном macOS-раннере
+```
 
 ## Сборка
 
-На Mac с Xcode и XcodeGen:
+### Вариант 1: свой Mac (Xcode)
 
-```sh
+```bash
 brew install xcodegen
+cd WallpaperSetter
 xcodegen generate
-xcodebuild -project WallpaperSetter.xcodeproj -scheme WallpaperSetter -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
+open WallpaperSetter.xcodeproj
 ```
 
-GitHub Actions собирает unsigned IPA и запускает тесты выбора темы на iOS Simulator. Сборка CI не заменяет проверку на реальном устройстве.
+Дальше: подключить iPhone и выбрать свою команду в Signing & Capabilities. Для iOS 27.2
+включи App Groups и добавь `group.com.zaka.wallpapersetter`; provisioning profile должен
+разрешать эту группу. Обычная бесплатная команда Apple часто не выдаёт App Groups — в
+таком случае class-7 маршрут не заработает, даже если CI собрал unsigned IPA. Для более
+ранних iOS остаются прежние маршруты доступа.
 
-## Основные компоненты
+### Вариант 2: без Mac (облако)
 
-- `WallpaperSetter/ContentView.swift` — экраны и UI-переходы.
-- `WallpaperSetter/ThemeBackground.swift` — одна тема приложения, сохранение выбранной палитры и глобальный фон.
-- `WallpaperSetter/GlassComponents.swift` — Liquid Glass на iOS 26+ и системные материалы для более ранних iOS.
-- `WallpaperSetter/DocumentPicker.swift` — системный выбор файлов.
-- `WallpaperSetter/ZipExtractor.swift` — ZIP-проверка/распаковка с ограничениями безопасности.
-- `WallpaperSetter/Installer.swift` — fail-closed граница для неподдерживаемой прямой записи в PosterBoard.
-- `WallpaperSetterTests/` и `WallpaperSetterUITests/` — тесты менеджера темы и UI-переключений.
+Залей проект в свой репозиторий на GitHub → вкладка Actions → `build-unsigned-ipa` → Run.
+Через пару минут в артефактах появится `WallpaperSetter-unsigned.ipa`.
+
+### Вариант 3: без сборки вообще
+
+Попроси собрать того, у кого есть Mac (пункт 1 — 3 минуты), и передай себе готовый `.ipa`.
+
+## Установка без подписки разработчика (99 $ не нужны)
+
+| Способ | Что нужно | Срок жизни |
+|---|---|---|
+| **Sideloadly** (Windows/Mac) | свой Apple ID, кабель | 7 дней, потом переподписать |
+| **AltStore / SideStore** | свой Apple ID, Wi-Fi | 7 дней, обновляется автоматически |
+| **TrollStore** | iOS, уязвимая под TrollStore | навсегда, подпись не нужна |
+
+Ограничения бесплатного Apple ID: до 3 приложений одновременно, профиль живёт 7 дней,
+и App Groups могут быть недоступны. Для iOS 27.2 нужен подписанный профиль, который
+разрешает `group.com.zaka.wallpapersetter`; без него приложение покажет причину в журнале.
+
+Sideloadly: перетащил `.ipa` → ввёл Apple ID → ввёл пароль приложения (app-specific
+password, если включена двухфакторка) → Install. Дальше на телефоне
+Настройки → Основные → VPN и управление устройством → доверять профилю.
+
+## Как пользоваться
+
+1. Запустить приложение → **Подключить движок** (в журнале должно появиться, что канал открыт).
+2. **Выбрать .tendies** — архив с дескрипторами обоев.
+3. **Установить в PosterBoard** — приложение ищет активный контейнер PosterBoard, затем
+   копирует дескриптор и запрашивает обновление кэша.
+4. При желании нажать **Открыть PosterBoard**, закрыть его через переключатель приложений
+   и открыть галерею обоев на экране блокировки. Полная перезагрузка устройства не нужна;
+   если кэш не обновился, может потребоваться респринг SpringBoard.
+5. **Очистить галерею** — если нужно откатиться, удаляет сторонние дескрипторы.
+
+Лимит: PosterBoard держит примерно 10 дескрипторов, приложение про это предупреждает.
+
+## Что важно знать
+
+- Эксплойт публичный и не патчен на момент публикации: обновление iOS может его закрыть.
+  Перед обновлением системы проверь статус репозитория hotd0g.
+- Работает только с архивами дескрипторов. Полный дамп контейнера PosterBoard (с базой
+  `PBFPosterExtensionDataStoreSQLiteDatabase.sqlite3`) не поддерживается — он требует
+  сброса всех обоев и правки базы.
+- Ключи, пароли и Health не затрагиваются: доступ только к файлам в `/var/mobile/Library`,
+  `/var/mobile/Media` и контейнерам приложений.
+- Первый запуск после установки может быть медленным: маршрут через inode строит карту
+  путей (несколько секунд, иногда до ~10).
+
+## Лицензия
+
+Движок `Hotd0g` — GPLv3 (© Simon Münch / lostfnm). Приложение, которое его линкует,
+распространяется на тех же условиях: если раздаёшь сборку — раздавай с исходниками.

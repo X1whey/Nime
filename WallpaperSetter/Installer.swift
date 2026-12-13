@@ -6,37 +6,50 @@ enum InstallEngine: String, CaseIterable, Identifiable {
     case legacy
 
     var id: String { rawValue }
-
     var title: String {
         switch self {
         case .automatic: return "Авто"
-        case .class7: return "Class-7 · исторический backend"
-        case .legacy: return "Legacy · исторический backend"
+        case .class7: return "Class-7 · iOS 27.2–27.2.1"
+        case .legacy: return "Legacy · до 27.2 и с iOS 27.3+"
         }
     }
-
-    /// No backend is enabled: direct PosterBoard container access is not exposed by public iOS APIs.
     var detail: String {
         switch self {
-        case .automatic:
-            return "Автовыбор проверен: публично поддерживаемого backend для прямой записи в PosterBoard нет; операция остановится без изменения системных данных."
-        case .class7:
-            return "Отключён: прежний маршрут использовал непубличный Container Manager и sandbox extensions. App Group не даёт доступ к контейнеру PosterBoard."
-        case .legacy:
-            return "Отключён: прежний маршрут использовал закрытые системные сервисы. Публичного API для установки/очистки PosterBoard нет."
+        case .automatic: return "Подбирает способ доступа по версии iOS"
+        case .class7: return "Для iOS до 27.2.2 · требует App Group entitlement"
+        case .legacy: return "Основной на iOS 27.3 · без App Group entitlement"
         }
     }
 }
 
-/// Safe boundary for system wallpaper operations.
-/// The former backend depended on private frameworks and sandbox-extension APIs.
-/// Keep imports and archive validation available, but fail closed for writes/cleanup.
+/// Установка .tendies-архивов прямо в хранилище PosterBoard.
 final class Installer {
-    enum InstallError: LocalizedError, Equatable {
-        case unsupportedSystemAPI
+
+    enum InstallError: LocalizedError {
+        case access(String)
+        case emptyArchive([String])
+        case noExtractedFiles([String])
+        case containerDump
+        case configurationsOnly
+        case failed(String)
 
         var errorDescription: String? {
-            "iOS не предоставляет публичный API для прямой записи или очистки содержимого PosterBoard. Архив не установлен и системные данные не изменены. Используй поддерживаемый системный интерфейс для применения обоев."
+            switch self {
+            case .access(let detail):
+                return "не удалось получить доступ к PosterBoard: \(detail)"
+            case .emptyArchive(let contents):
+                let preview = contents.isEmpty ? "содержимое архива пустое" : contents.joined(separator: "\n")
+                return "в архиве не нашлось ни одного дескриптора обоев. Первые элементы архива:\n\(preview)"
+            case .noExtractedFiles(let names):
+                let preview = names.isEmpty ? "ZIP не содержит записей" : names.prefix(30).joined(separator: "\n")
+                return "ZIP прочитан, но ни один файл не распакован. Записи архива:\n\(preview)"
+            case .containerDump:
+                return "это полный дамп контейнера PosterBoard (с базой). Такой режим требует сброса обоев — в приложении не поддерживается, используй архив с дескрипторами"
+            case .configurationsOnly:
+                return "архив в режиме «configurations» — он требует правки базы PosterBoard, этот режим здесь не поддержан"
+            case .failed(let text):
+                return text
+            }
         }
     }
 
@@ -48,22 +61,420 @@ final class Installer {
     }
 
     private let log: (String) -> Void
+    private let fm = FileManager.default
+    private var kamuiAccessHandle: Int64?
 
     init(log: @escaping (String) -> Void) {
         self.log = log
     }
 
-    func install(archive: URL, engine: InstallEngine = .automatic) throws -> Report {
-        log("выбран backend: \(engine.title)")
-        log(engine.detail)
-        log("установка остановлена: публичный API записи в PosterBoard отсутствует; файл и системное хранилище не изменены")
-        throw InstallError.unsupportedSystemAPI
+    // MARK: - доступ
+
+    /// Пробует прямой bookmark, затем маршрут через inode. Возвращает первый путь, к которому есть доступ.
+    @discardableResult
+    func escalate(version: String) throws -> String {
+        guard Engine.connected || Engine.connect().ok else {
+            throw InstallError.access("канал к системному сервису не открылся")
+        }
+        var lastDetail = "нет подходящего каталога"
+
+        for candidate in Posterboard.accessCandidates(version: version) {
+            let direct = Engine.grant(path: candidate)
+            // Наличие пути само по себе не означает, что выдача прав прошла успешно.
+            if direct.ok {
+                log("доступ выдан: \(candidate) [\(direct.tokenClass)]")
+                return direct.resolvedPath
+            }
+            lastDetail = "\(candidate): \(direct.detail)"
+
+            let byInode = Engine.grantByInode(path: candidate)
+            if byInode.ok {
+                log("доступ выдан по inode: \(candidate) [\(byInode.tokenClass)]")
+                return candidate
+            }
+            if !byInode.detail.isEmpty {
+                lastDetail = "\(candidate): \(byInode.detail)"
+            }
+        }
+        throw InstallError.access(lastDetail)
     }
 
-    func reset(engine: InstallEngine = .automatic) throws {
-        log("выбран backend очистки: \(engine.title)")
-        log(engine.detail)
-        log("очистка остановлена: публичный API PosterBoard отсутствует; системные данные не изменены")
-        throw InstallError.unsupportedSystemAPI
+    // MARK: - установка
+
+    func install(archive: URL, engine: InstallEngine = .automatic) throws -> Report {
+        log("движок установки: \(engine.title)")
+        var report = Report()
+        let workRoot = fm.temporaryDirectory.appendingPathComponent("tendie-\(UUID().uuidString)")
+        try fm.createDirectory(at: workRoot, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: workRoot) }
+
+        let extraction = try ZipExtractor.extract(archive: archive, to: workRoot)
+        log("ZIP entries: \(extraction.entryNames.count), распаковано файлов: \(extraction.extractedCount)")
+        for name in extraction.entryNames.prefix(30) { log("ZIP: \(name)") }
+        guard extraction.extractedCount > 0 else {
+            throw InstallError.noExtractedFiles(extraction.entryNames)
+        }
+        log("архив распакован")
+
+        let foundLiveStore = selectPosterBoardStoreRoot(engine: engine)
+        defer { releaseKamuiAccess() }
+        if !foundLiveStore && (engine == .class7 || (engine == .automatic && requiresModernAppGroupEscape)) {
+            throw InstallError.failed("Для Class-7 на iOS 27.2–27.2.1 нужен App Group entitlement и доступ к контейнеру PosterBoard. На iOS 27.3 выбери Legacy.")
+        }
+        let version = currentVersion()
+        let access: String
+        if foundLiveStore {
+            access = Posterboard.activeStoreRoot
+        } else {
+            access = try escalate(version: version)
+        }
+        log("работаю в версии структуры \(version) (точка доступа: \(access))")
+
+        let sources = descriptorSources(in: workRoot)
+        if sources.contains(where: { $0.lastPathComponent.lowercased() == "container" }) {
+            throw InstallError.containerDump
+        }
+        guard !sources.isEmpty else {
+            let preview = archivePreview(workRoot)
+            if containsConfigurations(in: workRoot) { throw InstallError.configurationsOnly }
+            throw InstallError.emptyArchive(preview)
+        }
+
+        let existing = Posterboard.descriptorCount(version: version)
+        log("сейчас в системе дескрипторов: \(existing)")
+
+        for source in sources {
+            let provider = providerID(for: source.path)
+            let destinationRoot = Posterboard.descriptorsRoot(version: version, provider: provider)
+            try ensureDirectory(destinationRoot)
+            log("целевая папка PosterBoard: \(destinationRoot)")
+
+            for descriptor in descriptorDirs(in: source) {
+                // Standalone .tendies packs need fresh identities to avoid collisions
+                // with stock descriptors and previously imported packs. Keep every
+                // identifier-bearing file in sync, as KAMUI's PosterBoard importer does.
+                let folderName = UUID().uuidString.uppercased()
+                let wallpaperID = Int.random(in: 10_000...99_999)
+                try rewriteDescriptorIdentity(at: descriptor, wallpaperID: wallpaperID)
+                let destinationURL = URL(fileURLWithPath: destinationRoot + "/" + folderName, isDirectory: true)
+                let destination = destinationURL.path
+                guard !fm.fileExists(atPath: destination) else {
+                    throw InstallError.failed("дескриптор \(folderName) уже установлен; повторное копирование не выполнялось")
+                }
+                try fm.copyItem(at: descriptor, to: destinationURL)
+                let marker = destinationURL.appendingPathComponent("com.apple.posterkit.provider.descriptor.identifier")
+                let versions = URL(fileURLWithPath: destination + "/versions", isDirectory: true)
+                guard fm.fileExists(atPath: marker.path), fm.fileExists(atPath: versions.path) else {
+                    throw InstallError.failed("дескриптор скопирован неполностью: \(destination)")
+                }
+                report.installed += 1
+                if !report.providers.contains(provider) { report.providers.append(provider) }
+                log("дескриптор установлен с новым согласованным ID \(wallpaperID): \(destination)")
+            }
+        }
+
+        guard report.installed > 0 else {
+            throw InstallError.failed("в архиве найден дескриптор, но ни одного каталога не удалось установить")
+        }
+        report.descriptorsTotal = Posterboard.descriptorCount(version: version)
+        guard report.descriptorsTotal >= existing + report.installed else {
+            throw InstallError.failed("файлы скопированы, но проверка PosterBoard показывает \(report.descriptorsTotal) дескрипторов вместо ожидаемых не менее \(existing + report.installed). Перезагрузка это не исправит: проверь путь и доступ.")
+        }
+        if report.descriptorsTotal > Posterboard.softLimit {
+            report.warnings.append("дескрипторов \(report.descriptorsTotal), PosterBoard держит примерно \(Posterboard.softLimit) — лишние могут не отобразиться")
+        }
+        if !writePosterBoardRefreshPreferences() {
+            report.warnings.append("не удалось записать флаги обновления PosterBoard; может потребоваться респринг")
+        }
+        return report
     }
+
+    /// Ask PosterBoard to rebuild cached wallpaper data on its next launch.
+    /// Preserve unrelated preferences rather than replacing the entire plist.
+    private func writePosterBoardRefreshPreferences() -> Bool {
+        guard let containerAccessRoot = Posterboard.activeContainerAccessRoot else {
+            log("PosterBoard refresh prefs skipped: no active class-7 app-container access")
+            return false
+        }
+        let prefsDir = containerAccessRoot + "/Library/Preferences"
+        do {
+            try fm.createDirectory(atPath: prefsDir, withIntermediateDirectories: true)
+            let prefs = prefsDir + "/com.apple.PosterBoard.unprotectedUserDefaults.plist"
+            var values = (NSDictionary(contentsOfFile: prefs) as? [String: Any]) ?? [:]
+            values["PBF_RESET_FILE_PROTECTIONS"] = true
+            values["PBF_LOCALE_DID_CHANGE"] = false
+            let data = try PropertyListSerialization.data(fromPropertyList: values, format: .binary, options: 0)
+            try data.write(to: URL(fileURLWithPath: prefs), options: .atomic)
+            log("PosterBoard refresh prefs updated: \(prefs)")
+            return true
+        } catch {
+            log("PosterBoard refresh prefs failed: \(error.localizedDescription)")
+            return false
+        }
+    }
+
+    /// Удаляет все дескрипторы во всех провайдерах (галерея обоев вернётся к заводской).
+    func reset(engine: InstallEngine = .automatic) throws {
+        log("движок очистки: \(engine.title)")
+        let foundLiveStore = selectPosterBoardStoreRoot(engine: engine)
+        defer { releaseKamuiAccess() }
+        if !foundLiveStore && (engine == .class7 || (engine == .automatic && requiresModernAppGroupEscape)) {
+            throw InstallError.failed("Для Class-7 на iOS 27.2–27.2.1 нужен App Group entitlement и доступ к контейнеру PosterBoard; очистка не выполнена.")
+        }
+        let version = currentVersion()
+        if !foundLiveStore { _ = try escalate(version: version) }
+        for provider in Posterboard.providers {
+            let path = Posterboard.descriptorsRoot(version: version, provider: provider.id)
+            guard let items = try? fm.contentsOfDirectory(atPath: path) else { continue }
+            for item in items where !item.hasPrefix(".") {
+                try? fm.removeItem(atPath: "\(path)/\(item)")
+            }
+            log("очищено: \(provider.title)")
+        }
+    }
+
+    // MARK: - версия структуры
+
+    /// iOS 27.2–27.2.1 uses the class-7 App Group route; later 27.3 uses Legacy.
+    /// Search the known MCM container roots for the class-7 route.
+    @discardableResult
+    private func selectPosterBoardStoreRoot(engine: InstallEngine) -> Bool {
+        let useLegacy = engine == .legacy || (engine == .automatic && !requiresModernAppGroupEscape)
+        if useLegacy {
+            log("выбран Legacy-движок: class-7 пропущен")
+            Posterboard.selectStoreRoot(Posterboard.storeRoot)
+            return false
+        }
+        guard engine == .class7 || Engine.hasKamuiAppGroup else {
+            log("App Group entitlement отсутствует: выбранный Class-7 маршрут недоступен")
+            Posterboard.selectStoreRoot(Posterboard.storeRoot)
+            return false
+        }
+
+        let roots = [
+            "/private/var/mobile/Containers/Data/Application",
+            "/private/var/mobile/Containers/Shared/AppGroup",
+            "/private/var/containers/Shared/SystemGroup",
+            "/private/var/containers/Data/System",
+            "/private/var/mobile/Containers/Data/InternalDaemon",
+            "/private/var/mobile/Containers/Data/PluginKitPlugin"
+        ]
+        guard Engine.hasKamuiAppGroup else {
+            log("App Group entitlement отсутствует: используется Legacy-маршрут")
+            Posterboard.selectStoreRoot(Posterboard.storeRoot)
+            return false
+        }
+
+        let paths = Engine.inodeSweep().compactMap { $0["path"] as? String }
+        var candidates = Set<String>()
+        for root in roots {
+            let prefix = root + "/"
+            for path in paths where path.hasPrefix(prefix) {
+                let remainder = path.dropFirst(prefix.count)
+                guard !remainder.isEmpty, !remainder.contains("/") else { continue }
+                candidates.insert(root + "/" + remainder)
+            }
+        }
+        let orderedCandidates = candidates.sorted { left, right in
+            let leftIsApp = left.contains("/Containers/Data/Application/")
+            let rightIsApp = right.contains("/Containers/Data/Application/")
+            return leftIsApp == rightIsApp ? left < right : leftIsApp
+        }
+        log("KAMUI class-7 поиск: App Group найден, MCM-контейнеров-кандидатов \(orderedCandidates.count)")
+
+        for candidate in orderedCandidates.prefix(500) {
+            var link: NSString?
+            var detail: NSString?
+            var handle: Int64 = -1
+            let grant = Engine.kamuiGrant(path: candidate)
+            let granted = grant.ok
+            link = grant.resolvedPath as NSString
+            handle = grant.handle
+            detail = grant.detail as NSString
+            guard granted, let appContainer = link as String? else {
+                if candidate == orderedCandidates.first {
+                    log("class-7 пример отказа для \(candidate): \(detail as String? ?? "нет подробностей")")
+                }
+                continue
+            }
+
+            let store = appContainer + "/Library/Application Support/PRBPosterExtensionDataStore"
+            let versions = Engine.entries(at: store).filter { !$0.isEmpty && $0.allSatisfy(\.isNumber) }
+            guard let version = versions.max(by: { (Int($0) ?? 0) < (Int($1) ?? 0) }) else {
+                Engine.endKamuiGrant(handle: handle)
+                continue
+            }
+            let extensions = Engine.entries(at: store + "/" + version + "/Extensions")
+            guard extensions.contains(Posterboard.providers[0].id) else {
+                Engine.endKamuiGrant(handle: handle)
+                continue
+            }
+
+            kamuiAccessHandle = handle
+            Posterboard.selectStoreRoot(store, containerAccessRoot: appContainer)
+            log("KAMUI: найден контейнер PosterBoard \(candidate), active store \(store), структура \(version)")
+            return true
+        }
+
+        Posterboard.selectStoreRoot(Posterboard.storeRoot)
+        log("KAMUI: ни в одном из \(orderedCandidates.count) контейнеров не найден PRBPosterExtensionDataStore с CollectionsPoster")
+        return false
+    }
+
+    /// Class-7 is the supported automatic route through iOS 27.2.1.
+    /// iOS 27.3 switches back to Legacy.
+    private var requiresModernAppGroupEscape: Bool {
+        let os = ProcessInfo.processInfo.operatingSystemVersion
+        return os.majorVersion == 27 && os.minorVersion == 2 && os.patchVersion <= 1
+    }
+
+    private func releaseKamuiAccess() {
+        guard let handle = kamuiAccessHandle else { return }
+        Engine.endKamuiGrant(handle: handle)
+        kamuiAccessHandle = nil
+        Posterboard.selectStoreRoot(Posterboard.storeRoot)
+        log("KAMUI: App Group Caches symlink восстановлен, sandbox extension освобождён")
+    }
+
+    private func currentVersion() -> String {
+        if let items = try? fm.contentsOfDirectory(atPath: Posterboard.activeStoreRoot),
+           let maxVersion = items.filter({ $0.allSatisfy(\.isNumber) }).max(by: { (Int($0) ?? 0) < (Int($1) ?? 0) }) {
+            return maxVersion
+        }
+        return Posterboard.detectVersion()
+    }
+
+    // MARK: - разбор архива
+
+    /// Find descriptor containers by their contents, not only by folder names.
+    /// .tendies files commonly store descriptors in UUID-named directories.
+    private func descriptorSources(in root: URL) -> [URL] {
+        guard let enumerator = fm.enumerator(at: root,
+                                             includingPropertiesForKeys: [.isDirectoryKey],
+                                             options: [.skipsHiddenFiles]) else { return [] }
+        var found: [String: URL] = [:]
+
+        for case let url as URL in enumerator {
+            var isDir: ObjCBool = false
+            guard fm.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue else { continue }
+            let name = url.lastPathComponent.lowercased()
+            if name == "container" {
+                found[url.path] = url
+                continue
+            }
+
+            if isDescriptorDirectory(url) {
+                let parent = url.standardizedFileURL.path == root.standardizedFileURL.path
+                    ? root
+                    : url.deletingLastPathComponent()
+                found[parent.path] = parent
+                log("найдена папка дескриптора: \(url.lastPathComponent)")
+            } else if name.contains("descriptor") && hasSubdirectories(url) {
+                found[url.path] = url
+            }
+        }
+        return found.values.sorted { $0.path < $1.path }
+    }
+
+    private func descriptorDirs(in source: URL) -> [URL] {
+        if isDescriptorDirectory(source) { return [source] }
+        let children = (try? fm.contentsOfDirectory(at: source,
+                                                     includingPropertiesForKeys: [.isDirectoryKey],
+                                                     options: [.skipsHiddenFiles])) ?? []
+        return children.filter { child in
+            var isDir: ObjCBool = false
+            return fm.fileExists(atPath: child.path, isDirectory: &isDir) && isDir.boolValue
+        }
+    }
+
+    private func isDescriptorDirectory(_ url: URL) -> Bool {
+        guard let children = try? fm.contentsOfDirectory(at: url,
+                                                         includingPropertiesForKeys: nil,
+                                                         options: [.skipsHiddenFiles]) else { return false }
+        return children.contains { child in
+            let name = child.lastPathComponent.lowercased()
+            return name == "providerinfo.plist"
+                || (name.contains("descriptor") && name.hasSuffix("identifier"))
+        }
+    }
+
+    private func archivePreview(_ root: URL) -> [String] {
+        guard let enumerator = fm.enumerator(at: root, includingPropertiesForKeys: [.isDirectoryKey]) else { return [] }
+        var preview: [String] = []
+        for case let url as URL in enumerator {
+            guard preview.count < 30 else { break }
+            preview.append(url.path.replacingOccurrences(of: root.path + "/", with: ""))
+        }
+        return preview
+    }
+
+    private func containsConfigurations(in root: URL) -> Bool {
+        guard let enumerator = fm.enumerator(at: root, includingPropertiesForKeys: [.isDirectoryKey]) else { return false }
+        for case let url as URL in enumerator where url.lastPathComponent.lowercased() == "configurations" {
+            return true
+        }
+        return false
+    }
+
+    private func hasSubdirectories(_ url: URL) -> Bool {
+        let children = (try? fm.contentsOfDirectory(at: url,
+                                                     includingPropertiesForKeys: [.isDirectoryKey],
+                                                     options: [.skipsHiddenFiles])) ?? []
+        return children.contains { child in
+            var isDir: ObjCBool = false
+            return fm.fileExists(atPath: child.path, isDirectory: &isDir) && isDir.boolValue
+        }
+    }
+
+    private func providerID(for folderName: String) -> String {
+        let name = folderName.lowercased()
+        if name.contains("video") || name.contains("photos") {
+            return "com.apple.PhotosUIPrivate.PhotosPosterProvider"
+        }
+        if name.contains("mercury") {
+            return "com.apple.MercuryPoster"
+        }
+        return "com.apple.WallpaperKit.CollectionsPoster"
+    }
+
+    // MARK: - копирование
+
+    private func rewriteDescriptorIdentity(at root: URL, wallpaperID: Int) throws {
+        guard let enumerator = fm.enumerator(at: root, includingPropertiesForKeys: nil) else {
+            throw InstallError.failed("не удалось прочитать файлы дескриптора \(root.lastPathComponent)")
+        }
+        var updated = 0
+        for case let file as URL in enumerator {
+            let name = file.lastPathComponent
+            if name == "com.apple.posterkit.provider.descriptor.identifier" {
+                try Data(String(wallpaperID).utf8).write(to: file, options: .atomic)
+                updated += 1
+                continue
+            }
+            guard name == "com.apple.posterkit.provider.contents.userInfo" || name.hasSuffix("Wallpaper.plist") else { continue }
+            let data = try Data(contentsOf: file)
+            var format = PropertyListSerialization.PropertyListFormat.binary
+            guard var plist = try PropertyListSerialization.propertyList(from: data, options: [], format: &format) as? [String: Any] else {
+                throw InstallError.failed("неверный plist метаданных: \(name)")
+            }
+            plist[name.hasSuffix("Wallpaper.plist") ? "identifier" : "wallpaperRepresentingIdentifier"] = wallpaperID
+            let patched = try PropertyListSerialization.data(fromPropertyList: plist, format: format, options: 0)
+            try patched.write(to: file, options: .atomic)
+            updated += 1
+        }
+        guard updated > 0 else {
+            throw InstallError.failed("в дескрипторе нет файлов идентификатора PosterBoard")
+        }
+        log("идентификатор дескриптора согласован: \(wallpaperID), файлов метаданных: \(updated)")
+    }
+
+    private func ensureDirectory(_ path: String) throws {
+        if fm.fileExists(atPath: path) { return }
+        do {
+            try fm.createDirectory(atPath: path, withIntermediateDirectories: true)
+        } catch {
+            throw InstallError.failed("каталог \(path) не создаётся: \(error.localizedDescription)")
+        }
+    }
+
 }

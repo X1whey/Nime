@@ -1,9 +1,9 @@
-# Public iOS capability boundary
+# PosterBoard backend support and provenance
 
-The application can use the system document picker, security-scoped URLs, app-owned storage, ZIP validation, and user-initiated sharing through public APIs.
+The project again includes the historical engine choices: `automatic`, `class7`, and `legacy`. The automatic route selects Class-7 for the previously targeted iOS 27.2–27.2.1 range and Legacy otherwise; the explicit choice persists in `installEngine`. The active implementation is in `Installer.swift`, `Engine.swift`, and the compiled `Hotd0g/` sources.
 
-There is no public iOS API for a third-party app to write arbitrary wallpaper descriptors into PosterBoard's private container, clear that container, or launch PosterBoard via private LaunchServices selectors. The former `Hotd0g`/KAMUI route used private frameworks, sandbox-extension symbols, container-manager internals, and inode traversal. Its sources are no longer included in the Xcode target. The engine selector retains `automatic`, `Class-7`, and `Legacy` identities for compatibility and diagnostics, but all are explicitly marked unavailable and installation/reset fail closed. The app must not represent entitlement presence as proof of access.
+These routes are **not public iOS APIs**. Hotd0g uses private frameworks, sandbox-extension symbols, container-manager internals, and inode traversal; the KAMUI adaptation manipulates an App Group cache symlink to request container access. App Group presence does not itself grant access. Results depend on the exact OS build, signing entitlements, and private implementation details. Do not interpret CI success as proof of device-level support.
 
-The existing upstream notices identify Hotd0g code as GPL-3.0-or-later and KAMUI-adapted code as MIT. This note records that source-level audit; it is not a substitute for a full distribution/licensing review. Those source files remain in the repository as historical material only and are not built or invoked.
+Provenance from included notices: Hotd0g is GPL-3.0-or-later; the KAMUI adaptation is MIT. Re-enabling the backend restores the prior source-linking and distribution obligations; get a full licensing review before redistributing binaries.
 
-Supported user path: import and fully validate a `.tendies` archive in the app. This app cannot apply that archive to PosterBoard; a compatible, Apple-supported conversion/import workflow would be needed. Direct automatic installation is intentionally unavailable unless Apple provides a public API for it.
+This is a record of what the restored code does, not a claim that these techniques are supported by Apple or will work on a given device. Keep explicit access failure, version checks, cleanup/release paths, and diagnostic reporting enabled.

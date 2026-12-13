@@ -8,12 +8,14 @@ final class AppModel: ObservableObject {
     @Published var status = "движок не подключён"
     @Published var importedName: String?
     @Published var summary = ""
+    @Published var showRefreshHelp = false
 
     private var importedURL: URL?
     private lazy var installer = Installer { [weak self] line in self?.append(line) }
 
     init() {
         UserDefaults.standard.register(defaults: ["saveLogs": true])
+        Engine.setLogHandler { [weak self] line in self?.append(line) }
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
         if UserDefaults.standard.bool(forKey: "saveLogs") {
             logText = UserDefaults.standard.string(forKey: "savedLogs") ?? ""
@@ -111,7 +113,7 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func install(engine: InstallEngine) {
+    func install(openPosterBoardAfterward: Bool, engine: InstallEngine) {
         guard !busy, let archive = importedURL else { return }
         busy = true
         status = "устанавливаю…"
@@ -123,6 +125,7 @@ final class AppModel: ObservableObject {
                     self.busy = false
                     self.status = "готово"
                     self.summary = "Установлено: \(report.installed) · В хранилище: \(report.descriptorsTotal)"
+                    self.showRefreshHelp = openPosterBoardAfterward
                     if !report.warnings.isEmpty {
                         self.append("внимание: " + report.warnings.joined(separator: "; "))
                     }
@@ -177,6 +180,7 @@ struct ContentView: View {
     @State private var selectedTab: MainTab = .home
     @State private var showResetConfirmation = false
     @AppStorage("hapticsEnabled") private var hapticsEnabled = true
+    @AppStorage("autoOpenPosterBoard") private var autoOpenPosterBoard = true
     @AppStorage("confirmReset") private var confirmReset = true
     @AppStorage("saveLogs") private var saveLogs = true
     @AppStorage("installEngine") private var installEngineRaw = InstallEngine.automatic.rawValue
@@ -256,14 +260,24 @@ struct ContentView: View {
             }
             .ignoresSafeArea()
         }
-        .confirmationDialog("Запросить очистку коллекции?", isPresented: $showResetConfirmation, titleVisibility: .visible) {
+        .alert("Открыть Wallpaper Studio", isPresented: $model.showRefreshHelp) {
+            Button("Открыть PosterBoard") {
+                haptic(.light)
+                let opened = Engine.openPosterBoard()
+                model.append(opened ? "PosterBoard открыт через LaunchServices" : "LaunchServices не смог открыть PosterBoard")
+            }
+            Button("Позже", role: .cancel) { }
+        } message: {
+            Text("После запуска закрой PosterBoard через переключатель приложений и открой галерею обоев на экране блокировки. Перезагрузка всего устройства не требуется")
+        }
+        .confirmationDialog("Удалить все сторонние дескрипторы?", isPresented: $showResetConfirmation, titleVisibility: .visible) {
             Button("Очистить галерею", role: .destructive) {
                 haptic(.heavy)
                 model.reset(engine: installEngine)
             }
             Button("Отмена", role: .cancel) { }
         } message: {
-            Text("Очистка в приложении отключена: публичный API iOS не разрешает изменять закрытое хранилище PosterBoard.")
+            Text("Это удалит сторонние дескрипторы обоев из поддерживаемых разделов PosterBoard")
         }
         .onChange(of: saveLogs) { enabled in
             if !enabled { UserDefaults.standard.removeObject(forKey: "savedLogs") }
@@ -380,7 +394,7 @@ struct ContentView: View {
                 if model.importedName != nil {
                     GlassButton(prominent: true) {
                         haptic(.medium)
-                        model.install(engine: installEngine)
+                        model.install(openPosterBoardAfterward: autoOpenPosterBoard, engine: installEngine)
                     } label: {
                         HStack(spacing: 10) {
                             if model.busy { ProgressView() }
@@ -403,9 +417,10 @@ struct ContentView: View {
                             haptic(.light)
                             if confirmReset { showResetConfirmation = true } else { model.reset(engine: installEngine) }
                         }
-                        smallAction(title: "Справка", icon: "info.circle.fill", tint: palette.color) {
+                        smallAction(title: "PosterBoard", icon: "rectangle.stack.fill", tint: palette.color) {
                             haptic(.light)
-                            model.append("Прямая запись в PosterBoard недоступна через публичный API iOS; архив импортирован, системные данные не изменялись.")
+                            let opened = Engine.openPosterBoard()
+                            model.append(opened ? "PosterBoard открыт через LaunchServices" : "LaunchServices не смог открыть PosterBoard")
                         }
                     }
                 }
@@ -459,13 +474,13 @@ struct ContentView: View {
                                 Text(model.status)
                                     .nimeFont(size: 14, weight: .semibold, design: .rounded)
                                     .foregroundStyle(.primary)
-                                Text("Публичный доступ к хранилищу PosterBoard не предоставлен")
+                                Text("App Group: \(Engine.hasKamuiAppGroup ? "доступна" : "не обнаружена")")
                                     .nimeFont(size: 10, weight: .medium, design: .rounded)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Engine.hasKamuiAppGroup ? palette.color : .secondary)
                             }
                             Spacer()
                         }
-                        Text("В публичном iOS SDK нет разрешённого API для записи в закрытый контейнер PosterBoard. Проверка доступа не будет объявлять entitlement доказательством подключения.")
+                        Text("На iOS 27.2–27.2.1 используется Class-7 с App Group. На iOS 27.3 выбирай Legacy — он работает без App Group entitlement.")
                             .nimeFont(size: 11, weight: .medium, design: .rounded)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -486,13 +501,21 @@ struct ContentView: View {
                 GlassCard(surface: .quiet) {
                     VStack(alignment: .leading, spacing: 11) {
                         settingHeading("POSTERBOARD", symbol: "rectangle.stack.fill")
-                        Text("Прямое изменение коллекции Wallpaper Studio из стороннего приложения не поддерживается публичным API. Файл можно выбрать и проверить; системные данные при этом не затрагиваются.")
+                        Text("После установки открой PosterBoard, закрой его через переключатель приложений и открой галерею обоев на экране блокировки. Полная перезагрузка устройства не требуется.")
                             .nimeFont(size: 11, weight: .medium, design: .rounded)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
-                        Label("Установка напрямую недоступна", systemImage: "hand.raised.slash")
-                            .nimeFont(size: 12, weight: .semibold, design: .rounded)
-                            .foregroundStyle(.secondary)
+                        GlassButton {
+                            haptic(.light)
+                            let opened = Engine.openPosterBoard()
+                            model.append(opened ? "PosterBoard открыт через LaunchServices" : "LaunchServices не смог открыть PosterBoard")
+                        } label: {
+                            Label("Открыть PosterBoard", systemImage: "arrow.up.right.square")
+                                .nimeFont(size: 12, weight: .semibold, design: .rounded)
+                                .foregroundStyle(palette.color)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 8)
+                        }
                     }
                 }
 
@@ -557,7 +580,9 @@ struct ContentView: View {
                     VStack(spacing: 0) {
                         settingToggle("Тактильный отклик", subtitle: "Лёгкая вибрация кнопок", icon: "waveform", isOn: $hapticsEnabled)
                         settingsDivider
-                        settingToggle("Подтверждать запрос очистки", subtitle: "Очистка недоступна через публичный API iOS", icon: "exclamationmark.shield.fill", isOn: $confirmReset)
+                        settingToggle("Открыть PosterBoard после установки", subtitle: "Предложить перейти к системным обоям", icon: "rectangle.stack.fill", isOn: $autoOpenPosterBoard)
+                        settingsDivider
+                        settingToggle("Подтверждать очистку", subtitle: "Защита от случайного удаления", icon: "exclamationmark.shield.fill", isOn: $confirmReset)
                         settingsDivider
                         settingToggle("Сохранять журнал", subtitle: "Хранить диагностику между запусками", icon: "doc.text.fill", isOn: $saveLogs)
                     }
