@@ -2,11 +2,29 @@ import Foundation
 
 enum InstallEngine: String, CaseIterable, Identifiable {
     case automatic
+    case class7
+    case legacy
 
     var id: String { rawValue }
-    var title: String { "Недоступно через публичный API" }
+
+    var title: String {
+        switch self {
+        case .automatic: return "Авто"
+        case .class7: return "Class-7 · исторический backend"
+        case .legacy: return "Legacy · исторический backend"
+        }
+    }
+
+    /// No backend is enabled: direct PosterBoard container access is not exposed by public iOS APIs.
     var detail: String {
-        "iOS не разрешает сторонним приложениям записывать файлы в контейнер PosterBoard. Импорт и проверка архива доступны; применить обои нужно системным интерфейсом."
+        switch self {
+        case .automatic:
+            return "Автовыбор проверен: публично поддерживаемого backend для прямой записи в PosterBoard нет; операция остановится без изменения системных данных."
+        case .class7:
+            return "Отключён: прежний маршрут использовал непубличный Container Manager и sandbox extensions. App Group не даёт доступ к контейнеру PosterBoard."
+        case .legacy:
+            return "Отключён: прежний маршрут использовал закрытые системные сервисы. Публичного API для установки/очистки PosterBoard нет."
+        }
     }
 }
 
@@ -36,11 +54,15 @@ final class Installer {
     }
 
     func install(archive: URL, engine: InstallEngine = .automatic) throws -> Report {
+        log("выбран backend: \(engine.title)")
+        log(engine.detail)
         log("установка остановлена: публичный API записи в PosterBoard отсутствует; файл и системное хранилище не изменены")
         throw InstallError.unsupportedSystemAPI
     }
 
     func reset(engine: InstallEngine = .automatic) throws {
+        log("выбран backend очистки: \(engine.title)")
+        log(engine.detail)
         log("очистка остановлена: публичный API PosterBoard отсутствует; системные данные не изменены")
         throw InstallError.unsupportedSystemAPI
     }

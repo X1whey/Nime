@@ -522,6 +522,14 @@ struct ContentView: View {
                 GlassCard(surface: .quiet) {
                     VStack(alignment: .leading, spacing: 11) {
                         settingHeading("ДВИЖОК УСТАНОВКИ", symbol: "cpu.fill")
+                        Picker("Движок", selection: $installEngineRaw) {
+                            ForEach(InstallEngine.allCases) { engine in
+                                Text(engine.title).tag(engine.rawValue)
+                            }
+                        }
+                        .pickerStyle(.menu)
+                        .tint(palette.color)
+
                         Text(installEngine.detail)
                             .nimeFont(size: 11, weight: .medium, design: .rounded)
                             .foregroundStyle(.secondary)

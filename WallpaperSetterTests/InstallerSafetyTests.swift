@@ -14,9 +14,11 @@ final class InstallerSafetyTests: XCTestCase {
     func testRepeatedInstallAndResetRemainNonMutating() {
         let installer = Installer(log: { _ in })
         let archive = URL(fileURLWithPath: "/not-read.tendies")
-        for _ in 0..<2 {
-            XCTAssertThrowsError(try installer.install(archive: archive))
+        for engine in InstallEngine.allCases {
+            XCTAssertFalse(engine.detail.isEmpty)
+            XCTAssertThrowsError(try installer.install(archive: archive, engine: engine))
+            XCTAssertThrowsError(try installer.reset(engine: engine))
         }
-        XCTAssertThrowsError(try installer.reset())
+        XCTAssertThrowsError(try installer.install(archive: archive))
     }
 }
