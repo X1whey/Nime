@@ -227,8 +227,8 @@ struct ContentView: View {
             }
         }
         .tint(palette.color)
-        .animation(.spring(response: 0.36, dampingFraction: 0.84), value: model.busy)
-        .animation(.easeInOut(duration: 0.28), value: model.importedName)
+        .animation(reduceMotion ? nil : .spring(response: 0.36, dampingFraction: 0.84), value: model.busy)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.28), value: model.importedName)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: palette)
         .environmentObject(themeManager)
         .sheet(isPresented: $showImporter) {
@@ -352,7 +352,7 @@ struct ContentView: View {
                         }
                     }
                 } else {
-                    GlassCard {
+                    GlassCard(surface: .featured) {
                         VStack(spacing: 12) {
                             Image(systemName: "photo.on.rectangle")
                                 .nimeFont(size: 32, weight: .light)
@@ -435,9 +435,10 @@ struct ContentView: View {
             .frame(maxWidth: 720, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .center)
             .padding(.horizontal, 20)
-            .padding(.bottom, 18)
         }
-        .background(Color.clear)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            Color.clear.frame(height: 18).accessibilityHidden(true)
+        }
     }
 
     private var engineScreen: some View {
@@ -445,7 +446,7 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 17) {
                 pageTitle("Системный доступ", subtitle: "Диагностика движка и PosterBoard")
 
-                GlassCard {
+                GlassCard(surface: .featured) {
                     VStack(alignment: .leading, spacing: 14) {
                         settingHeading("СОСТОЯНИЕ", symbol: "bolt.horizontal.circle.fill")
                         HStack(spacing: 12) {
@@ -482,7 +483,7 @@ struct ContentView: View {
                 }
                 .disabled(model.busy)
 
-                GlassCard {
+                GlassCard(surface: .quiet) {
                     VStack(alignment: .leading, spacing: 11) {
                         settingHeading("POSTERBOARD", symbol: "rectangle.stack.fill")
                         Text("После установки открой PosterBoard, закрой его через переключатель приложений и открой галерею обоев на экране блокировки. Полная перезагрузка устройства не требуется")
@@ -514,9 +515,10 @@ struct ContentView: View {
             .frame(maxWidth: 720, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .center)
             .padding(.horizontal, 20)
-            .padding(.bottom, 20)
         }
-        .background(Color.clear)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            Color.clear.frame(height: 18).accessibilityHidden(true)
+        }
     }
 
     private var settingsScreen: some View {
@@ -524,7 +526,7 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 17) {
                 pageTitle("Настройки", subtitle: "Подстрой приложение под себя")
 
-                GlassCard {
+                GlassCard(surface: .quiet) {
                     VStack(alignment: .leading, spacing: 11) {
                         settingHeading("ДВИЖОК УСТАНОВКИ", symbol: "cpu.fill")
                         Picker("Движок", selection: $installEngineRaw) {
@@ -547,11 +549,11 @@ struct ContentView: View {
                     }
                 }
 
-                GlassCard {
+                GlassCard(surface: .featured) {
                     VStack(alignment: .leading, spacing: 15) {
                         settingHeading("ЦВЕТ ИНТЕРФЕЙСА", symbol: "paintpalette.fill")
                         AdaptiveGlassContainer(spacing: 4) {
-                            HStack(spacing: 10) {
+                            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
                                 ForEach(NIMETheme.allCases) { option in
                                     let isActive = palette == option
                                     Button {
@@ -564,10 +566,14 @@ struct ContentView: View {
                                                 .frame(width: 12, height: 12)
                                             Text(option.rawValue)
                                                 .nimeFont(size: 12, weight: .semibold, design: .rounded)
+                                                .lineLimit(1)
+                                                .minimumScaleFactor(0.78)
+                                                .fixedSize(horizontal: false, vertical: true)
+                                            Spacer(minLength: 0)
                                         }
                                         .foregroundStyle(.primary)
-                                        .padding(.horizontal, 12)
-                                        .padding(.vertical, 10)
+                                        .padding(.horizontal, 10)
+                                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                                         .adaptiveTintedGlass(isActive ? option.color : .clear, in: Capsule())
                                     }
                                     .buttonStyle(GlassButtonStyle())
@@ -589,7 +595,7 @@ struct ContentView: View {
                     }
                 }
 
-                GlassCard {
+                GlassCard(surface: .quiet) {
                     VStack(alignment: .leading, spacing: 13) {
                         settingHeading("УТИЛИТЫ", symbol: "wrench.and.screwdriver.fill")
                         utilityRow(title: "Подключить движок", detail: "Проверить системный канал", icon: "bolt.horizontal.circle.fill") {
@@ -613,9 +619,10 @@ struct ContentView: View {
             .frame(maxWidth: 720, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .center)
             .padding(.horizontal, 20)
-            .padding(.bottom, 20)
         }
-        .background(Color.clear)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            Color.clear.frame(height: 18).accessibilityHidden(true)
+        }
     }
 
     private var logsScreen: some View {
@@ -650,7 +657,6 @@ struct ContentView: View {
         .frame(maxWidth: .infinity, alignment: .center)
         .padding(.horizontal, 20)
         .padding(.bottom, 16)
-        .background(Color.clear)
     }
 
     private func pageTitle(_ title: String, subtitle: String) -> some View {

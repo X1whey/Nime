@@ -45,19 +45,27 @@ enum NIMETheme: String, CaseIterable, Identifiable, Hashable {
         }
     }
 
+    var backgroundBase: Color { darkBackground[0] }
+    var backgroundGradient: [Color] { darkBackground }
     var backgroundHighlights: [Color] { [color.opacity(0.42), secondary.opacity(0.30)] }
     var glassTint: Color { color }
+    var glassMaterial: Material { .regular }
+    var primaryAccent: Color { color }
+    var secondaryAccent: Color { secondary }
+    var cardSurface: Color { secondary }
     var glassBorder: Color { .white.opacity(0.22) }
     var glassHighlight: Color { .white.opacity(0.42) }
     var accentColor: Color { color }
     var primaryText: Color { .primary }
     var secondaryText: Color { .secondary }
     var buttonBackground: Color { color.opacity(0.18) }
+    var buttonColor: Color { color }
     var selectedTabBackground: Color { color.opacity(0.24) }
+    var selectedTabColor: Color { color }
     var iconColor: Color { color }
     var separatorColor: Color { .primary.opacity(0.10) }
     var statusColor: Color { color }
-    var cardMaterial: Material { .regular }
+    var cardMaterial: Material { glassMaterial }
 }
 
 /// Owns the active theme and keeps the existing preference key compatible with prior installs.

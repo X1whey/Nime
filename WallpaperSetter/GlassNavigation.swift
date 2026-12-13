@@ -6,6 +6,7 @@ struct GlassNavigation: View {
     let subtitle: String
     let isBusy: Bool
     var tint: Color = .accentColor
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let shape = Capsule()
 
     var body: some View {
@@ -46,13 +47,13 @@ struct GlassNavigation: View {
                     .minimumScaleFactor(0.75)
             }
             .padding(.horizontal, 4)
-            .animation(.spring(response: 0.3, dampingFraction: 0.8), value: isBusy)
+            .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.8), value: isBusy)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
         .background {
             if #available(iOS 26.0, *) {
-                shape.fill(.clear).glassEffect(.regular, in: shape)
+                shape.fill(.clear).glassEffect(.regular.tint(tint.opacity(0.10)), in: shape)
             } else {
                 shape.fill(.ultraThinMaterial)
             }

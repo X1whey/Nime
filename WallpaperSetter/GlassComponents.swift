@@ -49,17 +49,33 @@ struct AdaptiveGlassContainer<Content: View>: View {
     }
 }
 
-/// Content cards use standard materials, reserving Liquid Glass for navigation and controls.
+enum CardSurface {
+    case quiet
+    case standard
+    case featured
+
+    var material: Material {
+        switch self {
+        case .quiet: return .ultraThin
+        case .standard: return .thin
+        case .featured: return .regular
+        }
+    }
+}
+
+/// Restrained system-material surfaces; only selected controls use Liquid Glass.
 struct GlassCard<Content: View>: View {
     var cornerRadius: CGFloat = 24
     var inset: CGFloat = 16
+    var surface: CardSurface = .standard
     let content: Content
     @Environment(\.colorScheme) private var colorScheme
     @EnvironmentObject private var themeManager: ThemeManager
 
-    init(cornerRadius: CGFloat = 24, inset: CGFloat = 16, @ViewBuilder content: () -> Content) {
+    init(cornerRadius: CGFloat = 24, inset: CGFloat = 16, surface: CardSurface = .standard, @ViewBuilder content: () -> Content) {
         self.cornerRadius = cornerRadius
         self.inset = inset
+        self.surface = surface
         self.content = content()
     }
 
@@ -70,11 +86,15 @@ struct GlassCard<Content: View>: View {
     var body: some View {
         content
             .padding(inset)
-            .background(themeManager.theme.cardMaterial, in: shape)
+            .background(surface.material, in: shape)
+            .overlay {
+                shape.fill(themeManager.theme.cardSurface.opacity(colorScheme == .dark ? 0.10 : 0.07))
+                    .allowsHitTesting(false)
+            }
             .overlay {
                 shape.strokeBorder(
-                    themeManager.theme.glassBorder.opacity(colorScheme == .dark ? 0.72 : 0.9),
-                    lineWidth: 0.75
+                    themeManager.theme.glassBorder.opacity(colorScheme == .dark ? 0.52 : 0.72),
+                    lineWidth: 0.65
                 )
                 .allowsHitTesting(false)
             }
@@ -146,10 +166,12 @@ extension View {
 }
 
 struct GlassButtonStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .scaleEffect(!reduceMotion && configuration.isPressed ? 0.97 : 1)
             .opacity(configuration.isPressed ? 0.86 : 1)
-            .animation(.spring(response: 0.24, dampingFraction: 0.78), value: configuration.isPressed)
+            .animation(reduceMotion ? nil : .spring(response: 0.24, dampingFraction: 0.78), value: configuration.isPressed)
     }
 }
