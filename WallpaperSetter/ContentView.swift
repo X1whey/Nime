@@ -227,6 +227,7 @@ struct ContentView: View {
                         }
                         .tag(MainTab.logs)
                 }
+                .background(Color.clear)
                 .tint(palette.color)
             }
         }
@@ -272,6 +273,7 @@ struct ContentView: View {
         .onChange(of: saveLogs) { enabled in
             if !enabled { UserDefaults.standard.removeObject(forKey: "savedLogs") }
         }
+        .modifier(TransparentWindowBackground())
     }
 
     private var header: some View {

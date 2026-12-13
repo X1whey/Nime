@@ -87,13 +87,19 @@ final class ThemeManager: ObservableObject {
     }
 }
 
-/// Clears the implicit opaque TabView hosting background so the single root background can show through.
-/// The fallback keeps iOS 15–16 pages transparent without introducing a second theme layer.
+/// Makes each tab's SwiftUI host transparent without adding another theme/background layer.
 struct TransparentTabPage: ViewModifier {
+    func body(content: Content) -> some View {
+        content.background(Color.clear)
+    }
+}
+
+/// Prevents the WindowGroup's implicit system surface from obscuring the root background.
+struct TransparentWindowBackground: ViewModifier {
     @ViewBuilder
     func body(content: Content) -> some View {
         if #available(iOS 17.0, *) {
-            content.containerBackground(.clear, for: .tabView)
+            content.containerBackground(.clear, for: .window)
         } else {
             content.background(Color.clear)
         }
