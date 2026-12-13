@@ -293,18 +293,30 @@ final class PasscodeThemeInstaller {
             }
         }
 
-        // On iOS 27.3+, the LocalStorage fid route may grant a sandbox extension
-        // without an App Group entitlement when path-bookmark resolution is denied.
-        let byInode = Engine.grantByInode(path: target)
-        if byInode.ok {
-            log("passthm \(directoryName): доступ LocalStorage/inode получен")
-            if isWritableDirectory(target) {
-                try perform(target)
+        // A hidden TelephonyUI folder may have no discoverable inode of its own.
+        // Try granting a known parent via LocalStorage/fid, then use the existing child
+        // only after an actual write-probe succeeds. This needs no App Group entitlement.
+        let parentAttempts = [
+            (target, ""),
+            (cacheRoot, "/\(directoryName)"),
+            ("/private/var/mobile/Library", "/Caches/\(directoryName)")
+        ]
+        for (grantPath, suffix) in parentAttempts {
+            let byInode = Engine.grantByInode(path: grantPath)
+            guard byInode.ok else {
+                if !byInode.detail.isEmpty {
+                    log("passthm \(directoryName): LocalStorage/inode \(grantPath): \(byInode.detail)")
+                }
+                continue
+            }
+            let resolvedRoot = byInode.resolvedPath.isEmpty ? grantPath : byInode.resolvedPath
+            let resolvedTarget = resolvedRoot + suffix
+            log("passthm \(directoryName): LocalStorage/inode grant для \(grantPath)")
+            if isWritableDirectory(resolvedTarget) {
+                try perform(resolvedTarget)
                 return true
             }
-            log("passthm \(directoryName): inode grant есть, но каталог не прошёл проверку записи")
-        } else if !byInode.detail.isEmpty {
-            log("passthm \(directoryName): LocalStorage/inode отказал: \(byInode.detail)")
+            log("passthm \(directoryName): inode grant выдан, но \(resolvedTarget) не прошёл проверку записи")
         }
 
         let kamui = Engine.kamuiGrant(path: target)
