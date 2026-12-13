@@ -56,15 +56,26 @@ jobs:
           set -euo pipefail
           SIMULATOR_UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next((v["udid"] for devices in d["devices"].values() for v in devices if v["isAvailable"] and v["name"].startswith("iPhone")), ""))')
           test -n "$SIMULATOR_UDID"
-          xcodebuild test -project WallpaperSetter.xcodeproj -scheme WallpaperSetter -destination "platform=iOS Simulator,id=$SIMULATOR_UDID" -derivedDataPath build -resultBundlePath build/ThemeUITests.xcresult CODE_SIGNING_ALLOWED=NO
-          xcrun xcresulttool export attachments --path build/ThemeUITests.xcresult --output-path build/theme-screenshots
+          set -o pipefail
+          xcodebuild test -project WallpaperSetter.xcodeproj -scheme WallpaperSetter -destination "platform=iOS Simulator,id=$SIMULATOR_UDID" -derivedDataPath build -resultBundlePath build/ThemeUITests.xcresult CODE_SIGNING_ALLOWED=NO 2>&1 | tee build/theme-test.log
 
-      - name: Upload simulator theme screenshots
+      - name: Export simulator test evidence
+        if: always()
+        run: |
+          mkdir -p build/theme-screenshots
+          if [ -d build/ThemeUITests.xcresult ]; then
+            xcrun xcresulttool export attachments --path build/ThemeUITests.xcresult --output-path build/theme-screenshots || true
+          fi
+
+      - name: Upload simulator test evidence
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: theme-screenshots
-          path: build/theme-screenshots
-          if-no-files-found: error
+          name: theme-test-evidence
+          path: |
+            build/theme-test.log
+            build/theme-screenshots
+          if-no-files-found: warn
 
       - name: Package unsigned ipa
         run: |
