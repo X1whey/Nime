@@ -240,7 +240,6 @@ struct ContentView: View {
         .tint(palette.color)
         .animation(reduceMotion ? nil : .spring(response: 0.36, dampingFraction: 0.84), value: model.busy)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.28), value: model.importedName)
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: palette)
         .environmentObject(themeManager)
         .sheet(isPresented: $showImporter) {
             TendiesDocumentPicker { selection in
@@ -535,32 +534,10 @@ struct ContentView: View {
                         settingHeading("ЦВЕТ ИНТЕРФЕЙСА", symbol: "paintpalette.fill")
                         LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
                             ForEach(NIMETheme.allCases) { option in
-                                let isActive = palette == option
-                                Button {
+                                ThemeOptionButton(theme: option, isSelected: palette == option) {
                                     haptic(.light)
                                     selectTheme(option)
-                                } label: {
-                                    HStack(spacing: 8) {
-                                        Circle()
-                                            .fill(option.color)
-                                            .frame(width: 12, height: 12)
-                                            .accessibilityHidden(true)
-                                        Text(option.rawValue)
-                                            .nimeFont(size: 12, weight: .semibold, design: .rounded)
-                                            .lineLimit(1)
-                                            .minimumScaleFactor(0.78)
-                                        Spacer(minLength: 0)
-                                    }
-                                    .foregroundStyle(.primary)
-                                    .padding(.horizontal, 12)
-                                    .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-                                    .contentShape(Capsule())
-                                    .adaptiveTintedGlass(isActive ? option.color : .clear, in: Capsule())
                                 }
-                                .buttonStyle(.plain)
-                                .accessibilityIdentifier("theme-\(option.id)")
-                                .accessibilityAddTraits(isActive ? .isSelected : [])
-                                .accessibilityHint(isActive ? "Выбрана" : "Изменить цвет интерфейса")
                             }
                         }
                     }
