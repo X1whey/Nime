@@ -712,6 +712,7 @@ struct ContentView: View {
                 Text("\(Int(value.wrappedValue * 100))%")
                     .nimeFont(size: 11, weight: .semibold, design: .monospaced)
                     .foregroundStyle(readableAccentText.opacity(0.88))
+                    .accessibilityHidden(true)
                     .accessibilityIdentifier("\(identifier)-value")
             }
             Text(subtitle)
@@ -720,6 +721,9 @@ struct ContentView: View {
                 .fixedSize(horizontal: false, vertical: true)
             Slider(value: value, in: range)
                 .tint(palette.color)
+                .accessibilityLabel(Text(title))
+                .accessibilityValue(Text("\(Int(value.wrappedValue * 100)) процентов"))
+                .accessibilityHint(Text(subtitle))
                 .accessibilityIdentifier(identifier)
         }
     }
