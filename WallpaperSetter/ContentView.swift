@@ -481,6 +481,7 @@ struct ContentView: View {
             }
             .padding(.bottom, 18)
         }
+        .background { LiquidScreenBackdrop(palette: palette) }
     }
 
     private var engineScreen: some View {
@@ -556,6 +557,7 @@ struct ContentView: View {
             }
             .padding(.bottom, 20)
         }
+        .background { LiquidScreenBackdrop(palette: palette) }
     }
 
     private var settingsScreen: some View {
@@ -651,6 +653,7 @@ struct ContentView: View {
             }
             .padding(.bottom, 20)
         }
+        .background { LiquidScreenBackdrop(palette: palette) }
     }
 
     private var logsScreen: some View {
@@ -682,6 +685,7 @@ struct ContentView: View {
             .disabled(model.logText.isEmpty)
         }
         .padding(.bottom, 16)
+        .background { LiquidScreenBackdrop(palette: palette) }
     }
 
     private func pageTitle(_ title: String, subtitle: String) -> some View {
