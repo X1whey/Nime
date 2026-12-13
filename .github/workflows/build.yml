@@ -51,6 +51,7 @@ jobs:
           fi
           exit "$build_status"
 
+
       - name: Package unsigned ipa
         run: |
           set -euo pipefail
@@ -65,3 +66,54 @@ jobs:
           name: WallpaperSetter-unsigned-ipa
           path: WallpaperSetter-unsigned.ipa
           if-no-files-found: error
+
+      - name: Run unit tests and background UI check
+        run: |
+          set -uo pipefail
+          SIMULATOR_UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next((v["udid"] for devices in d["devices"].values() for v in devices if v["isAvailable"] and v["name"].startswith("iPhone")), ""))')
+          test -n "$SIMULATOR_UDID"
+          set +e
+          xcodebuild test -project WallpaperSetter.xcodeproj -scheme WallpaperSetter -destination "platform=iOS Simulator,id=$SIMULATOR_UDID" -derivedDataPath build -resultBundlePath build/BackdropTests.xcresult -only-testing:WallpaperSetterTests -only-testing:WallpaperSetterUITests CODE_SIGNING_ALLOWED=NO 2>&1 | tee build/test.log
+          test_status=${PIPESTATUS[0]}
+          if [ -d build/BackdropTests.xcresult ]; then
+            xcrun xcresulttool get test-results summary --path build/BackdropTests.xcresult --format json > build/test-summary.json || true
+            xcrun xcresulttool get test-results tests --path build/BackdropTests.xcresult --format json > build/test-details.json || true
+            python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          summary = Path("build/test-summary.json")
+          details = Path("build/test-details.json")
+          report = json.loads(summary.read_text()) if summary.exists() and summary.stat().st_size else {}
+          failures = report.get("testFailures", []) if isinstance(report, dict) else []
+          for failure in failures[:20]:
+              message = failure.get("failureText", str(failure)) if isinstance(failure, dict) else str(failure)
+              message = message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+              print(f"::error title=Test assertion::{message[:1500]}")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
+              for label, path in (("Test summary", summary), ("Test details", details)):
+                  out.write(f"## {label}\n```json\n")
+                  out.write(path.read_text(errors="replace")[:20000] if path.exists() else "No xcresult report available")
+                  out.write("\n```\n")
+          PY
+          fi
+          exit "$test_status"
+
+      - name: Export test evidence
+        if: always()
+        run: |
+          mkdir -p build/test-attachments
+          if [ -d build/BackdropTests.xcresult ]; then
+            xcrun xcresulttool export attachments --path build/BackdropTests.xcresult --output-path build/test-attachments || true
+          fi
+
+      - name: Upload test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: background-test-evidence
+          path: |
+            build/test.log
+            build/test-summary.json
+            build/test-details.json
+            build/test-attachments
+          if-no-files-found: warn

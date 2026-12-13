@@ -1,16 +1,88 @@
 import SwiftUI
 import UIKit
 
-/// Content cards use standard materials, reserving Liquid Glass for navigation and controls.
+private struct NIMEScaledFont: ViewModifier {
+    @ScaledMetric private var scaledSize: CGFloat
+    let weight: Font.Weight
+    let design: Font.Design
+
+    init(size: CGFloat, weight: Font.Weight, design: Font.Design) {
+        _scaledSize = ScaledMetric(wrappedValue: size, relativeTo: .body)
+        self.weight = weight
+        self.design = design
+    }
+
+    func body(content: Content) -> some View {
+        content.font(.system(size: scaledSize, weight: weight, design: design))
+    }
+}
+
+extension View {
+    func nimeFont(
+        size: CGFloat,
+        weight: Font.Weight = .regular,
+        design: Font.Design = .default
+    ) -> some View {
+        modifier(NIMEScaledFont(size: size, weight: weight, design: design))
+    }
+}
+
+/// Groups neighboring custom glass controls on iOS 26; older systems keep their original hierarchy.
+struct AdaptiveGlassContainer<Content: View>: View {
+    let spacing: CGFloat
+    let content: Content
+
+    init(spacing: CGFloat = 12, @ViewBuilder content: () -> Content) {
+        self.spacing = spacing
+        self.content = content()
+    }
+
+    @ViewBuilder
+    var body: some View {
+        if #available(iOS 26.0, *) {
+            GlassEffectContainer(spacing: spacing) {
+                content
+            }
+        } else {
+            content
+        }
+    }
+}
+
+enum CardSurface {
+    case quiet
+    case standard
+    case featured
+
+    var material: Material {
+        switch self {
+        case .quiet, .standard: return .ultraThin
+        case .featured: return .thin
+        }
+    }
+
+    var themeTintOpacity: Double {
+        switch self {
+        case .quiet: return 0.04
+        case .standard: return 0.06
+        case .featured: return 0.10
+        }
+    }
+}
+
+/// Restrained system-material surfaces; only selected controls use Liquid Glass.
 struct GlassCard<Content: View>: View {
     var cornerRadius: CGFloat = 24
     var inset: CGFloat = 16
+    var surface: CardSurface = .standard
     let content: Content
     @Environment(\.colorScheme) private var colorScheme
+    @EnvironmentObject private var themeManager: ThemeManager
 
-    init(cornerRadius: CGFloat = 24, inset: CGFloat = 16, @ViewBuilder content: () -> Content) {
+    init(cornerRadius: CGFloat = 24, inset: CGFloat = 16, surface: CardSurface = .standard, @ViewBuilder content: () -> Content) {
         self.cornerRadius = cornerRadius
         self.inset = inset
+        self.surface = surface
         self.content = content()
     }
 
@@ -18,17 +90,28 @@ struct GlassCard<Content: View>: View {
         RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
     }
 
+    @ViewBuilder
     var body: some View {
-        content
-            .padding(inset)
-            .background(.regularMaterial, in: shape)
-            .overlay {
-                shape.strokeBorder(
-                    Color.primary.opacity(colorScheme == .dark ? 0.11 : 0.07),
-                    lineWidth: 0.75
-                )
-                .allowsHitTesting(false)
-            }
+        if #available(iOS 26.0, *) {
+            content
+                .padding(inset)
+                .glassEffect(.clear.tint(themeManager.theme.color.opacity(surface.themeTintOpacity)), in: shape)
+        } else {
+            content
+                .padding(inset)
+                .background(surface.material, in: shape)
+                .overlay {
+                    shape.fill(themeManager.theme.color.opacity(colorScheme == .dark ? 0.045 : 0.03))
+                        .allowsHitTesting(false)
+                }
+                .overlay {
+                    shape.strokeBorder(
+                        themeManager.theme.color.opacity(colorScheme == .dark ? 0.24 : 0.18),
+                        lineWidth: 0.65
+                    )
+                    .allowsHitTesting(false)
+                }
+        }
     }
 }
 
@@ -40,77 +123,88 @@ struct GlassToggleRow: View {
     let tint: Color
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(alignment: .center, spacing: 12) {
             Image(systemName: icon)
-                .font(.system(size: 16, weight: .medium))
+                .nimeFont(size: 16, weight: .medium)
                 .foregroundStyle(tint)
                 .frame(width: 24)
-            VStack(alignment: .leading, spacing: 3) {
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
                 Text(title)
-                    .font(.system(size: 15, weight: .medium))
+                    .nimeFont(size: 15, weight: .semibold)
                     .foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(subtitle)
-                    .font(.system(size: 12))
+                    .nimeFont(size: 12)
                     .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            Spacer(minLength: 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
             Toggle(title, isOn: $isOn)
                 .labelsHidden()
                 .tint(tint)
+                .fixedSize()
         }
-        .frame(minHeight: 54)
+        .padding(.vertical, 12)
+        .frame(minHeight: 70, alignment: .leading)
         .contentShape(Rectangle())
     }
 }
 
-/// Rich, restrained color fields give the floating system glass real content to refract.
-struct LiquidScreenBackdrop: View {
-    let accent: Color
-    let secondary: Color
-    @Environment(\.colorScheme) private var colorScheme
+struct TransparentHostingSurfaceProbeView: UIViewRepresentable {
+    func makeUIView(context: Context) -> UIView {
+        let view = HostingSurfaceProbe()
+        view.backgroundColor = .clear
+        view.isOpaque = false
+        view.isUserInteractionEnabled = false
+        return view
+    }
 
-    var body: some View {
-        GeometryReader { proxy in
-            let size = proxy.size
-            ZStack {
-                LinearGradient(
-                    colors: colorScheme == .dark
-                        ? [Color(red: 0.025, green: 0.04, blue: 0.09), Color(red: 0.07, green: 0.08, blue: 0.15)]
-                        : [Color(red: 0.91, green: 0.95, blue: 1.0), Color(red: 0.97, green: 0.94, blue: 0.98)],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-                Ellipse()
-                    .fill(RadialGradient(
-                        colors: [accent.opacity(colorScheme == .dark ? 0.48 : 0.28), .clear],
-                        center: .center,
-                        startRadius: 8,
-                        endRadius: max(size.width * 0.62, 220)
-                    ))
-                    .frame(width: size.width * 1.1, height: size.height * 0.48)
-                    .blur(radius: 34)
-                    .rotationEffect(.degrees(-24))
-                    .offset(x: size.width * 0.34, y: -size.height * 0.27)
-                Ellipse()
-                    .fill(RadialGradient(
-                        colors: [secondary.opacity(colorScheme == .dark ? 0.36 : 0.42), .clear],
-                        center: .center,
-                        startRadius: 4,
-                        endRadius: max(size.width * 0.58, 200)
-                    ))
-                    .frame(width: size.width * 0.95, height: size.height * 0.52)
-                    .blur(radius: 40)
-                    .rotationEffect(.degrees(18))
-                    .offset(x: -size.width * 0.32, y: size.height * 0.24)
-            }
-            .frame(width: size.width, height: size.height)
+    func updateUIView(_ uiView: UIView, context: Context) {
+        (uiView as? HostingSurfaceProbe)?.clearAncestorSurfaces()
+    }
+}
+
+private final class HostingSurfaceProbe: UIView {
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        clearAncestorSurfaces()
+    }
+
+    func clearAncestorSurfaces() {
+        var ancestor = superview
+        while let view = ancestor, !(view is UIWindow) {
+            view.backgroundColor = .clear
+            view.isOpaque = false
+            ancestor = view.superview
         }
-        .ignoresSafeArea()
-        .accessibilityHidden(true)
+    }
+}
+
+struct TransparentTabBarBackground: ViewModifier {
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(iOS 16.0, *) {
+            content.toolbarBackground(.hidden, for: .tabBar)
+        } else {
+            content
+        }
     }
 }
 
 extension View {
+    /// Removes only SwiftUI's implicit scroll-content fill, allowing the root theme layer to show through.
+    @ViewBuilder
+    func nimeTransparentScrollSurface() -> some View {
+        if #available(iOS 16.0, *) {
+            self
+                .scrollContentBackground(.hidden)
+                .background(Color.clear, ignoresSafeAreaEdges: .all)
+        } else {
+            self.background(Color.clear, ignoresSafeAreaEdges: .all)
+        }
+    }
+
     /// Native Liquid Glass on iOS 26+, with a system material fallback on iOS 15–25.
     @ViewBuilder
     func adaptiveGlass<S: Shape>(in shape: S = Capsule()) -> some View {
@@ -139,13 +233,16 @@ extension View {
                 .background(.ultraThinMaterial, in: shape)
         }
     }
+
 }
 
 struct GlassButtonStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .scaleEffect(!reduceMotion && configuration.isPressed ? 0.97 : 1)
             .opacity(configuration.isPressed ? 0.86 : 1)
-            .animation(.spring(response: 0.24, dampingFraction: 0.78), value: configuration.isPressed)
+            .animation(reduceMotion ? nil : .spring(response: 0.24, dampingFraction: 0.78), value: configuration.isPressed)
     }
 }

@@ -34,3 +34,28 @@ targets:
           - -lcompression
     dependencies:
       - sdk: FileProvider.framework
+
+  WallpaperSetterTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: WallpaperSetterTests
+    dependencies:
+      - target: WallpaperSetter
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.zaka.wallpapersetter.tests
+        GENERATE_INFOPLIST_FILE: YES
+
+  WallpaperSetterUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: WallpaperSetterUITests
+    dependencies:
+      - target: WallpaperSetter
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.zaka.wallpapersetter.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: WallpaperSetter
