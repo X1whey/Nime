@@ -14,7 +14,6 @@ targets:
     platform: iOS
     sources:
       - path: WallpaperSetter
-      - path: Hotd0g
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.zaka.wallpapersetter
@@ -23,14 +22,33 @@ targets:
         CODE_SIGN_ENTITLEMENTS: WallpaperSetter/WallpaperSetter.entitlements
         GENERATE_INFOPLIST_FILE: NO
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        SWIFT_OBJC_BRIDGING_HEADER: WallpaperSetter/WallpaperSetter-Bridging-Header.h
-        HEADER_SEARCH_PATHS:
-          - $(SRCROOT)/Hotd0g
         TARGETED_DEVICE_FAMILY: "1,2"
         CODE_SIGN_STYLE: Automatic
         IPHONEOS_DEPLOYMENT_TARGET: "15.0"
         OTHER_LDFLAGS:
-          - -ObjC
           - -lcompression
+
+  WallpaperSetterTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: WallpaperSetterTests
     dependencies:
-      - sdk: FileProvider.framework
+      - target: WallpaperSetter
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.zaka.wallpapersetter.tests
+        GENERATE_INFOPLIST_FILE: YES
+
+  WallpaperSetterUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: WallpaperSetterUITests
+    dependencies:
+      - target: WallpaperSetter
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.zaka.wallpapersetter.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: WallpaperSetter

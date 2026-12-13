@@ -11,11 +11,13 @@ enum ZipExtractor {
     enum ZipError: LocalizedError {
         case broken(String)
         case unsupported(String)
+        case unsupportedType
 
         var errorDescription: String? {
             switch self {
             case .broken(let m): return "архив повреждён: \(m)"
             case .unsupported(let m): return "не поддержано: \(m)"
+            case .unsupportedType: return "нужен файл с расширением .tendies"
             }
         }
     }
@@ -23,14 +25,25 @@ enum ZipExtractor {
     private struct Entry {
         let name: String
         let method: UInt16
+        let crc32: UInt32
         let compressedSize: Int
         let uncompressedSize: Int
         let localOffset: Int
     }
 
-    /// Validate a candidate before marking it as selected in the UI.
+    /// Fully validate type, ZIP bounds, safe relative paths, decompression, and every CRC
+    /// before the picker result becomes an imported app-owned file.
     static func validate(archive: URL) throws {
-        _ = try checkedArchive(archive)
+        let (data, entries) = try checkedArchive(archive)
+        for entry in entries {
+            let name = entry.name.replacingOccurrences(of: "\\", with: "/")
+            if name.isEmpty || name.hasPrefix("__MACOSX/") || name.hasSuffix("/") { continue }
+            _ = try safeComponents(for: name)
+            let output = try decodedPayload(data, entry: entry, name: name)
+            guard crc32(output) == entry.crc32 else {
+                throw ZipError.broken("контрольная сумма CRC не совпадает: «\(name)»")
+            }
+        }
     }
 
     static func extract(archive: URL, to destination: URL) throws -> (entryNames: [String], extractedCount: Int) {
@@ -40,18 +53,9 @@ enum ZipExtractor {
         var extractedCount = 0
 
         for entry in entries {
-            var name = entry.name.replacingOccurrences(of: "\\", with: "/")
+            let name = entry.name.replacingOccurrences(of: "\\", with: "/")
             if name.isEmpty || name.hasPrefix("__MACOSX/") || name.hasSuffix("/") { continue }
-            guard !name.hasPrefix("/"), !name.hasPrefix("~") else {
-                throw ZipError.broken("абсолютный путь «\(name)» запрещён")
-            }
-            let components = name.split(separator: "/").map(String.init)
-            guard !components.isEmpty,
-                  !components.contains(where: { component in
-                      component == "." || component == ".." || component.unicodeScalars.contains { $0.value == 0 }
-                  }) else {
-                throw ZipError.broken("небезопасный путь «\(name)»")
-            }
+            let components = try safeComponents(for: name)
 
             // Build from sanitized relative components. Do not compare URL path strings:
             // Foundation may normalize the root differently from the child URL on iOS.
@@ -60,15 +64,9 @@ enum ZipExtractor {
             }
             try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
 
-            let payload = try rawPayload(data, entry: entry)
-            let output: Data
-            switch entry.method {
-            case 0:
-                output = payload
-            case 8:
-                output = try inflate(payload, expected: entry.uncompressedSize)
-            default:
-                throw ZipError.unsupported("метод сжатия \(entry.method) в «\(name)»")
+            let output = try decodedPayload(data, entry: entry, name: name)
+            guard crc32(output) == entry.crc32 else {
+                throw ZipError.broken("контрольная сумма CRC не совпадает: «\(name)»")
             }
             try output.write(to: target, options: .atomic)
             extractedCount += 1
@@ -76,7 +74,34 @@ enum ZipExtractor {
         return (entries.map(\.name), extractedCount)
     }
 
+    private static func safeComponents(for name: String) throws -> [String] {
+        guard !name.hasPrefix("/"), !name.hasPrefix("~") else {
+            throw ZipError.broken("абсолютный путь «\(name)» запрещён")
+        }
+        let components = name.split(separator: "/").map(String.init)
+        guard !components.isEmpty,
+              !components.contains(where: { component in
+                  component == "." || component == ".." || component.unicodeScalars.contains { $0.value == 0 }
+              }) else {
+            throw ZipError.broken("небезопасный путь «\(name)»")
+        }
+        return components
+    }
+
+    private static func decodedPayload(_ data: Data, entry: Entry, name: String) throws -> Data {
+        let payload = try rawPayload(data, entry: entry)
+        switch entry.method {
+        case 0:
+            return payload
+        case 8:
+            return try inflate(payload, expected: entry.uncompressedSize)
+        default:
+            throw ZipError.unsupported("метод сжатия \(entry.method) в «\(name)»")
+        }
+    }
+
     private static func checkedArchive(_ archive: URL) throws -> (Data, [Entry]) {
+        guard archive.pathExtension.lowercased() == "tendies" else { throw ZipError.unsupportedType }
         let data = try Data(contentsOf: archive, options: .mappedIfSafe)
         guard data.count <= maximumExpandedBytes else {
             throw ZipError.unsupported("сжатый архив превышает лимит 512 МБ")
@@ -110,6 +135,7 @@ enum ZipExtractor {
                 throw ZipError.broken("неполная запись центрального каталога")
             }
             let method = u16(data, p + 10)
+            let crc = u32(data, p + 16)
             let compressed = Int(u32(data, p + 20))
             let uncompressed = Int(u32(data, p + 24))
             let nameLen = Int(u16(data, p + 28))
@@ -130,6 +156,7 @@ enum ZipExtractor {
                 ?? ""
             entries.append(Entry(name: name,
                                  method: method,
+                                 crc32: crc,
                                  compressedSize: compressed,
                                  uncompressedSize: uncompressed,
                                  localOffset: localOffset))
@@ -189,6 +216,19 @@ enum ZipExtractor {
             throw ZipError.broken("не удалось распаковать поток deflate или размер не совпадает")
         }
         return output
+    }
+
+    // MARK: - CRC-32 (ZIP/IEEE)
+
+    private static func crc32(_ data: Data) -> UInt32 {
+        var crc: UInt32 = 0xffff_ffff
+        for byte in data {
+            crc ^= UInt32(byte)
+            for _ in 0..<8 {
+                crc = (crc & 1) == 1 ? (crc >> 1) ^ 0xedb8_8320 : crc >> 1
+            }
+        }
+        return crc ^ 0xffff_ffff
     }
 
     // MARK: - чтение чисел

@@ -8,14 +8,12 @@ final class AppModel: ObservableObject {
     @Published var status = "движок не подключён"
     @Published var importedName: String?
     @Published var summary = ""
-    @Published var showRefreshHelp = false
 
     private var importedURL: URL?
     private lazy var installer = Installer { [weak self] line in self?.append(line) }
 
     init() {
         UserDefaults.standard.register(defaults: ["saveLogs": true])
-        Engine.setLogHandler { [weak self] line in self?.append(line) }
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
         if UserDefaults.standard.bool(forKey: "saveLogs") {
             logText = UserDefaults.standard.string(forKey: "savedLogs") ?? ""
@@ -113,7 +111,7 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func install(openPosterBoardAfterward: Bool, engine: InstallEngine) {
+    func install(engine: InstallEngine) {
         guard !busy, let archive = importedURL else { return }
         busy = true
         status = "устанавливаю…"
@@ -125,7 +123,6 @@ final class AppModel: ObservableObject {
                     self.busy = false
                     self.status = "готово"
                     self.summary = "Установлено: \(report.installed) · В хранилище: \(report.descriptorsTotal)"
-                    self.showRefreshHelp = openPosterBoardAfterward
                     if !report.warnings.isEmpty {
                         self.append("внимание: " + report.warnings.joined(separator: "; "))
                     }
@@ -180,7 +177,6 @@ struct ContentView: View {
     @State private var selectedTab: MainTab = .home
     @State private var showResetConfirmation = false
     @AppStorage("hapticsEnabled") private var hapticsEnabled = true
-    @AppStorage("autoOpenPosterBoard") private var autoOpenPosterBoard = true
     @AppStorage("confirmReset") private var confirmReset = true
     @AppStorage("saveLogs") private var saveLogs = true
     @AppStorage("installEngine") private var installEngineRaw = InstallEngine.automatic.rawValue
@@ -193,6 +189,8 @@ struct ContentView: View {
         ZStack {
             ThemeBackground(theme: palette)
                 .ignoresSafeArea()
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
 
             VStack(spacing: 0) {
                 header
@@ -204,6 +202,7 @@ struct ContentView: View {
                         .modifier(TransparentTabPage())
                         .tabItem {
                             Label("Обои", systemImage: "photo.on.rectangle")
+                                .accessibilityIdentifier("tab-home")
                         }
                         .tag(MainTab.home)
 
@@ -211,6 +210,7 @@ struct ContentView: View {
                         .modifier(TransparentTabPage())
                         .tabItem {
                             Label("Движок", systemImage: "bolt.fill")
+                                .accessibilityIdentifier("tab-engine")
                         }
                         .tag(MainTab.engine)
 
@@ -218,6 +218,7 @@ struct ContentView: View {
                         .modifier(TransparentTabPage())
                         .tabItem {
                             Label("Настройки", systemImage: "gearshape.fill")
+                                .accessibilityIdentifier("tab-settings")
                         }
                         .tag(MainTab.settings)
 
@@ -225,12 +226,14 @@ struct ContentView: View {
                         .modifier(TransparentTabPage())
                         .tabItem {
                             Label("Журнал", systemImage: "doc.text.fill")
+                                .accessibilityIdentifier("tab-logs")
                         }
                         .tag(MainTab.logs)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color.clear)
                 .tint(palette.color)
+                .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.88), value: selectedTab)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -254,24 +257,14 @@ struct ContentView: View {
             }
             .ignoresSafeArea()
         }
-        .alert("Открыть Wallpaper Studio", isPresented: $model.showRefreshHelp) {
-            Button("Открыть PosterBoard") {
-                haptic(.light)
-                let opened = Engine.openPosterBoard()
-                model.append(opened ? "PosterBoard открыт через LaunchServices" : "LaunchServices не смог открыть PosterBoard")
-            }
-            Button("Позже", role: .cancel) { }
-        } message: {
-            Text("После запуска закрой PosterBoard через переключатель приложений и открой галерею обоев удержанием экрана блокировки. Перезагрузка всего устройства не нужна. Если кэш не обновился, может понадобиться респринг SpringBoard")
-        }
-        .confirmationDialog("Удалить все сторонние дескрипторы?", isPresented: $showResetConfirmation, titleVisibility: .visible) {
+        .confirmationDialog("Запросить очистку коллекции?", isPresented: $showResetConfirmation, titleVisibility: .visible) {
             Button("Очистить галерею", role: .destructive) {
                 haptic(.heavy)
                 model.reset(engine: installEngine)
             }
             Button("Отмена", role: .cancel) { }
         } message: {
-            Text("Это удалит дескрипторы обоев из поддерживаемых разделов PosterBoard")
+            Text("Очистка в приложении отключена: публичный API iOS не разрешает изменять закрытое хранилище PosterBoard.")
         }
         .onChange(of: saveLogs) { enabled in
             if !enabled { UserDefaults.standard.removeObject(forKey: "savedLogs") }
@@ -349,7 +342,7 @@ struct ContentView: View {
                                     .nimeFont(size: 13, weight: .semibold, design: .rounded)
                                     .foregroundStyle(.primary)
                                     .lineLimit(1)
-                                Text(model.status == "готово" ? "Установлено в PosterBoard" : "Файл готов к установке")
+                                Text(model.status == "готово" ? "Установка подтверждена" : "Импортировано · не установлено")
                                     .nimeFont(size: 10, weight: .medium, design: .rounded)
                                     .foregroundStyle(.secondary)
                             }
@@ -388,7 +381,7 @@ struct ContentView: View {
                 if model.importedName != nil {
                     GlassButton(prominent: true) {
                         haptic(.medium)
-                        model.install(openPosterBoardAfterward: autoOpenPosterBoard, engine: installEngine)
+                        model.install(engine: installEngine)
                     } label: {
                         HStack(spacing: 10) {
                             if model.busy { ProgressView() }
@@ -411,10 +404,9 @@ struct ContentView: View {
                             haptic(.light)
                             if confirmReset { showResetConfirmation = true } else { model.reset(engine: installEngine) }
                         }
-                        smallAction(title: "PosterBoard", icon: "rectangle.stack.fill", tint: palette.color) {
+                        smallAction(title: "Справка", icon: "info.circle.fill", tint: palette.color) {
                             haptic(.light)
-                            let opened = Engine.openPosterBoard()
-                            model.append(opened ? "PosterBoard открыт через LaunchServices" : "LaunchServices не смог открыть PosterBoard")
+                            model.append("Прямая запись в PosterBoard недоступна через публичный API iOS; архив импортирован, системные данные не изменялись.")
                         }
                     }
                 }
@@ -459,7 +451,7 @@ struct ContentView: View {
                     VStack(alignment: .leading, spacing: 14) {
                         settingHeading("СОСТОЯНИЕ", symbol: "bolt.horizontal.circle.fill")
                         HStack(spacing: 12) {
-                            Image(systemName: model.busy ? "arrow.triangle.2.circlepath" : "checkmark.shield.fill")
+                            Image(systemName: model.busy ? "arrow.triangle.2.circlepath" : (model.status == "движок подключён" ? "checkmark.shield.fill" : "exclamationmark.shield.fill"))
                                 .nimeFont(size: 20, weight: .semibold)
                                 .foregroundStyle(palette.color)
                                 .frame(width: 44, height: 44)
@@ -468,13 +460,13 @@ struct ContentView: View {
                                 Text(model.status)
                                     .nimeFont(size: 14, weight: .semibold, design: .rounded)
                                     .foregroundStyle(.primary)
-                                Text("App Group: \(Engine.hasKamuiAppGroup ? "доступна" : "не обнаружена")")
+                                Text("Публичный доступ к хранилищу PosterBoard не предоставлен")
                                     .nimeFont(size: 10, weight: .medium, design: .rounded)
-                                    .foregroundStyle(Engine.hasKamuiAppGroup ? palette.color : .secondary)
+                                    .foregroundStyle(.secondary)
                             }
                             Spacer()
                         }
-                        Text("На iOS 27.2–27.2.1 используется Class-7 с App Group. На iOS 27.3 выбирай Legacy — он работает без App Group entitlement")
+                        Text("В публичном iOS SDK нет разрешённого API для записи в закрытый контейнер PosterBoard. Проверка доступа не будет объявлять entitlement доказательством подключения.")
                             .nimeFont(size: 11, weight: .medium, design: .rounded)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -495,21 +487,13 @@ struct ContentView: View {
                 GlassCard(surface: .quiet) {
                     VStack(alignment: .leading, spacing: 11) {
                         settingHeading("POSTERBOARD", symbol: "rectangle.stack.fill")
-                        Text("После установки открой PosterBoard, закрой его через переключатель приложений и открой галерею обоев на экране блокировки. Полная перезагрузка устройства не требуется")
+                        Text("Прямое изменение коллекции Wallpaper Studio из стороннего приложения не поддерживается публичным API. Файл можно выбрать и проверить; системные данные при этом не затрагиваются.")
                             .nimeFont(size: 11, weight: .medium, design: .rounded)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
-                        GlassButton {
-                            haptic(.light)
-                            let opened = Engine.openPosterBoard()
-                            model.append(opened ? "PosterBoard открыт через LaunchServices" : "LaunchServices не смог открыть PosterBoard")
-                        } label: {
-                            Label("Открыть PosterBoard", systemImage: "arrow.up.right.square")
-                                .nimeFont(size: 12, weight: .semibold, design: .rounded)
-                                .foregroundStyle(palette.color)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 8)
-                        }
+                        Label("Установка напрямую недоступна", systemImage: "hand.raised.slash")
+                            .nimeFont(size: 12, weight: .semibold, design: .rounded)
+                            .foregroundStyle(.secondary)
                     }
                 }
 
@@ -539,55 +523,44 @@ struct ContentView: View {
                 GlassCard(surface: .quiet) {
                     VStack(alignment: .leading, spacing: 11) {
                         settingHeading("ДВИЖОК УСТАНОВКИ", symbol: "cpu.fill")
-                        Picker("Движок", selection: $installEngineRaw) {
-                            ForEach(InstallEngine.allCases) { engine in
-                                Text(engine.title).tag(engine.rawValue)
-                            }
-                        }
-                        .pickerStyle(.menu)
-                        .tint(palette.color)
-
                         Text(installEngine.detail)
-                            .nimeFont(size: 10, weight: .medium, design: .rounded)
+                            .nimeFont(size: 11, weight: .medium, design: .rounded)
                             .foregroundStyle(.secondary)
-
-                        if installEngine == .class7 {
-                            Text("Class-7 требует App Group entitlement в подписи приложения")
-                                .nimeFont(size: 10, weight: .medium, design: .rounded)
-                                .foregroundStyle(palette.color)
-                        }
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
 
                 GlassCard(surface: .featured) {
                     VStack(alignment: .leading, spacing: 15) {
                         settingHeading("ЦВЕТ ИНТЕРФЕЙСА", symbol: "paintpalette.fill")
-                        AdaptiveGlassContainer(spacing: 4) {
-                            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
-                                ForEach(NIMETheme.allCases) { option in
-                                    let isActive = palette == option
-                                    Button {
-                                        haptic(.light)
-                                        themeManager.select(option)
-                                    } label: {
-                                        HStack(spacing: 8) {
-                                            Circle()
-                                                .fill(option.color)
-                                                .frame(width: 12, height: 12)
-                                            Text(option.rawValue)
-                                                .nimeFont(size: 12, weight: .semibold, design: .rounded)
-                                                .lineLimit(1)
-                                                .minimumScaleFactor(0.78)
-                                                .fixedSize(horizontal: false, vertical: true)
-                                            Spacer(minLength: 0)
-                                        }
-                                        .foregroundStyle(.primary)
-                                        .padding(.horizontal, 10)
-                                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                                        .adaptiveTintedGlass(isActive ? option.color : .clear, in: Capsule())
+                        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                            ForEach(NIMETheme.allCases) { option in
+                                let isActive = palette == option
+                                Button {
+                                    haptic(.light)
+                                    selectTheme(option)
+                                } label: {
+                                    HStack(spacing: 8) {
+                                        Circle()
+                                            .fill(option.color)
+                                            .frame(width: 12, height: 12)
+                                            .accessibilityHidden(true)
+                                        Text(option.rawValue)
+                                            .nimeFont(size: 12, weight: .semibold, design: .rounded)
+                                            .lineLimit(1)
+                                            .minimumScaleFactor(0.78)
+                                        Spacer(minLength: 0)
                                     }
-                                    .buttonStyle(GlassButtonStyle())
+                                    .foregroundStyle(.primary)
+                                    .padding(.horizontal, 12)
+                                    .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                                    .contentShape(Capsule())
+                                    .adaptiveTintedGlass(isActive ? option.color : .clear, in: Capsule())
                                 }
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier("theme-\(option.id)")
+                                .accessibilityAddTraits(isActive ? .isSelected : [])
+                                .accessibilityHint(isActive ? "Выбрана" : "Изменить цвет интерфейса")
                             }
                         }
                     }
@@ -597,9 +570,7 @@ struct ContentView: View {
                     VStack(spacing: 0) {
                         settingToggle("Тактильный отклик", subtitle: "Лёгкая вибрация кнопок", icon: "waveform", isOn: $hapticsEnabled)
                         settingsDivider
-                        settingToggle("Открыть PosterBoard после установки", subtitle: "Предложить перейти к системным обоям", icon: "rectangle.stack.fill", isOn: $autoOpenPosterBoard)
-                        settingsDivider
-                        settingToggle("Подтверждать очистку", subtitle: "Защита от случайного удаления", icon: "exclamationmark.shield.fill", isOn: $confirmReset)
+                        settingToggle("Подтверждать запрос очистки", subtitle: "Очистка недоступна через публичный API iOS", icon: "exclamationmark.shield.fill", isOn: $confirmReset)
                         settingsDivider
                         settingToggle("Сохранять журнал", subtitle: "Хранить диагностику между запусками", icon: "doc.text.fill", isOn: $saveLogs)
                     }
@@ -684,6 +655,19 @@ struct ContentView: View {
         }
         .padding(.top, 16)
         .padding(.bottom, 8)
+    }
+
+    /// The single UI entry point for theme changes; ThemeManager owns and persists the value.
+    private func selectTheme(_ theme: NIMETheme) {
+        guard palette != theme else { return }
+        let changes = {
+            themeManager.select(theme)
+        }
+        if reduceMotion {
+            changes()
+        } else {
+            withAnimation(.spring(response: 0.38, dampingFraction: 0.86), changes)
+        }
     }
 
     private func settingHeading(_ title: String, symbol: String) -> some View {

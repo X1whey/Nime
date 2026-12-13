@@ -83,21 +83,28 @@ struct GlassCard<Content: View>: View {
         RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
     }
 
+    @ViewBuilder
     var body: some View {
-        content
-            .padding(inset)
-            .background(surface.material, in: shape)
-            .overlay {
-                shape.fill(themeManager.theme.cardSurface.opacity(colorScheme == .dark ? 0.10 : 0.07))
+        if #available(iOS 26.0, *) {
+            content
+                .padding(inset)
+                .glassEffect(.regular, in: shape)
+        } else {
+            content
+                .padding(inset)
+                .background(surface.material, in: shape)
+                .overlay {
+                    shape.fill(themeManager.theme.cardSurface.opacity(colorScheme == .dark ? 0.10 : 0.07))
+                        .allowsHitTesting(false)
+                }
+                .overlay {
+                    shape.strokeBorder(
+                        themeManager.theme.glassBorder.opacity(colorScheme == .dark ? 0.52 : 0.72),
+                        lineWidth: 0.65
+                    )
                     .allowsHitTesting(false)
-            }
-            .overlay {
-                shape.strokeBorder(
-                    themeManager.theme.glassBorder.opacity(colorScheme == .dark ? 0.52 : 0.72),
-                    lineWidth: 0.65
-                )
-                .allowsHitTesting(false)
-            }
+                }
+        }
     }
 }
 
