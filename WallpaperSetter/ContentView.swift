@@ -298,18 +298,11 @@ struct ContentView: View {
     private var readableAccentText: Color {
         NIMEReadableTextColor.foreground(for: colorScheme)
     }
-    private let bottomScrollClearance: CGFloat = 104
+    private let bottomScrollClearance: CGFloat = 20
 
     var body: some View {
         ZStack {
-            ThemeBackground(theme: palette, accent: accentColor)
-                .ignoresSafeArea()
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-                .accessibilityIdentifier("theme-background-layer")
-                .zIndex(0)
-
-            VStack(spacing: 0) {
+            VStack(spacing: 10) {
                 header
                     .padding(.horizontal, 20)
                     .padding(.top, 8)
@@ -355,6 +348,13 @@ struct ContentView: View {
                 .transaction { transaction in transaction.animation = nil }
                 .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.88), value: selectedTab)
             }
+        }
+        .background {
+            ThemeBackground(theme: palette, accent: accentColor)
+                .ignoresSafeArea(.all)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+                .accessibilityIdentifier("theme-background-layer")
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .tint(accentColor)
@@ -672,11 +672,17 @@ struct ContentView: View {
                 }
 
                 if !model.logText.isEmpty {
-                    Text("Последняя диагностика: \(model.logText.components(separatedBy: .newlines).last ?? "—")")
-                        .nimeFont(size: 10, weight: .regular, design: .monospaced)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(3)
-                        .textSelection(.enabled)
+                    GlassCard(surface: .quiet) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            settingHeading("ПОСЛЕДНЯЯ ДИАГНОСТИКА", symbol: "waveform.path.ecg")
+                            Text(model.logText.components(separatedBy: .newlines).last(where: { !$0.isEmpty }) ?? "—")
+                                .nimeFont(size: 10, weight: .regular, design: .monospaced)
+                                .foregroundStyle(.primary.opacity(0.86))
+                                .lineLimit(3)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .textSelection(.enabled)
+                        }
+                    }
                 }
             }
             .frame(maxWidth: 720, alignment: .leading)
@@ -747,7 +753,9 @@ struct ContentView: View {
                     Picker("Цвет интерфейса", selection: selectedThemeBinding) {
                         ForEach(NIMETheme.allCases) { theme in
                             Text(theme.rawValue == NIMETheme.custom.rawValue ? "Свой" : theme.rawValue)
-                                .nimeFont(size: 11, weight: .semibold, design: .rounded)
+                                .nimeFont(size: 10, weight: .semibold, design: .rounded)
+                                .minimumScaleFactor(0.78)
+                                .lineLimit(1)
                                 .tag(theme)
                                 .accessibilityIdentifier("theme-\(theme.id)")
                         }
@@ -775,6 +783,7 @@ struct ContentView: View {
                         )
                         Button("Сбросить свой цвет") { selectTheme(.ice) }
                             .nimeFont(size: 12, weight: .semibold, design: .rounded)
+                            .foregroundStyle(readableAccentText)
                             .tint(accentColor)
                             .accessibilityIdentifier("reset-custom-accent-button")
                     }
