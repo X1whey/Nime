@@ -1,6 +1,28 @@
 import SwiftUI
 import UIKit
 
+/// Groups neighboring custom glass controls on iOS 26; older systems keep their original hierarchy.
+struct AdaptiveGlassContainer<Content: View>: View {
+    let spacing: CGFloat
+    let content: Content
+
+    init(spacing: CGFloat = 12, @ViewBuilder content: () -> Content) {
+        self.spacing = spacing
+        self.content = content()
+    }
+
+    @ViewBuilder
+    var body: some View {
+        if #available(iOS 26.0, *) {
+            GlassEffectContainer(spacing: spacing) {
+                content
+            }
+        } else {
+            content
+        }
+    }
+}
+
 /// Content cards use standard materials, reserving Liquid Glass for navigation and controls.
 struct GlassCard<Content: View>: View {
     var cornerRadius: CGFloat = 24

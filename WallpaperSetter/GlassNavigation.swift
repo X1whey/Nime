@@ -6,8 +6,6 @@ struct GlassNavigation: View {
     let subtitle: String
     let isBusy: Bool
     var tint: Color = .accentColor
-    @Environment(\.colorScheme) private var colorScheme
-
     private let shape = Capsule()
 
     var body: some View {
@@ -21,7 +19,6 @@ struct GlassNavigation: View {
                     RoundedRectangle(cornerRadius: 15, style: .continuous)
                         .strokeBorder(.white.opacity(0.44), lineWidth: 0.8)
                 }
-                .shadow(color: tint.opacity(0.2), radius: 10, y: 4)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
@@ -39,7 +36,6 @@ struct GlassNavigation: View {
                 Circle()
                     .fill(isBusy ? Color.orange : Color.green)
                     .frame(width: 7, height: 7)
-                    .shadow(color: (isBusy ? Color.orange : Color.green).opacity(0.75), radius: 5)
                 Text(isBusy ? "В РАБОТЕ" : "ГОТОВО")
                     .font(.system(size: 9, weight: .bold, design: .rounded))
                     .tracking(0.4)
@@ -57,20 +53,5 @@ struct GlassNavigation: View {
                 shape.fill(.ultraThinMaterial)
             }
         }
-        .overlay {
-            shape.strokeBorder(
-                LinearGradient(
-                    colors: [
-                        .white.opacity(colorScheme == .dark ? 0.38 : 0.72),
-                        .white.opacity(colorScheme == .dark ? 0.08 : 0.24)
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                ),
-                lineWidth: 0.8
-            )
-            .allowsHitTesting(false)
-        }
-        .shadow(color: tint.opacity(colorScheme == .dark ? 0.12 : 0.07), radius: 18, y: 8)
     }
 }

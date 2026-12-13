@@ -421,15 +421,17 @@ struct ContentView: View {
                     .disabled(model.busy)
                 }
 
-                HStack(spacing: 10) {
-                    smallAction(title: "Очистить", icon: "trash", tint: Color(red: 1, green: 0.45, blue: 0.48)) {
-                        haptic(.light)
-                        if confirmReset { showResetConfirmation = true } else { model.reset(engine: installEngine) }
-                    }
-                    smallAction(title: "PosterBoard", icon: "rectangle.stack.fill", tint: palette.color) {
-                        haptic(.light)
-                        let opened = Engine.openPosterBoard()
-                        model.append(opened ? "PosterBoard открыт через LaunchServices" : "LaunchServices не смог открыть PosterBoard")
+                AdaptiveGlassContainer(spacing: 10) {
+                    HStack(spacing: 10) {
+                        smallAction(title: "Очистить", icon: "trash", tint: Color(red: 1, green: 0.45, blue: 0.48)) {
+                            haptic(.light)
+                            if confirmReset { showResetConfirmation = true } else { model.reset(engine: installEngine) }
+                        }
+                        smallAction(title: "PosterBoard", icon: "rectangle.stack.fill", tint: palette.color) {
+                            haptic(.light)
+                            let opened = Engine.openPosterBoard()
+                            model.append(opened ? "PosterBoard открыт через LaunchServices" : "LaunchServices не смог открыть PosterBoard")
+                        }
                     }
                 }
 
@@ -507,7 +509,7 @@ struct ContentView: View {
                             .font(.system(size: 11, weight: .medium, design: .rounded))
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
-                        Button {
+                        GlassButton {
                             haptic(.light)
                             let opened = Engine.openPosterBoard()
                             model.append(opened ? "PosterBoard открыт через LaunchServices" : "LaunchServices не смог открыть PosterBoard")
@@ -517,9 +519,7 @@ struct ContentView: View {
                                 .foregroundStyle(palette.color)
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 8)
-                                .background(.thinMaterial, in: Capsule())
                         }
-                        .buttonStyle(GlassButtonStyle())
                     }
                 }
 
@@ -643,7 +643,7 @@ struct ContentView: View {
                 .frame(maxHeight: .infinity)
             }
 
-            Button {
+            GlassButton {
                 haptic(.light)
                 UIPasteboard.general.string = model.logText
                 model.append("журнал скопирован в буфер обмена")
@@ -653,9 +653,7 @@ struct ContentView: View {
                     .foregroundStyle(palette.color)
                     .frame(maxWidth: .infinity)
                     .frame(height: 48)
-                    .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
-            .buttonStyle(GlassButtonStyle())
             .disabled(model.logText.isEmpty)
         }
         .padding(.bottom, 16)
@@ -716,7 +714,7 @@ struct ContentView: View {
     }
 
     private func smallAction(title: String, icon: String, tint: Color, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        GlassButton(action: action) {
             HStack(spacing: 8) {
                 Image(systemName: icon)
                     .font(.system(size: 12, weight: .semibold))
@@ -727,9 +725,7 @@ struct ContentView: View {
             .foregroundStyle(tint)
             .frame(maxWidth: .infinity)
             .frame(height: 46)
-            .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
         }
-        .buttonStyle(GlassButtonStyle())
         .disabled(model.busy)
     }
 
