@@ -23,9 +23,14 @@ final class ThemeBackgroundUITests: XCTestCase {
         let tabBar = app.tabBars.firstMatch
         XCTAssertTrue(tabBar.waitForExistence(timeout: 10))
         tapTab(2, in: tabBar)
-
+        let customizationTab = app.segmentedControls.buttons["Кастомизация"]
+        XCTAssertTrue(customizationTab.waitForExistence(timeout: 5))
+        customizationTab.tap()
         let smoothnessSlider = app.sliders["animation-smoothness-slider"]
-        XCTAssertTrue(smoothnessSlider.waitForExistence(timeout: 5), "Users should be able to tune motion smoothness")
+        XCTAssertTrue(smoothnessSlider.waitForExistence(timeout: 5), "Users should be able to tune motion smoothness in Customization")
+        let generalTab = app.segmentedControls.buttons["Основные"]
+        generalTab.tap()
+
         let confirmationSwitch = app.switches["Подтверждать очистку"]
         for _ in 0..<5 where !confirmationSwitch.isHittable {
             app.scrollViews.firstMatch.swipeUp()

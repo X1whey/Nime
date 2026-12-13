@@ -736,6 +736,20 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: 17) {
             GlassCard(surface: .featured) {
                 VStack(alignment: .leading, spacing: 15) {
+                    settingHeading("АНИМАЦИИ", symbol: "slowmo")
+                    customizationSlider(
+                        title: "Плавность анимаций",
+                        subtitle: "Медленнее и мягче при значении ближе к 100%",
+                        symbol: "waveform.path",
+                        value: $animationSmoothness,
+                        range: 0.0...1.0,
+                        identifier: "animation-smoothness-slider"
+                    )
+                }
+            }
+
+            GlassCard(surface: .featured) {
+                VStack(alignment: .leading, spacing: 15) {
                     settingHeading("РАЗМЕР ТЕКСТА", symbol: "textformat.size")
                     customizationSlider(
                         title: "Масштаб текста",
@@ -835,20 +849,6 @@ struct ContentView: View {
                         .nimeFont(size: 11, weight: .medium, design: .rounded)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-
-            GlassCard(surface: .quiet) {
-                VStack(alignment: .leading, spacing: 12) {
-                    settingHeading("АНИМАЦИИ", symbol: "slowmo")
-                    customizationSlider(
-                        title: "Плавность анимаций",
-                        subtitle: "Медленнее и мягче при значении ближе к 100%",
-                        symbol: "waveform.path",
-                        value: $animationSmoothness,
-                        range: 0.0...1.0,
-                        identifier: "animation-smoothness-slider"
-                    )
                 }
             }
 

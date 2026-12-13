@@ -170,7 +170,7 @@ final class Installer {
             guard Self.managedDestination(for: record, storeRoot: Posterboard.activeStoreRoot) != nil else {
                 throw InstallError.failed("создан небезопасный идентификатор дескриптора")
             }
-            planned.append((source, record, Posterboard.descriptorsRoot(version: version, provider: provider)))
+            planned.append((descriptor, record, Posterboard.descriptorsRoot(version: version, provider: provider)))
         }
         let newRecords = planned.map(\.record)
         guard Set(oldManifest).count == oldManifest.count,
