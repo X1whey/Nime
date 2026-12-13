@@ -195,6 +195,8 @@ struct ContentView: View {
                 .ignoresSafeArea()
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
+                .accessibilityIdentifier("theme-background-layer")
+                .zIndex(0)
 
             VStack(spacing: 0) {
                 header
@@ -236,6 +238,7 @@ struct ContentView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color.clear)
+                .modifier(TransparentTabBarBackground())
                 .tint(palette.color)
                 .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.88), value: selectedTab)
             }

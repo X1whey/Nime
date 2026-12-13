@@ -67,28 +67,28 @@ jobs:
           path: WallpaperSetter-unsigned.ipa
           if-no-files-found: error
 
-      - name: Run unit tests
+      - name: Run unit tests and background UI check
         run: |
           set -euo pipefail
           SIMULATOR_UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next((v["udid"] for devices in d["devices"].values() for v in devices if v["isAvailable"] and v["name"].startswith("iPhone")), ""))')
           test -n "$SIMULATOR_UDID"
           set -o pipefail
-          xcodebuild test -project WallpaperSetter.xcodeproj -scheme WallpaperSetter -destination "platform=iOS Simulator,id=$SIMULATOR_UDID" -derivedDataPath build -resultBundlePath build/UnitTests.xcresult -only-testing:WallpaperSetterTests CODE_SIGNING_ALLOWED=NO 2>&1 | tee build/unit-test.log
+          xcodebuild test -project WallpaperSetter.xcodeproj -scheme WallpaperSetter -destination "platform=iOS Simulator,id=$SIMULATOR_UDID" -derivedDataPath build -resultBundlePath build/BackdropTests.xcresult -only-testing:WallpaperSetterTests -only-testing:WallpaperSetterUITests CODE_SIGNING_ALLOWED=NO 2>&1 | tee build/test.log
 
-      - name: Export unit-test attachments
+      - name: Export test evidence
         if: always()
         run: |
-          mkdir -p build/unit-test-attachments
-          if [ -d build/UnitTests.xcresult ]; then
-            xcrun xcresulttool export attachments --path build/UnitTests.xcresult --output-path build/unit-test-attachments || true
+          mkdir -p build/test-attachments
+          if [ -d build/BackdropTests.xcresult ]; then
+            xcrun xcresulttool export attachments --path build/BackdropTests.xcresult --output-path build/test-attachments || true
           fi
 
-      - name: Upload unit-test evidence
+      - name: Upload test evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: unit-test-evidence
+          name: background-test-evidence
           path: |
-            build/unit-test.log
-            build/unit-test-attachments
+            build/test.log
+            build/test-attachments
           if-no-files-found: warn

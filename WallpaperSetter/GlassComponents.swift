@@ -144,6 +144,17 @@ struct GlassToggleRow: View {
     }
 }
 
+struct TransparentTabBarBackground: ViewModifier {
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(iOS 16.0, *) {
+            content.toolbarBackground(.hidden, for: .tabBar)
+        } else {
+            content
+        }
+    }
+}
+
 extension View {
     /// Removes only SwiftUI's implicit scroll-content fill, allowing the root theme layer to show through.
     @ViewBuilder
