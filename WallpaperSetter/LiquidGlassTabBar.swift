@@ -30,6 +30,7 @@ enum MainTab: String, CaseIterable, Identifiable {
 
 /// Floating native Liquid Glass navigation with tap and horizontal scrub selection.
 struct LiquidGlassTabBar: View {
+    @Environment(\.colorScheme) private var colorScheme
     @Binding var selection: MainTab
     var tint: Color = .accentColor
     var hapticsEnabled = true
@@ -37,6 +38,9 @@ struct LiquidGlassTabBar: View {
     @Namespace private var glassNamespace
     @State private var dragLocation: CGFloat?
     @State private var isHorizontalDrag = false
+    @State private var dragVelocity: CGFloat = 0
+    @State private var previousDragX: CGFloat?
+    @State private var previousDragTime = Date.distantPast
 
     private let barHeight: CGFloat = 66
     private var tabs: [MainTab] { MainTab.allCases }
@@ -85,6 +89,13 @@ struct LiquidGlassTabBar: View {
                         in: Capsule()
                     )
                     .glassEffectID("tabbar-lens", in: glassNamespace)
+                    .modifier(
+                        LiquidLensShader(
+                            size: CGSize(width: max(itemWidth - 10, 1), height: 54),
+                            velocity: dragVelocity,
+                            colorScheme: colorScheme
+                        )
+                    )
                     .offset(x: center - width / 2)
                     .animation(
                         dragLocation == nil
@@ -180,6 +191,14 @@ struct LiquidGlassTabBar: View {
 
                 isHorizontalDrag = true
                 let x = min(max(value.location.x, 0), width)
+                let now = Date()
+                if let previousDragX, previousDragTime != .distantPast {
+                    let deltaTime = max(now.timeIntervalSince(previousDragTime), 0.001)
+                    let pointsPerSecond = (x - previousDragX) / deltaTime
+                    dragVelocity = min(max(pointsPerSecond / 1_200, -1), 1)
+                }
+                previousDragX = x
+                previousDragTime = now
                 dragLocation = x
                 select(tab(at: x, width: width), animated: false)
             }
@@ -190,8 +209,11 @@ struct LiquidGlassTabBar: View {
                 }
 
                 isHorizontalDrag = false
+                previousDragX = nil
+                previousDragTime = .distantPast
                 withAnimation(.spring(response: 0.32, dampingFraction: 0.8)) {
                     dragLocation = nil
+                    dragVelocity = 0
                 }
             }
     }
