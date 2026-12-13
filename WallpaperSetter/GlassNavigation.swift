@@ -92,5 +92,6 @@ struct GlassNavigation: View {
         .accessibilityLabel(isBusy ? "Выполняется операция" : (isReady ? "Движок подключён" : "Движок не подключён"))
         .accessibilityIdentifier("engine-connection-status")
         .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.8), value: isBusy)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: isReady)
     }
 }

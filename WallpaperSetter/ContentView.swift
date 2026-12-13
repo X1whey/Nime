@@ -11,6 +11,10 @@ final class AppModel: ObservableObject {
     @Published var summary = ""
     @Published var showRefreshHelp = false
 
+    var statusIsError: Bool {
+        ["движок недоступен", "файл не поддерживается", "не вышло"].contains(status)
+    }
+
     private var importedURL: URL?
     private lazy var installer = Installer { [weak self] line in self?.append(line) }
 
@@ -329,6 +333,12 @@ struct ContentView: View {
         } message: {
             Text("Будут удалены только дескрипторы, записанные этим приложением и сохранённые в его manifest. Системные и сторонние записи не из manifest останутся нетронутыми.")
         }
+        .onChange(of: selectedTab) { _ in
+            selectionHaptic()
+        }
+        .onChange(of: settingsSection) { _ in
+            selectionHaptic()
+        }
         .onChange(of: saveLogs) { enabled in
             if !enabled { UserDefaults.standard.removeObject(forKey: "savedLogs") }
         }
@@ -423,6 +433,7 @@ struct ContentView: View {
                                 .foregroundStyle(model.status == "готово" ? Color.green : accentColor)
                         }
                     }
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
                 } else {
                     GlassCard(surface: .featured) {
                         VStack(spacing: 12) {
@@ -435,18 +446,33 @@ struct ContentView: View {
                             Text("Добавь первый набор обоев")
                                 .nimeFont(size: 12, weight: .regular)
                                 .foregroundStyle(.secondary)
+                            Button {
+                                haptic(.light)
+                                showImporter = true
+                            } label: {
+                                Label("Выбрать архив", systemImage: "folder.badge.plus")
+                                    .nimeFont(size: 12, weight: .semibold, design: .rounded)
+                                    .foregroundStyle(accentColor)
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 9)
+                                    .background(accentColor.opacity(0.12), in: Capsule())
+                            }
+                            .buttonStyle(GlassButtonStyle())
+                            .accessibilityIdentifier("empty-state-import-button")
                         }
                         .frame(maxWidth: .infinity)
                         .frame(minHeight: 150)
                     }
+                    .transition(.opacity.combined(with: .scale(scale: 0.97)))
                 }
 
                 if !model.summary.isEmpty {
                     Text(model.summary)
                         .nimeFont(size: 11, weight: .medium, design: .rounded)
-                        .foregroundStyle(model.status == "не вышло" ? Color(red: 1, green: 0.42, blue: 0.44) : .secondary)
+                        .foregroundStyle(model.statusIsError ? Color(red: 1, green: 0.42, blue: 0.44) : .secondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 3)
+                        .transition(.move(edge: .top).combined(with: .opacity))
                 }
 
                 if model.importedName != nil {
@@ -468,6 +494,7 @@ struct ContentView: View {
                         .contentShape(Capsule())
                     }
                     .disabled(model.busy)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
 
 
@@ -526,6 +553,7 @@ struct ContentView: View {
                         settingHeading("СОСТОЯНИЕ", symbol: "bolt.horizontal.circle.fill")
                         HStack(spacing: 12) {
                             Image(systemName: model.busy ? "arrow.triangle.2.circlepath" : (model.status == "движок подключён" ? "checkmark.shield.fill" : "exclamationmark.shield.fill"))
+                                .modifier(NIMEActivityRotation(isActive: model.busy))
                                 .nimeFont(size: 20, weight: .semibold)
                                 .foregroundStyle(accentColor)
                                 .frame(width: 44, height: 44)
@@ -551,10 +579,21 @@ struct ContentView: View {
                     haptic(.light)
                     model.connect()
                 } label: {
-                    Label(model.busy ? "Проверяю…" : "Проверить подключение", systemImage: "bolt.fill")
-                        .nimeFont(size: 14, weight: .semibold)
-                        .frame(maxWidth: .infinity, minHeight: 50)
-                        .contentShape(Capsule())
+                    HStack(spacing: 9) {
+                        if model.busy {
+                            ProgressView()
+                                .tint(accentColor)
+                                .transition(.opacity.combined(with: .scale))
+                        } else {
+                            Image(systemName: "bolt.fill")
+                                .transition(.opacity.combined(with: .scale))
+                        }
+                        Text(model.busy ? "Проверяю…" : "Проверить подключение")
+                            .nimeFont(size: 14, weight: .semibold)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 50)
+                    .contentShape(Capsule())
+                    .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.82), value: model.busy)
                 }
                 .disabled(model.busy)
 
@@ -617,13 +656,23 @@ struct ContentView: View {
                 }
                 .pickerStyle(.segmented)
                 .accessibilityIdentifier("settings-section-picker")
-                .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: settingsSection)
 
-                if settingsSection == .customization {
-                    customizationSettings
-                } else {
-                    generalSettings
+                Group {
+                    if settingsSection == .customization {
+                        customizationSettings
+                            .transition(.asymmetric(
+                                insertion: .move(edge: .trailing).combined(with: .opacity),
+                                removal: .move(edge: .leading).combined(with: .opacity)
+                            ))
+                    } else {
+                        generalSettings
+                            .transition(.asymmetric(
+                                insertion: .move(edge: .leading).combined(with: .opacity),
+                                removal: .move(edge: .trailing).combined(with: .opacity)
+                            ))
+                    }
                 }
+                .animation(reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.9), value: settingsSection)
             }
             .frame(maxWidth: 720, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .center)
@@ -948,6 +997,11 @@ struct ContentView: View {
             .frame(minHeight: 46)
         }
         .disabled(model.busy)
+    }
+
+    private func selectionHaptic() {
+        guard hapticsEnabled else { return }
+        UISelectionFeedbackGenerator().selectionChanged()
     }
 
     private func haptic(_ style: UIImpactFeedbackGenerator.FeedbackStyle) {

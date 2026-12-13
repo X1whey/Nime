@@ -191,6 +191,7 @@ struct ThemeBackground: View {
     let theme: NIMETheme
     let accent: Color
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("backgroundWaveIntensity") private var waveIntensity = 0.82
 
     private var backgroundColors: [Color] {
@@ -232,6 +233,9 @@ struct ThemeBackground: View {
                     .accessibilityHidden(true)
             }
             .frame(width: size.width, height: size.height)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: theme)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: accent)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: waveIntensity)
         }
         .ignoresSafeArea()
         .accessibilityHidden(true)

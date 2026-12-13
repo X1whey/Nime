@@ -50,6 +50,21 @@ struct AdaptiveGlassContainer<Content: View>: View {
     }
 }
 
+/// Native SF Symbol activity animation when available; respects Reduce Motion and degrades cleanly on older iOS.
+struct NIMEActivityRotation: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let isActive: Bool
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(iOS 17.0, *) {
+            content.symbolEffect(.rotate, options: .repeating, isActive: isActive && !reduceMotion)
+        } else {
+            content
+        }
+    }
+}
+
 enum CardSurface {
     case quiet
     case standard
@@ -126,6 +141,7 @@ struct GlassToggleRow: View {
     let icon: String
     @Binding var isOn: Bool
     let tint: Color
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
@@ -152,6 +168,7 @@ struct GlassToggleRow: View {
                 .tint(tint)
                 .accessibilityHint(Text(subtitle))
                 .fixedSize()
+                .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.78), value: isOn)
         }
         .padding(.vertical, 12)
         .frame(minHeight: 70, alignment: .leading)
