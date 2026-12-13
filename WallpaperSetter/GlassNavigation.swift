@@ -23,7 +23,6 @@ struct GlassNavigation: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .nimeFont(size: 14, weight: .bold, design: .rounded)
-                    .kerning(1.1)
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
@@ -42,7 +41,6 @@ struct GlassNavigation: View {
                     .frame(width: 7, height: 7)
                 Text(isBusy ? "В РАБОТЕ" : "ГОТОВО")
                     .nimeFont(size: 9, weight: .bold, design: .rounded)
-                    .kerning(0.4)
                     .foregroundStyle(isBusy ? Color.orange : tint)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
