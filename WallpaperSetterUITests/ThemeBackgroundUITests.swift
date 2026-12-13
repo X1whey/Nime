@@ -54,6 +54,10 @@ final class ThemeBackgroundUITests: XCTestCase {
         let oldValue = brightness.value as? String
         brightness.adjust(toNormalizedSliderPosition: 0.45)
         XCTAssertNotEqual(brightness.value as? String, oldValue, "Brightness slider should update custom accent tone")
+
+        // Keep the shared simulator's persisted app preferences isolated for subsequent UI tests.
+        let icePreset = app.segmentedControls.buttons["Лёд"]
+        if icePreset.isHittable { icePreset.tap() }
     }
 
     @MainActor
