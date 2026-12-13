@@ -98,7 +98,6 @@ struct TransparentTabPage: ViewModifier {
 struct ThemeBackground: View {
     let theme: NIMETheme
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         GeometryReader { proxy in
@@ -120,7 +119,6 @@ struct ThemeBackground: View {
                     .position(x: size.width * 0.10, y: size.height * 0.78)
             }
             .frame(width: size.width, height: size.height)
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: theme)
         }
         .ignoresSafeArea()
         .accessibilityHidden(true)

@@ -190,47 +190,45 @@ struct ContentView: View {
     private var palette: NIMETheme { themeManager.theme }
 
     var body: some View {
-        ZStack {
-            ThemeBackground(theme: palette)
+        VStack(spacing: 0) {
+            header
+                .padding(.horizontal, 20)
+                .padding(.top, 8)
 
-            VStack(spacing: 0) {
-                header
-                    .padding(.horizontal, 20)
-                    .padding(.top, 8)
+            TabView(selection: $selectedTab) {
+                homeScreen
+                    .modifier(TransparentTabPage())
+                    .tabItem {
+                        Label("Обои", systemImage: "photo.on.rectangle")
+                    }
+                    .tag(MainTab.home)
 
-                TabView(selection: $selectedTab) {
-                    homeScreen
-                        .modifier(TransparentTabPage())
-                        .tabItem {
-                            Label("Обои", systemImage: "photo.on.rectangle")
-                        }
-                        .tag(MainTab.home)
+                engineScreen
+                    .modifier(TransparentTabPage())
+                    .tabItem {
+                        Label("Движок", systemImage: "bolt.fill")
+                    }
+                    .tag(MainTab.engine)
 
-                    engineScreen
-                        .modifier(TransparentTabPage())
-                        .tabItem {
-                            Label("Движок", systemImage: "bolt.fill")
-                        }
-                        .tag(MainTab.engine)
+                settingsScreen
+                    .modifier(TransparentTabPage())
+                    .tabItem {
+                        Label("Настройки", systemImage: "gearshape.fill")
+                    }
+                    .tag(MainTab.settings)
 
-                    settingsScreen
-                        .modifier(TransparentTabPage())
-                        .tabItem {
-                            Label("Настройки", systemImage: "gearshape.fill")
-                        }
-                        .tag(MainTab.settings)
-
-                    logsScreen
-                        .modifier(TransparentTabPage())
-                        .tabItem {
-                            Label("Журнал", systemImage: "doc.text.fill")
-                        }
-                        .tag(MainTab.logs)
-                }
-                .background(Color.clear)
-                .tint(palette.color)
+                logsScreen
+                    .modifier(TransparentTabPage())
+                    .tabItem {
+                        Label("Журнал", systemImage: "doc.text.fill")
+                    }
+                    .tag(MainTab.logs)
             }
+            .background(Color.clear)
+            .tint(palette.color)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background { ThemeBackground(theme: palette) }
         .tint(palette.color)
         .animation(reduceMotion ? nil : .spring(response: 0.36, dampingFraction: 0.84), value: model.busy)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.28), value: model.importedName)
