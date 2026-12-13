@@ -11,22 +11,18 @@ final class ThemeBackgroundUITests: XCTestCase {
         let tabBar = app.tabBars.firstMatch
         XCTAssertTrue(tabBar.waitForExistence(timeout: 10), "The app tab bar should appear")
 
-        let tabNames = ["Обои", "Движок", "Настройки", "Журнал"]
-        for name in tabNames {
-            let tab = tabBar.buttons[name]
-            XCTAssertTrue(tab.waitForExistence(timeout: 5), "Missing tab: \(name)")
+        let tabIDs = ["tab-home", "tab-engine", "tab-settings", "tab-logs"]
+        for identifier in tabIDs {
+            let tab = tabBar.buttons[identifier]
+            XCTAssertTrue(tab.waitForExistence(timeout: 5), "Missing tab: \(identifier)")
             tab.tap()
-            XCTAssertTrue(waitForBackgroundTint(in: app), "The shared background should remain visible on tab: \(name)")
+            let screenshot = app.screenshot()
+            let attachment = XCTAttachment(screenshot: screenshot)
+            attachment.name = "background-\(identifier)"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+            XCTAssertTrue(hasBlueThemePixel(in: screenshot.image), "The shared background should remain visible on tab: \(identifier)")
         }
-    }
-
-    private func waitForBackgroundTint(in app: XCUIApplication) -> Bool {
-        let deadline = Date().addingTimeInterval(3)
-        while Date() < deadline {
-            if hasBlueThemePixel(in: app.screenshot().image) { return true }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
-        }
-        return false
     }
 
     private func hasBlueThemePixel(in image: UIImage) -> Bool {
@@ -47,7 +43,7 @@ final class ThemeBackgroundUITests: XCTestCase {
                                           space: colorSpace,
                                           bitmapInfo: bitmapInfo) else { return false }
             // A thin edge away from cards and controls should expose the full-bleed backdrop.
-            context.draw(cgImage, in: CGRect(x: -0.015, y: -0.5, width: 1, height: 1))
+            context.draw(cgImage, in: CGRect(x: 0.485, y: 0, width: 1, height: 1))
             return true
         }
         guard rendered else { return false }
