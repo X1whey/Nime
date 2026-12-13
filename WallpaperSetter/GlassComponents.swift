@@ -55,6 +55,7 @@ struct GlassCard<Content: View>: View {
     var inset: CGFloat = 16
     let content: Content
     @Environment(\.colorScheme) private var colorScheme
+    @EnvironmentObject private var themeManager: ThemeManager
 
     init(cornerRadius: CGFloat = 24, inset: CGFloat = 16, @ViewBuilder content: () -> Content) {
         self.cornerRadius = cornerRadius
@@ -69,10 +70,10 @@ struct GlassCard<Content: View>: View {
     var body: some View {
         content
             .padding(inset)
-            .background(.regularMaterial, in: shape)
+            .background(themeManager.theme.cardMaterial, in: shape)
             .overlay {
                 shape.strokeBorder(
-                    Color.primary.opacity(colorScheme == .dark ? 0.11 : 0.07),
+                    themeManager.theme.glassBorder.opacity(colorScheme == .dark ? 0.72 : 0.9),
                     lineWidth: 0.75
                 )
                 .allowsHitTesting(false)
@@ -97,65 +98,19 @@ struct GlassToggleRow: View {
                 Text(title)
                     .nimeFont(size: 15, weight: .medium)
                     .foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(subtitle)
                     .nimeFont(size: 12)
                     .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 6)
             Toggle(title, isOn: $isOn)
                 .labelsHidden()
                 .tint(tint)
         }
-        .frame(minHeight: 54)
+        .frame(minHeight: 62)
         .contentShape(Rectangle())
-    }
-}
-
-/// Theme-specific, low-cost gradients provide visible depth behind native system glass.
-struct LiquidScreenBackdrop: View {
-    let palette: AccentPalette
-    @Environment(\.colorScheme) private var colorScheme
-
-    var body: some View {
-        GeometryReader { proxy in
-            let size = proxy.size
-            let glowSize = max(size.width * 1.45, 420)
-
-            ZStack {
-                LinearGradient(
-                    colors: colorScheme == .dark ? palette.darkBackground : palette.lightBackground,
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-
-                Circle()
-                    .fill(
-                        RadialGradient(
-                            colors: [palette.color.opacity(colorScheme == .dark ? 0.32 : 0.18), .clear],
-                            center: .center,
-                            startRadius: 0,
-                            endRadius: glowSize * 0.52
-                        )
-                    )
-                    .frame(width: glowSize, height: glowSize)
-                    .position(x: size.width * 0.92, y: size.height * 0.22)
-
-                Circle()
-                    .fill(
-                        RadialGradient(
-                            colors: [palette.secondary.opacity(colorScheme == .dark ? 0.20 : 0.22), .clear],
-                            center: .center,
-                            startRadius: 0,
-                            endRadius: glowSize * 0.46
-                        )
-                    )
-                    .frame(width: glowSize * 0.92, height: glowSize * 0.92)
-                    .position(x: size.width * 0.08, y: size.height * 0.82)
-            }
-            .frame(width: size.width, height: size.height)
-        }
-        .ignoresSafeArea()
-        .accessibilityHidden(true)
     }
 }
 

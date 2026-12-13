@@ -2,50 +2,6 @@ import SwiftUI
 import UniformTypeIdentifiers
 import UIKit
 
-enum AccentPalette: String, CaseIterable, Identifiable {
-    case ice = "Лёд"
-    case sunset = "Закат"
-    case lilac = "Лаванда"
-
-    var id: String { rawValue }
-    var color: Color {
-        switch self {
-        case .ice: return Color(red: 0.20, green: 0.48, blue: 0.78)
-        case .sunset: return Color(red: 0.79, green: 0.37, blue: 0.18)
-        case .lilac: return Color(red: 0.48, green: 0.37, blue: 0.76)
-        }
-    }
-    var secondary: Color {
-        switch self {
-        case .ice: return Color(red: 0.89, green: 0.94, blue: 0.99)
-        case .sunset: return Color(red: 1.00, green: 0.85, blue: 0.68)
-        case .lilac: return Color(red: 0.95, green: 0.87, blue: 1.00)
-        }
-    }
-
-    var darkBackground: [Color] {
-        switch self {
-        case .ice:
-            return [Color(red: 0.10, green: 0.15, blue: 0.23), Color(red: 0.18, green: 0.28, blue: 0.42), Color(red: 0.10, green: 0.15, blue: 0.24)]
-        case .sunset:
-            return [Color(red: 0.15, green: 0.12, blue: 0.15), Color(red: 0.30, green: 0.22, blue: 0.25), Color(red: 0.16, green: 0.15, blue: 0.20)]
-        case .lilac:
-            return [Color(red: 0.14, green: 0.13, blue: 0.22), Color(red: 0.25, green: 0.24, blue: 0.38), Color(red: 0.13, green: 0.18, blue: 0.27)]
-        }
-    }
-
-    var lightBackground: [Color] {
-        switch self {
-        case .ice:
-            return [Color(red: 0.82, green: 0.87, blue: 0.93), Color(red: 0.70, green: 0.78, blue: 0.87), Color(red: 0.88, green: 0.90, blue: 0.94)]
-        case .sunset:
-            return [Color(red: 0.92, green: 0.84, blue: 0.81), Color(red: 0.84, green: 0.72, blue: 0.70), Color(red: 0.94, green: 0.89, blue: 0.85)]
-        case .lilac:
-            return [Color(red: 0.87, green: 0.85, blue: 0.93), Color(red: 0.76, green: 0.74, blue: 0.88), Color(red: 0.84, green: 0.88, blue: 0.92)]
-        }
-    }
-}
-
 final class AppModel: ObservableObject {
     @Published var logText = ""
     @Published var busy = false
@@ -217,12 +173,12 @@ enum MainTab: Hashable {
 }
 
 struct ContentView: View {
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var model = AppModel()
+    @StateObject private var themeManager = ThemeManager()
     @State private var showImporter = false
     @State private var selectedTab: MainTab = .home
     @State private var showResetConfirmation = false
-    @AppStorage("accentPalette") private var accentName = AccentPalette.ice.rawValue
     @AppStorage("hapticsEnabled") private var hapticsEnabled = true
     @AppStorage("autoOpenPosterBoard") private var autoOpenPosterBoard = true
     @AppStorage("confirmReset") private var confirmReset = true
@@ -230,12 +186,11 @@ struct ContentView: View {
     @AppStorage("installEngine") private var installEngineRaw = InstallEngine.automatic.rawValue
 
     private var installEngine: InstallEngine { InstallEngine(rawValue: installEngineRaw) ?? .automatic }
-    private var palette: AccentPalette { AccentPalette(rawValue: accentName) ?? .ice }
-    private var edgeColor: Color { colorScheme == .dark ? .white : .black }
+    private var palette: NIMETheme { themeManager.theme }
 
     var body: some View {
         ZStack {
-            LiquidScreenBackdrop(palette: palette)
+            ThemeBackground(theme: palette)
 
             VStack(spacing: 0) {
                 header
@@ -267,14 +222,15 @@ struct ContentView: View {
                         }
                         .tag(MainTab.logs)
                 }
-                .id(accentName)
-                .background { LiquidScreenBackdrop(palette: palette) }
+                .background(Color.clear)
                 .tint(palette.color)
             }
         }
         .tint(palette.color)
         .animation(.spring(response: 0.36, dampingFraction: 0.84), value: model.busy)
         .animation(.easeInOut(duration: 0.28), value: model.importedName)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: palette)
+        .environmentObject(themeManager)
         .sheet(isPresented: $showImporter) {
             TendiesDocumentPicker { selection in
                 showImporter = false
@@ -481,7 +437,7 @@ struct ContentView: View {
             .padding(.horizontal, 20)
             .padding(.bottom, 18)
         }
-        .background { LiquidScreenBackdrop(palette: palette) }
+        .background(Color.clear)
     }
 
     private var engineScreen: some View {
@@ -560,7 +516,7 @@ struct ContentView: View {
             .padding(.horizontal, 20)
             .padding(.bottom, 20)
         }
-        .background { LiquidScreenBackdrop(palette: palette) }
+        .background(Color.clear)
     }
 
     private var settingsScreen: some View {
@@ -596,11 +552,11 @@ struct ContentView: View {
                         settingHeading("ЦВЕТ ИНТЕРФЕЙСА", symbol: "paintpalette.fill")
                         AdaptiveGlassContainer(spacing: 4) {
                             HStack(spacing: 10) {
-                                ForEach(AccentPalette.allCases) { option in
-                                    let isActive = accentName == option.rawValue
+                                ForEach(NIMETheme.allCases) { option in
+                                    let isActive = palette == option
                                     Button {
                                         haptic(.light)
-                                        accentName = option.rawValue
+                                        themeManager.select(option)
                                     } label: {
                                         HStack(spacing: 8) {
                                             Circle()
@@ -659,7 +615,7 @@ struct ContentView: View {
             .padding(.horizontal, 20)
             .padding(.bottom, 20)
         }
-        .background { LiquidScreenBackdrop(palette: palette) }
+        .background(Color.clear)
     }
 
     private var logsScreen: some View {
@@ -694,7 +650,7 @@ struct ContentView: View {
         .frame(maxWidth: .infinity, alignment: .center)
         .padding(.horizontal, 20)
         .padding(.bottom, 16)
-        .background { LiquidScreenBackdrop(palette: palette) }
+        .background(Color.clear)
     }
 
     private func pageTitle(_ title: String, subtitle: String) -> some View {
@@ -721,7 +677,7 @@ struct ContentView: View {
 
     private var settingsDivider: some View {
         Rectangle()
-            .fill(edgeColor.opacity(colorScheme == .dark ? 0.08 : 0.09))
+            .fill(palette.separatorColor)
             .frame(height: 1)
             .padding(.leading, 35)
     }
