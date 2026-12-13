@@ -79,8 +79,18 @@ jobs:
             python3 - <<'PY'
           from pathlib import Path
           log = Path("build/test.log").read_text(errors="replace").splitlines()
-          markers = (" error: ", "failed", "Failure", "Testing failed", "Assertion", "Timed out", "Test Case")
-          relevant = [line for line in log if any(marker.lower() in line.lower() for marker in markers)]
+          def is_failure(line):
+              text = line.lower()
+              if "failed to send ca event" in text:
+                  return False
+              return any(marker in text for marker in (
+                  " error: ", "testing failed", "assertion failed", "xctassert", "timed out",
+                  "test case '" if " failed " in text else "__never_match__",
+                  "test case \"" if " failed " in text else "__never_match__",
+                  "test case failed", "test runner crashed", "test runner failed", "failed - ",
+                  "unable to launch", "could not launch", "fatal error:"
+              ))
+          relevant = [line for line in log if is_failure(line)]
           for line in relevant[-40:]:
               escaped = line.replace("%", "%25").replace("\\r", "%0D").replace("\\n", "%0A")
               print(f"::error title=Test diagnostics::{escaped[:1500]}")
