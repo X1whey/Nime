@@ -13,8 +13,10 @@ struct LiquidLensShader: ViewModifier {
             let width = max(Float(size.width), 1)
             let height = max(Float(size.height), 1)
             let shader = ShaderLibrary.default.liquidLens(
-                .float2(SIMD2<Float>(width, height)),
-                .float2(SIMD2<Float>(width * 0.5, height * 0.5)),
+                .float(width),
+                .float(height),
+                .float(width * 0.5),
+                .float(height * 0.5),
                 .float(max(width, height) * 0.65),
                 .float(Float(velocity)),
                 .float(colorScheme == .dark ? 1.0 : 0.0)

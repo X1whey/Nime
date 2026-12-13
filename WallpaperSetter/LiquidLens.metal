@@ -5,13 +5,16 @@ using namespace metal;
 [[ stitchable ]] half4 liquidLens(
     float2 position,
     SwiftUI::Layer layer,
-    float2 size,
-    float2 center,
+    float sizeX,
+    float sizeY,
+    float centerX,
+    float centerY,
     float radius,
     float velocity,
     float isDark
 ) {
-    float2 safeSize = max(size, float2(1.0));
+    float2 safeSize = max(float2(sizeX, sizeY), float2(1.0));
+    float2 center = float2(centerX, centerY);
     float2 delta = position - center;
     float distanceFromCenter = length(delta);
     float normalizedRadius = distanceFromCenter / max(radius, 1.0);
