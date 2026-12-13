@@ -3,6 +3,31 @@ import UIKit
 
 final class ThemeBackgroundUITests: XCTestCase {
     @MainActor
+    func testSettingsRemainReachableAtAccessibilityTextSize() throws {
+        let app = XCUIApplication()
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityM"]
+        app.launch()
+
+        let tabBar = app.tabBars.firstMatch
+        XCTAssertTrue(tabBar.waitForExistence(timeout: 10), "The app tab bar should appear with accessibility text enabled")
+        XCTAssertTrue(app.staticTexts["AETHER"].exists, "The brand title should remain visible in the adaptive header")
+
+        tapTab(2, in: tabBar)
+        let customizationTab = app.segmentedControls.buttons["Кастомизация"]
+        for _ in 0..<5 where !customizationTab.isHittable {
+            app.scrollViews.firstMatch.swipeUp()
+        }
+        XCTAssertTrue(customizationTab.isHittable, "Customization section should remain reachable with accessibility text")
+        customizationTab.tap()
+
+        let textScaleSlider = app.sliders["app-text-scale-slider"]
+        for _ in 0..<5 where !textScaleSlider.isHittable {
+            app.scrollViews.firstMatch.swipeUp()
+        }
+        XCTAssertTrue(textScaleSlider.isHittable, "The text scale slider should remain reachable with accessibility text")
+    }
+
+    @MainActor
     func testSelectedThemeUpdatesEveryTabImmediately() throws {
         let app = XCUIApplication()
         app.launchArguments += ["-accentPalette", "Лёд"]

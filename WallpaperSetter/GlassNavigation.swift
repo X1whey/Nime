@@ -7,6 +7,7 @@ struct GlassNavigation: View {
     let isBusy: Bool
     var tint: Color = .accentColor
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.colorScheme) private var colorScheme
     private let shape = Capsule()
 
@@ -17,6 +18,33 @@ struct GlassNavigation: View {
     }
 
     var body: some View {
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 8) {
+                    brandLockup
+                    statusIndicator
+                        .padding(.leading, 53)
+                }
+            } else {
+                HStack(spacing: 11) {
+                    brandLockup
+                    Spacer(minLength: 4)
+                    statusIndicator
+                }
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .background {
+            if #available(iOS 26.0, *) {
+                shape.fill(.clear).glassEffect(.regular.tint(tint.opacity(0.10)), in: shape)
+            } else {
+                shape.fill(.ultraThinMaterial)
+            }
+        }
+    }
+
+    private var brandLockup: some View {
         HStack(spacing: 11) {
             Image("Mascot")
                 .resizable()
@@ -33,38 +61,32 @@ struct GlassNavigation: View {
                 Text(title)
                     .nimeFont(size: 14, weight: .bold, design: .rounded)
                     .foregroundStyle(.primary)
-                    .lineLimit(1)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
+                    .fixedSize(horizontal: false, vertical: true)
                     .minimumScaleFactor(0.8)
                 Text(subtitle)
                     .nimeFont(size: 11, weight: .medium, design: .rounded)
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
+                    .fixedSize(horizontal: false, vertical: true)
                     .minimumScaleFactor(0.8)
             }
-
-            Spacer(minLength: 4)
-
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(isBusy ? Color.orange : Color.green)
-                    .frame(width: 7, height: 7)
-                Text(isBusy ? "В РАБОТЕ" : "ГОТОВО")
-                    .nimeFont(size: 9, weight: .bold, design: .rounded)
-                    .foregroundStyle(isBusy ? Color.orange : readableStatusColor)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-            }
-            .padding(.horizontal, 4)
-            .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.8), value: isBusy)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 9)
-        .background {
-            if #available(iOS 26.0, *) {
-                shape.fill(.clear).glassEffect(.regular.tint(tint.opacity(0.10)), in: shape)
-            } else {
-                shape.fill(.ultraThinMaterial)
-            }
+    }
+
+    private var statusIndicator: some View {
+        HStack(spacing: 6) {
+            Circle()
+                .fill(isBusy ? Color.orange : Color.green)
+                .frame(width: 7, height: 7)
+                .accessibilityHidden(true)
+            Text(isBusy ? "В РАБОТЕ" : "ГОТОВО")
+                .nimeFont(size: 9, weight: .bold, design: .rounded)
+                .foregroundStyle(isBusy ? Color.orange : readableStatusColor)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
         }
+        .padding(.horizontal, 4)
+        .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.8), value: isBusy)
     }
 }
