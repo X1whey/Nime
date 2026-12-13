@@ -83,6 +83,12 @@ jobs:
           from pathlib import Path
           summary = Path("build/test-summary.json")
           details = Path("build/test-details.json")
+          report = json.loads(summary.read_text()) if summary.exists() and summary.stat().st_size else {}
+          failures = report.get("testFailures", []) if isinstance(report, dict) else []
+          for failure in failures[:20]:
+              message = failure.get("failureText", str(failure)) if isinstance(failure, dict) else str(failure)
+              message = message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+              print(f"::error title=Test assertion::{message[:1500]}")
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
               for label, path in (("Test summary", summary), ("Test details", details)):
                   out.write(f"## {label}\n```json\n")
