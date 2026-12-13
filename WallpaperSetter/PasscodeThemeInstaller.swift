@@ -293,8 +293,25 @@ final class PasscodeThemeInstaller {
             }
         }
 
+        // On iOS 27.3+, the LocalStorage fid route may grant a sandbox extension
+        // without an App Group entitlement when path-bookmark resolution is denied.
+        let byInode = Engine.grantByInode(path: target)
+        if byInode.ok {
+            log("passthm \(directoryName): доступ LocalStorage/inode получен")
+            if isWritableDirectory(target) {
+                try perform(target)
+                return true
+            }
+            log("passthm \(directoryName): inode grant есть, но каталог не прошёл проверку записи")
+        } else if !byInode.detail.isEmpty {
+            log("passthm \(directoryName): LocalStorage/inode отказал: \(byInode.detail)")
+        }
+
         let kamui = Engine.kamuiGrant(path: target)
-        guard kamui.ok else { return false }
+        guard kamui.ok else {
+            log("passthm \(directoryName): KAMUI grant отказал: \(kamui.detail)")
+            return false
+        }
         defer { Engine.endKamuiGrant(handle: kamui.handle) }
         guard isWritableDirectory(kamui.resolvedPath) else { return false }
         try perform(kamui.resolvedPath)
