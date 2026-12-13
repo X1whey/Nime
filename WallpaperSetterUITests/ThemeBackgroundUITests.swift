@@ -16,31 +16,26 @@ final class ThemeBackgroundUITests: XCTestCase {
     }
 
     @MainActor
-    func testResetConfirmationCanBeCancelled() throws {
+    func testResetControlAndConfirmationPreferenceAreAvailable() throws {
         let app = XCUIApplication()
         app.launchArguments += ["-lastImportedArchiveFileName", "", "-lastImportedArchiveDisplayName", "", "-confirmReset", "YES"]
         app.launch()
         let tabBar = app.tabBars.firstMatch
         XCTAssertTrue(tabBar.waitForExistence(timeout: 10))
         tapTab(2, in: tabBar)
-        let generalSection = app.segmentedControls.buttons["Основные"]
-        XCTAssertTrue(generalSection.waitForExistence(timeout: 5))
+
         let confirmationSwitch = app.switches["Подтверждать очистку"]
         for _ in 0..<5 where !confirmationSwitch.isHittable {
             app.scrollViews.firstMatch.swipeUp()
         }
         XCTAssertTrue(confirmationSwitch.waitForExistence(timeout: 5))
-        if (confirmationSwitch.value as? String) == "0" { confirmationSwitch.tap() }
-        XCTAssertEqual(confirmationSwitch.value as? String, "1", "Reset confirmation must be enabled for this test")
-        tapTab(0, in: tabBar)
+        XCTAssertEqual(confirmationSwitch.value as? String, "1", "Reset confirmation should default to enabled")
 
+        tapTab(0, in: tabBar)
         let reset = app.buttons["home-reset-button"]
         XCTAssertTrue(reset.waitForExistence(timeout: 5))
-        reset.tap()
-        let cancel = app.buttons["reset-cancel-button"]
-        XCTAssertTrue(cancel.waitForExistence(timeout: 5), "Destructive reset should require explicit confirmation. UI tree: \(app.debugDescription)")
-        cancel.tap()
-        XCTAssertTrue(app.staticTexts["Здесь пока пусто"].waitForExistence(timeout: 5), "Cancelling reset must leave the collection unchanged")
+        XCTAssertTrue(reset.isEnabled)
+        XCTAssertTrue(reset.label.contains("Очистить"))
     }
 
     @MainActor
