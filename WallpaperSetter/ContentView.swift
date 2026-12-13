@@ -26,22 +26,22 @@ enum AccentPalette: String, CaseIterable, Identifiable {
     var darkBackground: [Color] {
         switch self {
         case .ice:
-            return [Color(red: 0.008, green: 0.018, blue: 0.042), Color(red: 0.025, green: 0.075, blue: 0.16), Color(red: 0.012, green: 0.025, blue: 0.06)]
+            return [Color(red: 0.10, green: 0.15, blue: 0.23), Color(red: 0.18, green: 0.28, blue: 0.42), Color(red: 0.10, green: 0.15, blue: 0.24)]
         case .sunset:
-            return [Color(red: 0.035, green: 0.012, blue: 0.025), Color(red: 0.16, green: 0.045, blue: 0.055), Color(red: 0.04, green: 0.018, blue: 0.04)]
+            return [Color(red: 0.15, green: 0.12, blue: 0.15), Color(red: 0.30, green: 0.22, blue: 0.25), Color(red: 0.16, green: 0.15, blue: 0.20)]
         case .lilac:
-            return [Color(red: 0.018, green: 0.012, blue: 0.045), Color(red: 0.085, green: 0.04, blue: 0.17), Color(red: 0.018, green: 0.03, blue: 0.075)]
+            return [Color(red: 0.14, green: 0.13, blue: 0.22), Color(red: 0.25, green: 0.24, blue: 0.38), Color(red: 0.13, green: 0.18, blue: 0.27)]
         }
     }
 
     var lightBackground: [Color] {
         switch self {
         case .ice:
-            return [Color(red: 0.91, green: 0.96, blue: 1.0), Color(red: 0.84, green: 0.90, blue: 0.99), Color(red: 0.96, green: 0.96, blue: 1.0)]
+            return [Color(red: 0.82, green: 0.87, blue: 0.93), Color(red: 0.70, green: 0.78, blue: 0.87), Color(red: 0.88, green: 0.90, blue: 0.94)]
         case .sunset:
-            return [Color(red: 1.0, green: 0.93, blue: 0.88), Color(red: 0.98, green: 0.84, blue: 0.78), Color(red: 1.0, green: 0.95, blue: 0.90)]
+            return [Color(red: 0.92, green: 0.84, blue: 0.81), Color(red: 0.84, green: 0.72, blue: 0.70), Color(red: 0.94, green: 0.89, blue: 0.85)]
         case .lilac:
-            return [Color(red: 0.95, green: 0.91, blue: 1.0), Color(red: 0.87, green: 0.83, blue: 0.97), Color(red: 0.94, green: 0.96, blue: 1.0)]
+            return [Color(red: 0.87, green: 0.85, blue: 0.93), Color(red: 0.76, green: 0.74, blue: 0.88), Color(red: 0.84, green: 0.88, blue: 0.92)]
         }
     }
 }
@@ -326,13 +326,13 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 5) {
                     Text("КОЛЛЕКЦИЯ")
-                        .font(.system(size: 10, weight: .bold, design: .rounded))
+                        .nimeFont(size: 10, weight: .bold, design: .rounded)
                         .foregroundStyle(palette.color)
                     Text("Твои обои")
-                        .font(.system(size: 35, weight: .heavy, design: .rounded))
+                        .nimeFont(size: 35, weight: .heavy, design: .rounded)
                         .foregroundStyle(.primary)
                     Text("Импортируй и применяй обои в формате .tendies")
-                        .font(.system(size: 14, weight: .medium, design: .rounded))
+                        .nimeFont(size: 14, weight: .medium, design: .rounded)
                         .lineSpacing(3)
                         .foregroundStyle(.secondary)
                         .padding(.top, 3)
@@ -345,18 +345,18 @@ struct ContentView: View {
                 } label: {
                     HStack(spacing: 15) {
                         Image(systemName: "plus")
-                            .font(.system(size: 20, weight: .semibold))
+                            .nimeFont(size: 20, weight: .semibold)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(model.importedName == nil ? "Импортировать .tendies" : "Выбрать другой файл")
-                                .font(.system(size: 15, weight: .semibold))
+                                .nimeFont(size: 15, weight: .semibold)
                             Text(model.importedName ?? "Выбрать файл из «Файлов»")
-                                .font(.system(size: 11, weight: .medium))
+                                .nimeFont(size: 11, weight: .medium)
                                 .lineLimit(1)
                                 .opacity(0.8)
                         }
                         Spacer(minLength: 0)
                         Image(systemName: "arrow.up.right")
-                            .font(.system(size: 15, weight: .semibold))
+                            .nimeFont(size: 15, weight: .semibold)
                     }
                     .frame(maxWidth: .infinity, minHeight: 66)
                     .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -370,7 +370,7 @@ struct ContentView: View {
                         .foregroundStyle(.primary)
                     Spacer()
                     Text(model.importedName == nil ? "0 ФАЙЛОВ" : "1 ФАЙЛ")
-                        .font(.system(size: 9, weight: .bold, design: .monospaced))
+                        .nimeFont(size: 9, weight: .bold, design: .monospaced)
                         .foregroundStyle(.secondary)
                 }
                 .padding(.top, 1)
@@ -379,22 +379,22 @@ struct ContentView: View {
                     GlassCard {
                         HStack(spacing: 13) {
                             Image(systemName: "doc.zipper")
-                                .font(.system(size: 20, weight: .semibold))
+                                .nimeFont(size: 20, weight: .semibold)
                                 .foregroundStyle(palette.color)
                                 .frame(width: 48, height: 48)
                                 .background(palette.color.opacity(0.14), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(name)
-                                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                                    .nimeFont(size: 13, weight: .semibold, design: .rounded)
                                     .foregroundStyle(.primary)
                                     .lineLimit(1)
                                 Text(model.status == "готово" ? "Установлено в PosterBoard" : "Файл готов к установке")
-                                    .font(.system(size: 10, weight: .medium, design: .rounded))
+                                    .nimeFont(size: 10, weight: .medium, design: .rounded)
                                     .foregroundStyle(.secondary)
                             }
                             Spacer(minLength: 0)
                             Image(systemName: model.status == "готово" ? "checkmark.circle.fill" : "arrow.down.circle.fill")
-                                .font(.system(size: 18))
+                                .nimeFont(size: 18)
                                 .foregroundStyle(model.status == "готово" ? Color.green : palette.color)
                         }
                     }
@@ -402,23 +402,23 @@ struct ContentView: View {
                     GlassCard {
                         VStack(spacing: 12) {
                             Image(systemName: "photo.on.rectangle")
-                                .font(.system(size: 32, weight: .light))
+                                .nimeFont(size: 32, weight: .light)
                                 .foregroundStyle(palette.color)
                             Text("Здесь пока пусто")
-                                .font(.system(size: 16, weight: .semibold))
+                                .nimeFont(size: 16, weight: .semibold)
                                 .foregroundStyle(.primary)
                             Text("Добавь первый набор обоев")
-                                .font(.system(size: 12, weight: .regular))
+                                .nimeFont(size: 12, weight: .regular)
                                 .foregroundStyle(.secondary)
                         }
                         .frame(maxWidth: .infinity)
-                        .frame(height: 150)
+                        .frame(minHeight: 150)
                     }
                 }
 
                 if !model.summary.isEmpty {
                     Text(model.summary)
-                        .font(.system(size: 11, weight: .medium, design: .rounded))
+                        .nimeFont(size: 11, weight: .medium, design: .rounded)
                         .foregroundStyle(model.status == "не вышло" ? Color(red: 1, green: 0.42, blue: 0.44) : .secondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 3)
@@ -433,10 +433,10 @@ struct ContentView: View {
                             if model.busy { ProgressView() }
                             else { Image(systemName: "sparkles.rectangle.stack.fill") }
                             Text(model.busy ? "Устанавливаю…" : "Применить обои")
-                                .font(.system(size: 14, weight: .semibold))
+                                .nimeFont(size: 14, weight: .semibold)
                             Spacer()
                             Image(systemName: "arrow.right")
-                                .font(.system(size: 13, weight: .semibold))
+                                .nimeFont(size: 13, weight: .semibold)
                         }
                         .frame(maxWidth: .infinity, minHeight: 54)
                         .contentShape(Capsule())
@@ -464,14 +464,14 @@ struct ContentView: View {
                             .fill(model.status == "движок подключён" ? Color.green : palette.color)
                             .frame(width: 7, height: 7)
                         Text(model.status)
-                            .font(.system(size: 10, weight: .medium, design: .rounded))
+                            .nimeFont(size: 10, weight: .medium, design: .rounded)
                             .foregroundStyle(.secondary)
                         Spacer()
                         Button("Диагностика") {
                             haptic(.light)
                             selectedTab = .engine
                         }
-                        .font(.system(size: 10, weight: .semibold, design: .rounded))
+                        .nimeFont(size: 10, weight: .semibold, design: .rounded)
                         .foregroundStyle(palette.color)
                     }
                     .padding(.horizontal, 3)
@@ -493,22 +493,22 @@ struct ContentView: View {
                         settingHeading("СОСТОЯНИЕ", symbol: "bolt.horizontal.circle.fill")
                         HStack(spacing: 12) {
                             Image(systemName: model.busy ? "arrow.triangle.2.circlepath" : "checkmark.shield.fill")
-                                .font(.system(size: 20, weight: .semibold))
+                                .nimeFont(size: 20, weight: .semibold)
                                 .foregroundStyle(palette.color)
                                 .frame(width: 44, height: 44)
                                 .background(palette.color.opacity(0.14), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(model.status)
-                                    .font(.system(size: 14, weight: .semibold, design: .rounded))
+                                    .nimeFont(size: 14, weight: .semibold, design: .rounded)
                                     .foregroundStyle(.primary)
                                 Text("App Group: \(Engine.hasKamuiAppGroup ? "доступна" : "не обнаружена")")
-                                    .font(.system(size: 10, weight: .medium, design: .rounded))
+                                    .nimeFont(size: 10, weight: .medium, design: .rounded)
                                     .foregroundStyle(Engine.hasKamuiAppGroup ? palette.color : .secondary)
                             }
                             Spacer()
                         }
                         Text("На iOS 27.2–27.2.1 используется Class-7 с App Group. На iOS 27.3 выбирай Legacy — он работает без App Group entitlement")
-                            .font(.system(size: 11, weight: .medium, design: .rounded))
+                            .nimeFont(size: 11, weight: .medium, design: .rounded)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -519,7 +519,7 @@ struct ContentView: View {
                     model.connect()
                 } label: {
                     Label(model.busy ? "Проверяю…" : "Проверить подключение", systemImage: "bolt.fill")
-                        .font(.system(size: 14, weight: .semibold))
+                        .nimeFont(size: 14, weight: .semibold)
                         .frame(maxWidth: .infinity, minHeight: 50)
                         .contentShape(Capsule())
                 }
@@ -529,7 +529,7 @@ struct ContentView: View {
                     VStack(alignment: .leading, spacing: 11) {
                         settingHeading("POSTERBOARD", symbol: "rectangle.stack.fill")
                         Text("После установки открой PosterBoard, закрой его через переключатель приложений и открой галерею обоев на экране блокировки. Полная перезагрузка устройства не требуется")
-                            .font(.system(size: 11, weight: .medium, design: .rounded))
+                            .nimeFont(size: 11, weight: .medium, design: .rounded)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                         GlassButton {
@@ -538,7 +538,7 @@ struct ContentView: View {
                             model.append(opened ? "PosterBoard открыт через LaunchServices" : "LaunchServices не смог открыть PosterBoard")
                         } label: {
                             Label("Открыть PosterBoard", systemImage: "arrow.up.right.square")
-                                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                                .nimeFont(size: 12, weight: .semibold, design: .rounded)
                                 .foregroundStyle(palette.color)
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 8)
@@ -548,7 +548,7 @@ struct ContentView: View {
 
                 if !model.logText.isEmpty {
                     Text("Последняя диагностика: \(model.logText.components(separatedBy: .newlines).last ?? "—")")
-                        .font(.system(size: 10, weight: .regular, design: .monospaced))
+                        .nimeFont(size: 10, weight: .regular, design: .monospaced)
                         .foregroundStyle(.secondary)
                         .lineLimit(3)
                         .textSelection(.enabled)
@@ -575,12 +575,12 @@ struct ContentView: View {
                         .tint(palette.color)
 
                         Text(installEngine.detail)
-                            .font(.system(size: 10, weight: .medium, design: .rounded))
+                            .nimeFont(size: 10, weight: .medium, design: .rounded)
                             .foregroundStyle(.secondary)
 
                         if installEngine == .class7 {
                             Text("Class-7 требует App Group entitlement в подписи приложения")
-                                .font(.system(size: 10, weight: .medium, design: .rounded))
+                                .nimeFont(size: 10, weight: .medium, design: .rounded)
                                 .foregroundStyle(palette.color)
                         }
                     }
@@ -589,26 +589,28 @@ struct ContentView: View {
                 GlassCard {
                     VStack(alignment: .leading, spacing: 15) {
                         settingHeading("ЦВЕТ ИНТЕРФЕЙСА", symbol: "paintpalette.fill")
-                        HStack(spacing: 10) {
-                            ForEach(AccentPalette.allCases) { option in
-                                let isActive = accentName == option.rawValue
-                                Button {
-                                    haptic(.light)
-                                    accentName = option.rawValue
-                                } label: {
-                                    HStack(spacing: 8) {
-                                        Circle()
-                                            .fill(option.color)
-                                            .frame(width: 12, height: 12)
-                                        Text(option.rawValue)
-                                            .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        AdaptiveGlassContainer(spacing: 4) {
+                            HStack(spacing: 10) {
+                                ForEach(AccentPalette.allCases) { option in
+                                    let isActive = accentName == option.rawValue
+                                    Button {
+                                        haptic(.light)
+                                        accentName = option.rawValue
+                                    } label: {
+                                        HStack(spacing: 8) {
+                                            Circle()
+                                                .fill(option.color)
+                                                .frame(width: 12, height: 12)
+                                            Text(option.rawValue)
+                                                .nimeFont(size: 12, weight: .semibold, design: .rounded)
+                                        }
+                                        .foregroundStyle(.primary)
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 10)
+                                        .adaptiveTintedGlass(isActive ? option.color : .clear, in: Capsule())
                                     }
-                                    .foregroundStyle(.primary)
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 10)
-                                    .background(isActive ? option.color.opacity(0.18) : Color.primary.opacity(0.05), in: Capsule())
+                                    .buttonStyle(GlassButtonStyle())
                                 }
-                                .buttonStyle(GlassButtonStyle())
                             }
                         }
                     }
@@ -642,7 +644,7 @@ struct ContentView: View {
                 }
 
                 Text("AETHER WALLPAPER STUDIO  ·  BUILD \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—")")
-                    .font(.system(size: 9, weight: .bold, design: .rounded))
+                    .nimeFont(size: 9, weight: .bold, design: .rounded)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 10)
@@ -658,7 +660,7 @@ struct ContentView: View {
             GlassCard {
                 ScrollView {
                     Text(model.logText.isEmpty ? "Пока пусто. После проверки или установки здесь появится журнал." : model.logText)
-                        .font(.system(size: 11, weight: .regular, design: .monospaced))
+                        .nimeFont(size: 11, weight: .regular, design: .monospaced)
                         .foregroundStyle(.primary.opacity(0.86))
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .textSelection(.enabled)
@@ -672,10 +674,10 @@ struct ContentView: View {
                 model.append("журнал скопирован в буфер обмена")
             } label: {
                 Label("Скопировать журнал", systemImage: "doc.on.doc.fill")
-                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .nimeFont(size: 13, weight: .semibold, design: .rounded)
                     .foregroundStyle(palette.color)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 48)
+                    .frame(minHeight: 48)
             }
             .disabled(model.logText.isEmpty)
         }
@@ -696,7 +698,7 @@ struct ContentView: View {
 
     private func settingHeading(_ title: String, symbol: String) -> some View {
         Label(title, systemImage: symbol)
-            .font(.system(size: 10, weight: .bold, design: .rounded))
+            .nimeFont(size: 10, weight: .bold, design: .rounded)
             .foregroundStyle(palette.color)
     }
 
@@ -715,20 +717,20 @@ struct ContentView: View {
         Button(action: action) {
             HStack(spacing: 12) {
                 Image(systemName: icon)
-                    .font(.system(size: 16, weight: .semibold))
+                    .nimeFont(size: 16, weight: .semibold)
                     .foregroundStyle(tint ?? palette.color)
                     .frame(width: 23)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title)
-                        .font(.system(size: 13, weight: .semibold, design: .rounded))
+                        .nimeFont(size: 13, weight: .semibold, design: .rounded)
                         .foregroundStyle(.primary)
                     Text(detail)
-                        .font(.system(size: 10, weight: .medium, design: .rounded))
+                        .nimeFont(size: 10, weight: .medium, design: .rounded)
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 10, weight: .bold))
+                    .nimeFont(size: 10, weight: .bold)
                     .foregroundStyle(.tertiary)
             }
             .contentShape(Rectangle())
@@ -740,14 +742,14 @@ struct ContentView: View {
         GlassButton(action: action) {
             HStack(spacing: 8) {
                 Image(systemName: icon)
-                    .font(.system(size: 12, weight: .semibold))
+                    .nimeFont(size: 12, weight: .semibold)
                 Text(title)
-                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                    .nimeFont(size: 11, weight: .semibold, design: .rounded)
                     .lineLimit(1)
             }
             .foregroundStyle(tint)
             .frame(maxWidth: .infinity)
-            .frame(height: 46)
+            .frame(minHeight: 46)
         }
         .disabled(model.busy)
     }

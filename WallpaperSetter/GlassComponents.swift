@@ -1,6 +1,32 @@
 import SwiftUI
 import UIKit
 
+private struct NIMEScaledFont: ViewModifier {
+    @ScaledMetric private var scaledSize: CGFloat
+    let weight: Font.Weight
+    let design: Font.Design
+
+    init(size: CGFloat, weight: Font.Weight, design: Font.Design) {
+        _scaledSize = ScaledMetric(wrappedValue: size, relativeTo: .body)
+        self.weight = weight
+        self.design = design
+    }
+
+    func body(content: Content) -> some View {
+        content.font(.system(size: scaledSize, weight: weight, design: design))
+    }
+}
+
+extension View {
+    func nimeFont(
+        size: CGFloat,
+        weight: Font.Weight = .regular,
+        design: Font.Design = .default
+    ) -> some View {
+        modifier(NIMEScaledFont(size: size, weight: weight, design: design))
+    }
+}
+
 /// Groups neighboring custom glass controls on iOS 26; older systems keep their original hierarchy.
 struct AdaptiveGlassContainer<Content: View>: View {
     let spacing: CGFloat
@@ -64,15 +90,15 @@ struct GlassToggleRow: View {
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: icon)
-                .font(.system(size: 16, weight: .medium))
+                .nimeFont(size: 16, weight: .medium)
                 .foregroundStyle(tint)
                 .frame(width: 24)
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .font(.system(size: 15, weight: .medium))
+                    .nimeFont(size: 15, weight: .medium)
                     .foregroundStyle(.primary)
                 Text(subtitle)
-                    .font(.system(size: 12))
+                    .nimeFont(size: 12)
                     .foregroundStyle(.secondary)
             }
             Spacer(minLength: 6)
@@ -105,7 +131,7 @@ struct LiquidScreenBackdrop: View {
                 Circle()
                     .fill(
                         RadialGradient(
-                            colors: [palette.color.opacity(colorScheme == .dark ? 0.48 : 0.28), .clear],
+                            colors: [palette.color.opacity(colorScheme == .dark ? 0.32 : 0.18), .clear],
                             center: .center,
                             startRadius: 0,
                             endRadius: glowSize * 0.52
@@ -117,7 +143,7 @@ struct LiquidScreenBackdrop: View {
                 Circle()
                     .fill(
                         RadialGradient(
-                            colors: [palette.secondary.opacity(colorScheme == .dark ? 0.30 : 0.34), .clear],
+                            colors: [palette.secondary.opacity(colorScheme == .dark ? 0.20 : 0.22), .clear],
                             center: .center,
                             startRadius: 0,
                             endRadius: glowSize * 0.46

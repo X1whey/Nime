@@ -22,24 +22,30 @@ struct GlassNavigation: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.system(size: 14, weight: .bold, design: .rounded))
+                    .nimeFont(size: 14, weight: .bold, design: .rounded)
                     .tracking(1.1)
                     .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                 Text(subtitle)
-                    .font(.system(size: 11, weight: .medium, design: .rounded))
+                    .nimeFont(size: 11, weight: .medium, design: .rounded)
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
 
-            Spacer(minLength: 8)
+            Spacer(minLength: 4)
 
             HStack(spacing: 6) {
                 Circle()
                     .fill(isBusy ? Color.orange : Color.green)
                     .frame(width: 7, height: 7)
                 Text(isBusy ? "В РАБОТЕ" : "ГОТОВО")
-                    .font(.system(size: 9, weight: .bold, design: .rounded))
+                    .nimeFont(size: 9, weight: .bold, design: .rounded)
                     .tracking(0.4)
                     .foregroundStyle(isBusy ? Color.orange : tint)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
             }
             .padding(.horizontal, 4)
             .animation(.spring(response: 0.3, dampingFraction: 0.8), value: isBusy)
