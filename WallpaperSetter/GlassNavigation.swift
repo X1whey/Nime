@@ -23,6 +23,7 @@ struct GlassNavigation: View {
                 .scaledToFill()
                 .frame(width: 42, height: 42)
                 .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+                .accessibilityHidden(true)
                 .overlay {
                     RoundedRectangle(cornerRadius: 15, style: .continuous)
                         .strokeBorder(.white.opacity(0.44), lineWidth: 0.8)

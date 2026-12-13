@@ -41,6 +41,7 @@ final class ThemeBackgroundUITests: XCTestCase {
         }
         generalTab.tap()
         XCTAssertTrue(app.staticTexts["ДВИЖОК УСТАНОВКИ"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.switches["Тактильный отклик"].exists, "Settings toggles should expose their visible labels to assistive technology")
         customizationTab.tap()
 
         let sunset = app.segmentedControls.buttons["Закат"]

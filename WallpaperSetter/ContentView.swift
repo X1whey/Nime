@@ -333,6 +333,7 @@ struct ContentView: View {
                     HStack(spacing: 15) {
                         Image(systemName: "plus")
                             .nimeFont(size: 20, weight: .semibold)
+                            .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(model.importedName == nil ? "Импортировать .tendies" : "Выбрать другой файл")
                                 .nimeFont(size: 15, weight: .semibold)
@@ -344,6 +345,7 @@ struct ContentView: View {
                         Spacer(minLength: 0)
                         Image(systemName: "arrow.up.right")
                             .nimeFont(size: 15, weight: .semibold)
+                            .accessibilityHidden(true)
                     }
                     .frame(maxWidth: .infinity, minHeight: 66)
                     .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -424,6 +426,7 @@ struct ContentView: View {
                             Spacer()
                             Image(systemName: "arrow.right")
                                 .nimeFont(size: 13, weight: .semibold)
+                                .accessibilityHidden(true)
                         }
                         .frame(maxWidth: .infinity, minHeight: 54)
                         .contentShape(Capsule())
@@ -533,6 +536,7 @@ struct ContentView: View {
                             HStack(spacing: 8) {
                                 Image(systemName: "arrow.up.right.square")
                                     .foregroundStyle(palette.color)
+                                    .accessibilityHidden(true)
                                 Text("Открыть PosterBoard")
                                     .foregroundStyle(readableAccentText)
                             }
@@ -752,6 +756,7 @@ struct ContentView: View {
                 HStack(spacing: 8) {
                     Image(systemName: "doc.on.doc.fill")
                         .foregroundStyle(palette.color)
+                        .accessibilityHidden(true)
                     Text("Скопировать журнал")
                         .foregroundStyle(readableAccentText)
                 }
@@ -831,6 +836,7 @@ struct ContentView: View {
                     .nimeFont(size: 16, weight: .semibold)
                     .foregroundStyle(tint ?? palette.color)
                     .frame(width: 23)
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title)
                         .nimeFont(size: 13, weight: .semibold, design: .rounded)
@@ -843,6 +849,7 @@ struct ContentView: View {
                 Image(systemName: "chevron.right")
                     .nimeFont(size: 10, weight: .bold)
                     .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
             }
             .contentShape(Rectangle())
         }
@@ -855,6 +862,7 @@ struct ContentView: View {
                 Image(systemName: icon)
                     .nimeFont(size: 12, weight: .semibold)
                     .foregroundStyle(tint)
+                    .accessibilityHidden(true)
                 Text(title)
                     .nimeFont(size: 11, weight: .semibold, design: .rounded)
                     .foregroundStyle(readableAccentText)

@@ -138,15 +138,18 @@ struct GlassToggleRow: View {
                     .nimeFont(size: 15, weight: .semibold)
                     .foregroundStyle(.primary)
                     .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityHidden(true)
                 Text(subtitle)
                     .nimeFont(size: 12)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityHidden(true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Toggle(title, isOn: $isOn)
                 .labelsHidden()
                 .tint(tint)
+                .accessibilityHint(Text(subtitle))
                 .fixedSize()
         }
         .padding(.vertical, 12)
