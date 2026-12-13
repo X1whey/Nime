@@ -532,13 +532,22 @@ struct ContentView: View {
                 GlassCard(surface: .featured) {
                     VStack(alignment: .leading, spacing: 15) {
                         settingHeading("ЦВЕТ ИНТЕРФЕЙСА", symbol: "paintpalette.fill")
-                        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
-                            ForEach(NIMETheme.allCases) { option in
-                                ThemeOptionButton(theme: option, isSelected: palette == option) {
-                                    haptic(.light)
-                                    selectTheme(option)
-                                }
+                        VStack(spacing: 9) {
+                            Picker("Холодные и тёплые оттенки", selection: selectedThemeBinding) {
+                                Text("Лёд").tag(NIMETheme.ice).accessibilityIdentifier("theme-Лёд")
+                                Text("Закат").tag(NIMETheme.sunset).accessibilityIdentifier("theme-Закат")
                             }
+                            .labelsHidden()
+                            .pickerStyle(.segmented)
+                            .accessibilityIdentifier("theme-picker-first")
+
+                            Picker("Фиолетовые и нейтральные оттенки", selection: selectedThemeBinding) {
+                                Text("Лаванда").tag(NIMETheme.lavender).accessibilityIdentifier("theme-Лаванда")
+                                Text("Графит").tag(NIMETheme.graphite).accessibilityIdentifier("theme-Графит")
+                            }
+                            .labelsHidden()
+                            .pickerStyle(.segmented)
+                            .accessibilityIdentifier("theme-picker-second")
                         }
                     }
                 }
@@ -634,8 +643,16 @@ struct ContentView: View {
         .padding(.bottom, 8)
     }
 
+    private var selectedThemeBinding: Binding<NIMETheme> {
+        Binding(
+            get: { themeManager.theme },
+            set: { selectTheme($0) }
+        )
+    }
+
     /// The single UI entry point for theme changes; ThemeManager owns and persists the value.
     private func selectTheme(_ theme: NIMETheme) {
+        haptic(.light)
         guard palette != theme else { return }
         let changes = {
             themeManager.select(theme)

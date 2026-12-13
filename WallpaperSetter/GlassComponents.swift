@@ -108,64 +108,6 @@ struct GlassCard<Content: View>: View {
     }
 }
 
-/// A standalone theme control with one native Button gesture and an explicit capsule hit target.
-struct ThemeOptionButton: View {
-    let theme: NIMETheme
-    let isSelected: Bool
-    let action: () -> Void
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private var shape: Capsule { Capsule() }
-
-    private var button: some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                Circle()
-                    .fill(theme.color)
-                    .frame(width: 12, height: 12)
-                    .accessibilityHidden(true)
-                Text(theme.rawValue)
-                    .nimeFont(size: 12, weight: .semibold, design: .rounded)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.78)
-                Spacer(minLength: 0)
-                if isSelected {
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 11, weight: .bold))
-                        .accessibilityHidden(true)
-                }
-            }
-            .foregroundStyle(.primary)
-            .padding(.horizontal, 12)
-            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-            .background(isSelected ? theme.color.opacity(0.18) : .clear, in: shape)
-            .contentShape(shape)
-        }
-        .accessibilityIdentifier("theme-\(theme.id)")
-        .accessibilityValue(isSelected ? "Выбрана" : "Не выбрана")
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .accessibilityHint(isSelected ? "Активная тема" : "Выбрать тему")
-        .animation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.82), value: isSelected)
-    }
-
-    @ViewBuilder
-    var body: some View {
-        if #available(iOS 26.0, *) {
-            button
-                .buttonStyle(.glass)
-                .tint(isSelected ? theme.color : Color.gray.opacity(0.30))
-        } else {
-            button
-                .buttonStyle(.plain)
-                .background(.ultraThinMaterial, in: shape)
-                .overlay {
-                    shape.strokeBorder(isSelected ? theme.color.opacity(0.75) : .white.opacity(0.16), lineWidth: 1)
-                        .allowsHitTesting(false)
-                }
-        }
-    }
-}
-
 struct GlassToggleRow: View {
     let title: String
     let subtitle: String
