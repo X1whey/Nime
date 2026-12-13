@@ -1,29 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// Groups nearby native glass views so the system can composite them as one glass surface cluster.
-struct AdaptiveGlassContainer<Content: View>: View {
-    let spacing: CGFloat
-    let content: Content
-
-    init(spacing: CGFloat = 18, @ViewBuilder content: () -> Content) {
-        self.spacing = spacing
-        self.content = content()
-    }
-
-    @ViewBuilder
-    var body: some View {
-        if #available(iOS 26.0, *) {
-            GlassEffectContainer(spacing: spacing) {
-                content
-            }
-        } else {
-            content
-        }
-    }
-}
-
-/// Adaptive glass panel used consistently throughout the app.
+/// Content cards use standard materials, reserving Liquid Glass for navigation and controls.
 struct GlassCard<Content: View>: View {
     var cornerRadius: CGFloat = 24
     var inset: CGFloat = 16
@@ -43,25 +21,11 @@ struct GlassCard<Content: View>: View {
     var body: some View {
         content
             .padding(inset)
-            .background {
-                if #available(iOS 26.0, *) {
-                    shape.fill(.clear).glassEffect(.regular, in: shape)
-                } else {
-                    shape.fill(.ultraThinMaterial)
-                }
-            }
+            .background(.regularMaterial, in: shape)
             .overlay {
                 shape.strokeBorder(
-                    LinearGradient(
-                        colors: [
-                            .white.opacity(colorScheme == .dark ? 0.34 : 0.68),
-                            .white.opacity(colorScheme == .dark ? 0.07 : 0.25),
-                            Color.primary.opacity(colorScheme == .dark ? 0.12 : 0.07)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    lineWidth: 0.8
+                    Color.primary.opacity(colorScheme == .dark ? 0.11 : 0.07),
+                    lineWidth: 0.75
                 )
                 .allowsHitTesting(false)
             }
@@ -99,7 +63,7 @@ struct GlassToggleRow: View {
     }
 }
 
-/// Color-rich ambient backdrop gives native glass real scene content to refract.
+/// Rich, restrained color fields give the floating system glass real content to refract.
 struct LiquidScreenBackdrop: View {
     let accent: Color
     let secondary: Color
@@ -109,7 +73,6 @@ struct LiquidScreenBackdrop: View {
         GeometryReader { proxy in
             let size = proxy.size
             ZStack {
-                Color(uiColor: .systemGroupedBackground)
                 LinearGradient(
                     colors: colorScheme == .dark
                         ? [Color(red: 0.025, green: 0.04, blue: 0.09), Color(red: 0.07, green: 0.08, blue: 0.15)]
@@ -119,24 +82,24 @@ struct LiquidScreenBackdrop: View {
                 )
                 Ellipse()
                     .fill(RadialGradient(
-                        colors: [accent.opacity(colorScheme == .dark ? 0.62 : 0.38), .clear],
+                        colors: [accent.opacity(colorScheme == .dark ? 0.48 : 0.28), .clear],
                         center: .center,
                         startRadius: 8,
                         endRadius: max(size.width * 0.62, 220)
                     ))
                     .frame(width: size.width * 1.1, height: size.height * 0.48)
-                    .blur(radius: 30)
+                    .blur(radius: 34)
                     .rotationEffect(.degrees(-24))
                     .offset(x: size.width * 0.34, y: -size.height * 0.27)
                 Ellipse()
                     .fill(RadialGradient(
-                        colors: [secondary.opacity(colorScheme == .dark ? 0.48 : 0.58), .clear],
+                        colors: [secondary.opacity(colorScheme == .dark ? 0.36 : 0.42), .clear],
                         center: .center,
                         startRadius: 4,
                         endRadius: max(size.width * 0.58, 200)
                     ))
                     .frame(width: size.width * 0.95, height: size.height * 0.52)
-                    .blur(radius: 36)
+                    .blur(radius: 40)
                     .rotationEffect(.degrees(18))
                     .offset(x: -size.width * 0.32, y: size.height * 0.24)
             }
@@ -148,7 +111,7 @@ struct LiquidScreenBackdrop: View {
 }
 
 extension View {
-    /// Native Liquid Glass on iOS 26+, with a material fallback on iOS 15–25.
+    /// Native Liquid Glass on iOS 26+, with a system material fallback on iOS 15–25.
     @ViewBuilder
     func adaptiveGlass<S: Shape>(in shape: S = Capsule()) -> some View {
         if #available(iOS 26.0, *) {
@@ -170,9 +133,9 @@ extension View {
     @ViewBuilder
     func adaptiveTintedGlass<S: Shape>(_ tint: Color, in shape: S = Capsule()) -> some View {
         if #available(iOS 26.0, *) {
-            self.glassEffect(.regular.tint(tint.opacity(0.28)).interactive(), in: shape)
+            self.glassEffect(.regular.tint(tint.opacity(0.22)).interactive(), in: shape)
         } else {
-            self.background(tint.opacity(0.16), in: shape)
+            self.background(tint.opacity(0.14), in: shape)
                 .background(.ultraThinMaterial, in: shape)
         }
     }
