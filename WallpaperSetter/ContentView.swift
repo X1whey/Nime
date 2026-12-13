@@ -273,7 +273,6 @@ struct ContentView: View {
         .onChange(of: saveLogs) { enabled in
             if !enabled { UserDefaults.standard.removeObject(forKey: "savedLogs") }
         }
-        .modifier(TransparentWindowBackground())
     }
 
     private var header: some View {
@@ -442,6 +441,7 @@ struct ContentView: View {
             .frame(maxWidth: .infinity, alignment: .center)
             .padding(.horizontal, 20)
         }
+        .nimeTransparentScrollSurface()
         .safeAreaInset(edge: .bottom, spacing: 0) {
             Color.clear.frame(height: 18).accessibilityHidden(true)
         }
@@ -522,6 +522,7 @@ struct ContentView: View {
             .frame(maxWidth: .infinity, alignment: .center)
             .padding(.horizontal, 20)
         }
+        .nimeTransparentScrollSurface()
         .safeAreaInset(edge: .bottom, spacing: 0) {
             Color.clear.frame(height: 18).accessibilityHidden(true)
         }
@@ -627,6 +628,7 @@ struct ContentView: View {
             .frame(maxWidth: .infinity, alignment: .center)
             .padding(.horizontal, 20)
         }
+        .nimeTransparentScrollSurface()
         .safeAreaInset(edge: .bottom, spacing: 0) {
             Color.clear.frame(height: 18).accessibilityHidden(true)
         }
@@ -644,6 +646,7 @@ struct ContentView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .textSelection(.enabled)
                 }
+                .nimeTransparentScrollSurface()
                 .frame(maxHeight: .infinity)
             }
 

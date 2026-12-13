@@ -135,6 +135,16 @@ struct GlassToggleRow: View {
 }
 
 extension View {
+    /// Removes only SwiftUI's implicit scroll-content fill, allowing the root theme layer to show through.
+    @ViewBuilder
+    func nimeTransparentScrollSurface() -> some View {
+        if #available(iOS 16.0, *) {
+            self.scrollContentBackground(.hidden)
+        } else {
+            self
+        }
+    }
+
     /// Native Liquid Glass on iOS 26+, with a system material fallback on iOS 15–25.
     @ViewBuilder
     func adaptiveGlass<S: Shape>(in shape: S = Capsule()) -> some View {

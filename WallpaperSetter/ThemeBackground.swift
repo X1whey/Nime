@@ -94,18 +94,6 @@ struct TransparentTabPage: ViewModifier {
     }
 }
 
-/// Prevents the WindowGroup's implicit system surface from obscuring the root background.
-struct TransparentWindowBackground: ViewModifier {
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if #available(iOS 17.0, *) {
-            content.containerBackground(.clear, for: .window)
-        } else {
-            content.background(Color.clear)
-        }
-    }
-}
-
 /// Independent, non-scrolling, full-bleed visual background. Foreground screens never own its layout.
 struct ThemeBackground: View {
     let theme: NIMETheme

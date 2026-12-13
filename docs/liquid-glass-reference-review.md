@@ -28,7 +28,7 @@ License status was read from each repository's GitHub metadata. For repositories
 ## NIME decisions
 
 - `ThemeBackground` is one root-level, safe-area-ignoring, non-scrolling visual layer shared by all tabs.
-- `TransparentWindowBackground` clears the enclosing `WindowGroup` container background on iOS 17+ so the shared root background can render through; iOS 15–16 use a transparent `Color.clear` fallback. `TransparentTabPage` also keeps each tab host transparent. These are transparency fixes, not per-tab theme backgrounds.
+- `TransparentTabPage` explicitly clears each tab page's hosting surface so the shared root background can render through; this is a transparency fix, not a per-tab theme background. Scroll containers also hide their system scroll-content surface on iOS 16+ (no `List` is used).
 - `ThemeManager` publishes four palettes and persists through the existing `accentPalette` key.
 - AETHER uses availability-gated SwiftUI `.glassEffect`; primary controls use `.glass`/`.glassProminent`; related theme chips use one small `GlassEffectContainer` and a shared `glassEffectUnion` identity for the active chip.
 - Cards intentionally use different system `Material` strengths; large content cards do not use Liquid Glass everywhere.
