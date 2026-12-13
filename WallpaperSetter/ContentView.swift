@@ -176,6 +176,7 @@ struct ContentView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var model = AppModel()
     @StateObject private var themeManager = ThemeManager()
+    @Namespace private var themeGlassNamespace
     @State private var showImporter = false
     @State private var selectedTab: MainTab = .home
     @State private var showResetConfirmation = false
@@ -575,6 +576,7 @@ struct ContentView: View {
                                         .padding(.horizontal, 10)
                                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                                         .adaptiveTintedGlass(isActive ? option.color : .clear, in: Capsule())
+                                        .glassUnionIfAvailable(id: isActive ? "selected-theme" : nil, namespace: themeGlassNamespace)
                                     }
                                     .buttonStyle(GlassButtonStyle())
                                 }
