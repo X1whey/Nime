@@ -56,9 +56,16 @@ enum CardSurface {
 
     var material: Material {
         switch self {
-        case .quiet: return .ultraThin
-        case .standard: return .thin
-        case .featured: return .regular
+        case .quiet, .standard: return .ultraThin
+        case .featured: return .thin
+        }
+    }
+
+    var themeTintOpacity: Double {
+        switch self {
+        case .quiet: return 0.04
+        case .standard: return 0.06
+        case .featured: return 0.10
         }
     }
 }
@@ -88,18 +95,18 @@ struct GlassCard<Content: View>: View {
         if #available(iOS 26.0, *) {
             content
                 .padding(inset)
-                .glassEffect(.regular, in: shape)
+                .glassEffect(.clear.tint(themeManager.theme.color.opacity(surface.themeTintOpacity)), in: shape)
         } else {
             content
                 .padding(inset)
                 .background(surface.material, in: shape)
                 .overlay {
-                    shape.fill(themeManager.theme.cardSurface.opacity(colorScheme == .dark ? 0.10 : 0.07))
+                    shape.fill(themeManager.theme.color.opacity(colorScheme == .dark ? 0.045 : 0.03))
                         .allowsHitTesting(false)
                 }
                 .overlay {
                     shape.strokeBorder(
-                        themeManager.theme.glassBorder.opacity(colorScheme == .dark ? 0.52 : 0.72),
+                        themeManager.theme.color.opacity(colorScheme == .dark ? 0.24 : 0.18),
                         lineWidth: 0.65
                     )
                     .allowsHitTesting(false)
