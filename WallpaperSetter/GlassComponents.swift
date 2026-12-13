@@ -144,6 +144,36 @@ struct GlassToggleRow: View {
     }
 }
 
+struct TransparentHostingSurfaceProbeView: UIViewRepresentable {
+    func makeUIView(context: Context) -> UIView {
+        let view = HostingSurfaceProbe()
+        view.backgroundColor = .clear
+        view.isOpaque = false
+        view.isUserInteractionEnabled = false
+        return view
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+        (uiView as? HostingSurfaceProbe)?.clearAncestorSurfaces()
+    }
+}
+
+private final class HostingSurfaceProbe: UIView {
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        clearAncestorSurfaces()
+    }
+
+    func clearAncestorSurfaces() {
+        var ancestor = superview
+        while let view = ancestor, !(view is UIWindow) {
+            view.backgroundColor = .clear
+            view.isOpaque = false
+            ancestor = view.superview
+        }
+    }
+}
+
 struct TransparentTabBarBackground: ViewModifier {
     @ViewBuilder
     func body(content: Content) -> some View {

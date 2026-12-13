@@ -93,6 +93,11 @@ struct TransparentTabPage: ViewModifier {
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color.clear, ignoresSafeAreaEdges: .all)
+            .background {
+                TransparentHostingSurfaceProbeView()
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
     }
 }
 
