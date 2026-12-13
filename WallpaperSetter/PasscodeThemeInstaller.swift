@@ -26,7 +26,7 @@ final class PasscodeThemeInstaller {
         var errorDescription: String? {
             switch self {
             case .noReachableDirectory:
-                return "Не удалось получить безопасный доступ к кэшу клавиатуры код-пароля. Проверь поддержку устройства и App Group в журнале."
+                return "Не удалось получить безопасный доступ к системному кэшу клавиатуры код-пароля. Hotd0g не выдал приложению доступ на этом устройстве; установка темы не выполнена."
             case .noBackup:
                 return "Резервная копия клавиатуры не найдена — откатывать нечего."
             case .revertFailed:
