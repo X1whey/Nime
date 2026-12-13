@@ -190,46 +190,50 @@ struct ContentView: View {
     private let bottomScrollClearance: CGFloat = 104
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
-                .padding(.horizontal, 20)
-                .padding(.top, 8)
+        ZStack {
+            ThemeBackground(theme: palette)
+                .ignoresSafeArea()
 
-            TabView(selection: $selectedTab) {
-                homeScreen
-                    .modifier(TransparentTabPage())
-                    .tabItem {
-                        Label("Обои", systemImage: "photo.on.rectangle")
-                    }
-                    .tag(MainTab.home)
+            VStack(spacing: 0) {
+                header
+                    .padding(.horizontal, 20)
+                    .padding(.top, 8)
 
-                engineScreen
-                    .modifier(TransparentTabPage())
-                    .tabItem {
-                        Label("Движок", systemImage: "bolt.fill")
-                    }
-                    .tag(MainTab.engine)
+                TabView(selection: $selectedTab) {
+                    homeScreen
+                        .modifier(TransparentTabPage())
+                        .tabItem {
+                            Label("Обои", systemImage: "photo.on.rectangle")
+                        }
+                        .tag(MainTab.home)
 
-                settingsScreen
-                    .modifier(TransparentTabPage())
-                    .tabItem {
-                        Label("Настройки", systemImage: "gearshape.fill")
-                    }
-                    .tag(MainTab.settings)
+                    engineScreen
+                        .modifier(TransparentTabPage())
+                        .tabItem {
+                            Label("Движок", systemImage: "bolt.fill")
+                        }
+                        .tag(MainTab.engine)
 
-                logsScreen
-                    .modifier(TransparentTabPage())
-                    .tabItem {
-                        Label("Журнал", systemImage: "doc.text.fill")
-                    }
-                    .tag(MainTab.logs)
+                    settingsScreen
+                        .modifier(TransparentTabPage())
+                        .tabItem {
+                            Label("Настройки", systemImage: "gearshape.fill")
+                        }
+                        .tag(MainTab.settings)
+
+                    logsScreen
+                        .modifier(TransparentTabPage())
+                        .tabItem {
+                            Label("Журнал", systemImage: "doc.text.fill")
+                        }
+                        .tag(MainTab.logs)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color.clear)
+                .tint(palette.color)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color.clear)
-            .tint(palette.color)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background { ThemeBackground(theme: palette) }
         .tint(palette.color)
         .animation(reduceMotion ? nil : .spring(response: 0.36, dampingFraction: 0.84), value: model.busy)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.28), value: model.importedName)
@@ -668,15 +672,18 @@ struct ContentView: View {
     }
 
     private func pageTitle(_ title: String, subtitle: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 5) {
             Text(title)
                 .font(.largeTitle.weight(.bold))
                 .foregroundStyle(.primary)
+                .fixedSize(horizontal: false, vertical: true)
             Text(subtitle)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.vertical, 8)
+        .padding(.top, 16)
+        .padding(.bottom, 8)
     }
 
     private func settingHeading(_ title: String, symbol: String) -> some View {

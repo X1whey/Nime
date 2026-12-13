@@ -109,14 +109,15 @@ struct GlassToggleRow: View {
     let tint: Color
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(alignment: .center, spacing: 12) {
             Image(systemName: icon)
                 .nimeFont(size: 16, weight: .medium)
                 .foregroundStyle(tint)
                 .frame(width: 24)
-            VStack(alignment: .leading, spacing: 3) {
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
                 Text(title)
-                    .nimeFont(size: 15, weight: .medium)
+                    .nimeFont(size: 15, weight: .semibold)
                     .foregroundStyle(.primary)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(subtitle)
@@ -124,12 +125,14 @@ struct GlassToggleRow: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Spacer(minLength: 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
             Toggle(title, isOn: $isOn)
                 .labelsHidden()
                 .tint(tint)
+                .fixedSize()
         }
-        .frame(minHeight: 62)
+        .padding(.vertical, 12)
+        .frame(minHeight: 70, alignment: .leading)
         .contentShape(Rectangle())
     }
 }
