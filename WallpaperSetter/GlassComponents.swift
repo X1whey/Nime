@@ -85,45 +85,46 @@ struct GlassToggleRow: View {
     }
 }
 
-/// Rich, restrained color fields give the floating system glass real content to refract.
+/// Theme-specific, low-cost gradients provide visible depth behind native system glass.
 struct LiquidScreenBackdrop: View {
-    let accent: Color
-    let secondary: Color
+    let palette: AccentPalette
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         GeometryReader { proxy in
             let size = proxy.size
+            let glowSize = max(size.width * 1.45, 420)
+
             ZStack {
                 LinearGradient(
-                    colors: colorScheme == .dark
-                        ? [Color(red: 0.025, green: 0.04, blue: 0.09), Color(red: 0.07, green: 0.08, blue: 0.15)]
-                        : [Color(red: 0.91, green: 0.95, blue: 1.0), Color(red: 0.97, green: 0.94, blue: 0.98)],
+                    colors: colorScheme == .dark ? palette.darkBackground : palette.lightBackground,
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )
-                Ellipse()
-                    .fill(RadialGradient(
-                        colors: [accent.opacity(colorScheme == .dark ? 0.48 : 0.28), .clear],
-                        center: .center,
-                        startRadius: 8,
-                        endRadius: max(size.width * 0.62, 220)
-                    ))
-                    .frame(width: size.width * 1.1, height: size.height * 0.48)
-                    .blur(radius: 34)
-                    .rotationEffect(.degrees(-24))
-                    .offset(x: size.width * 0.34, y: -size.height * 0.27)
-                Ellipse()
-                    .fill(RadialGradient(
-                        colors: [secondary.opacity(colorScheme == .dark ? 0.36 : 0.42), .clear],
-                        center: .center,
-                        startRadius: 4,
-                        endRadius: max(size.width * 0.58, 200)
-                    ))
-                    .frame(width: size.width * 0.95, height: size.height * 0.52)
-                    .blur(radius: 40)
-                    .rotationEffect(.degrees(18))
-                    .offset(x: -size.width * 0.32, y: size.height * 0.24)
+
+                Circle()
+                    .fill(
+                        RadialGradient(
+                            colors: [palette.color.opacity(colorScheme == .dark ? 0.48 : 0.28), .clear],
+                            center: .center,
+                            startRadius: 0,
+                            endRadius: glowSize * 0.52
+                        )
+                    )
+                    .frame(width: glowSize, height: glowSize)
+                    .position(x: size.width * 0.92, y: size.height * 0.22)
+
+                Circle()
+                    .fill(
+                        RadialGradient(
+                            colors: [palette.secondary.opacity(colorScheme == .dark ? 0.30 : 0.34), .clear],
+                            center: .center,
+                            startRadius: 0,
+                            endRadius: glowSize * 0.46
+                        )
+                    )
+                    .frame(width: glowSize * 0.92, height: glowSize * 0.92)
+                    .position(x: size.width * 0.08, y: size.height * 0.82)
             }
             .frame(width: size.width, height: size.height)
         }

@@ -2,7 +2,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 import UIKit
 
-private enum AccentPalette: String, CaseIterable, Identifiable {
+enum AccentPalette: String, CaseIterable, Identifiable {
     case ice = "Лёд"
     case sunset = "Закат"
     case lilac = "Лаванда"
@@ -20,6 +20,28 @@ private enum AccentPalette: String, CaseIterable, Identifiable {
         case .ice: return Color(red: 0.89, green: 0.94, blue: 0.99)
         case .sunset: return Color(red: 1.00, green: 0.85, blue: 0.68)
         case .lilac: return Color(red: 0.95, green: 0.87, blue: 1.00)
+        }
+    }
+
+    var darkBackground: [Color] {
+        switch self {
+        case .ice:
+            return [Color(red: 0.008, green: 0.018, blue: 0.042), Color(red: 0.025, green: 0.075, blue: 0.16), Color(red: 0.012, green: 0.025, blue: 0.06)]
+        case .sunset:
+            return [Color(red: 0.035, green: 0.012, blue: 0.025), Color(red: 0.16, green: 0.045, blue: 0.055), Color(red: 0.04, green: 0.018, blue: 0.04)]
+        case .lilac:
+            return [Color(red: 0.018, green: 0.012, blue: 0.045), Color(red: 0.085, green: 0.04, blue: 0.17), Color(red: 0.018, green: 0.03, blue: 0.075)]
+        }
+    }
+
+    var lightBackground: [Color] {
+        switch self {
+        case .ice:
+            return [Color(red: 0.91, green: 0.96, blue: 1.0), Color(red: 0.84, green: 0.90, blue: 0.99), Color(red: 0.96, green: 0.96, blue: 1.0)]
+        case .sunset:
+            return [Color(red: 1.0, green: 0.93, blue: 0.88), Color(red: 0.98, green: 0.84, blue: 0.78), Color(red: 1.0, green: 0.95, blue: 0.90)]
+        case .lilac:
+            return [Color(red: 0.95, green: 0.91, blue: 1.0), Color(red: 0.87, green: 0.83, blue: 0.97), Color(red: 0.94, green: 0.96, blue: 1.0)]
         }
     }
 }
@@ -213,7 +235,7 @@ struct ContentView: View {
 
     var body: some View {
         ZStack {
-            LiquidScreenBackdrop(accent: palette.color, secondary: palette.secondary)
+            LiquidScreenBackdrop(palette: palette)
 
             VStack(spacing: 0) {
                 header
@@ -231,21 +253,21 @@ struct ContentView: View {
                     engineScreen
                         .padding(.horizontal, 20)
                         .tabItem {
-                            Label("Движок", systemImage: "bolt.horizontal")
+                            Label("Движок", systemImage: "bolt.fill")
                         }
                         .tag(MainTab.engine)
 
                     settingsScreen
                         .padding(.horizontal, 20)
                         .tabItem {
-                            Label("Настройки", systemImage: "gearshape")
+                            Label("Настройки", systemImage: "gearshape.fill")
                         }
                         .tag(MainTab.settings)
 
                     logsScreen
                         .padding(.horizontal, 20)
                         .tabItem {
-                            Label("Журнал", systemImage: "doc.text")
+                            Label("Журнал", systemImage: "doc.text.fill")
                         }
                         .tag(MainTab.logs)
                 }
@@ -255,6 +277,7 @@ struct ContentView: View {
         .tint(palette.color)
         .animation(.spring(response: 0.36, dampingFraction: 0.84), value: model.busy)
         .animation(.easeInOut(duration: 0.28), value: model.importedName)
+        .animation(.easeInOut(duration: 0.45), value: accentName)
         .sheet(isPresented: $showImporter) {
             TendiesDocumentPicker { selection in
                 showImporter = false
@@ -378,7 +401,7 @@ struct ContentView: View {
                 } else {
                     GlassCard {
                         VStack(spacing: 12) {
-                            Image(systemName: "square.3.layers.3d")
+                            Image(systemName: "photo.on.rectangle")
                                 .font(.system(size: 32, weight: .light))
                                 .foregroundStyle(palette.color)
                             Text("Здесь пока пусто")
