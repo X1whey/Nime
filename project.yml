@@ -30,7 +30,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.zaka.wallpapersetter
-        PRODUCT_NAME: Nime
+        PRODUCT_NAME: WallpaperSetter
         INFOPLIST_FILE: WallpaperSetter/Info.plist
         CODE_SIGN_ENTITLEMENTS: WallpaperSetter/WallpaperSetter.entitlements
         GENERATE_INFOPLIST_FILE: NO

@@ -64,9 +64,9 @@ xcodegen generate
 open WallpaperSetter.xcodeproj
 ```
 
-Для локальной сборки выбери схему `WallpaperSetter` и настрой подпись в Xcode. Bundle ID намеренно сохранён (`com.zaka.wallpapersetter`) для совместимости существующих установок; отображаемое имя и имя продукта — **Nime**, версия — **1.0 (1)**. CI создаёт unsigned IPA: для установки на устройство потребуется подходящая подпись. Артефакт CI называется `Nime-unsigned.ipa`.
+Для локальной сборки выбери схему `WallpaperSetter` и настрой подпись в Xcode. Технические имя схемы/цели и Bundle ID намеренно сохранены для совместимости существующих установок; имя приложения на устройстве — **Nime**, Bundle ID — `com.zaka.wallpapersetter`, версия — **1.0 (1)**. CI создаёт unsigned IPA: для установки на устройство потребуется подходящая подпись. Артефакт CI называется `Nime-unsigned.ipa`.
 
-For a local build, select the `WallpaperSetter` scheme and configure signing in Xcode. The bundle ID is intentionally retained (`com.zaka.wallpapersetter`) to preserve compatibility with existing installs; the product and display name are **Nime**, version **1.0 (1)**. CI produces an unsigned IPA; device installation requires suitable signing. The CI artifact is named `Nime-unsigned.ipa`.
+For a local build, select the `WallpaperSetter` scheme and configure signing in Xcode. The technical scheme/target names and bundle ID are intentionally retained to preserve compatibility with existing installs; the on-device app name is **Nime**, the bundle ID is `com.zaka.wallpapersetter`, and the version is **1.0 (1)**. CI produces an unsigned IPA; device installation requires suitable signing. The CI artifact is named `Nime-unsigned.ipa`.
 
 ## Приватность / Privacy
 
