@@ -22,6 +22,16 @@ final class ThemeBackgroundUITests: XCTestCase {
         app.launch()
         let tabBar = app.tabBars.firstMatch
         XCTAssertTrue(tabBar.waitForExistence(timeout: 10))
+        tapTab(2, in: tabBar)
+        let generalSection = app.segmentedControls.buttons["Основные"]
+        XCTAssertTrue(generalSection.waitForExistence(timeout: 5))
+        let confirmationSwitch = app.switches["Подтверждать очистку"]
+        for _ in 0..<5 where !confirmationSwitch.isHittable {
+            app.scrollViews.firstMatch.swipeUp()
+        }
+        XCTAssertTrue(confirmationSwitch.waitForExistence(timeout: 5))
+        if (confirmationSwitch.value as? String) == "0" { confirmationSwitch.tap() }
+        XCTAssertEqual(confirmationSwitch.value as? String, "1", "Reset confirmation must be enabled for this test")
         tapTab(0, in: tabBar)
 
         let reset = app.buttons["home-reset-button"]
