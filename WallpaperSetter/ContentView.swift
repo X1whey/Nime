@@ -208,23 +208,25 @@ struct ContentView: View {
         ZStack {
             LiquidScreenBackdrop(accent: palette.color, secondary: palette.secondary)
 
-            VStack(spacing: 0) {
-                header
-                    .padding(.horizontal, 20)
-                    .padding(.top, 8)
+            AdaptiveGlassContainer(spacing: 22) {
+                VStack(spacing: 0) {
+                    header
+                        .padding(.horizontal, 20)
+                        .padding(.top, 8)
 
-                Group {
-                    switch selectedTab {
-                    case .home: homeScreen
-                    case .engine: engineScreen
-                    case .settings: settingsScreen
-                    case .logs: logsScreen
+                    Group {
+                        switch selectedTab {
+                        case .home: homeScreen
+                        case .engine: engineScreen
+                        case .settings: settingsScreen
+                        case .logs: logsScreen
+                        }
                     }
+                    .padding(.horizontal, 20)
+                    .id(selectedTab)
+                    .transition(.opacity)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-                .padding(.horizontal, 20)
-                .id(selectedTab)
-                .transition(.opacity)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 LiquidGlassTabBar(selection: $selectedTab, tint: palette.color, hapticsEnabled: hapticsEnabled)
