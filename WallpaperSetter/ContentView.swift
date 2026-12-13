@@ -176,7 +176,6 @@ struct ContentView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var model = AppModel()
     @StateObject private var themeManager = ThemeManager()
-    @Namespace private var themeGlassNamespace
     @State private var showImporter = false
     @State private var selectedTab: MainTab = .home
     @State private var showResetConfirmation = false
@@ -188,6 +187,7 @@ struct ContentView: View {
 
     private var installEngine: InstallEngine { InstallEngine(rawValue: installEngineRaw) ?? .automatic }
     private var palette: NIMETheme { themeManager.theme }
+    private let bottomScrollClearance: CGFloat = 104
 
     var body: some View {
         VStack(spacing: 0) {
@@ -224,6 +224,7 @@ struct ContentView: View {
                     }
                     .tag(MainTab.logs)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color.clear)
             .tint(palette.color)
         }
@@ -441,7 +442,7 @@ struct ContentView: View {
         }
         .nimeTransparentScrollSurface()
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            Color.clear.frame(height: 18).accessibilityHidden(true)
+            Color.clear.frame(height: bottomScrollClearance).accessibilityHidden(true)
         }
     }
 
@@ -522,7 +523,7 @@ struct ContentView: View {
         }
         .nimeTransparentScrollSurface()
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            Color.clear.frame(height: 18).accessibilityHidden(true)
+            Color.clear.frame(height: bottomScrollClearance).accessibilityHidden(true)
         }
     }
 
@@ -580,7 +581,6 @@ struct ContentView: View {
                                         .padding(.horizontal, 10)
                                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                                         .adaptiveTintedGlass(isActive ? option.color : .clear, in: Capsule())
-                                        .glassUnionIfAvailable(id: isActive ? "selected-theme" : nil, namespace: themeGlassNamespace)
                                     }
                                     .buttonStyle(GlassButtonStyle())
                                 }
@@ -628,7 +628,7 @@ struct ContentView: View {
         }
         .nimeTransparentScrollSurface()
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            Color.clear.frame(height: 18).accessibilityHidden(true)
+            Color.clear.frame(height: bottomScrollClearance).accessibilityHidden(true)
         }
     }
 

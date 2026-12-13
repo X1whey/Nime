@@ -174,14 +174,6 @@ extension View {
         }
     }
 
-    @ViewBuilder
-    func glassUnionIfAvailable(id: String?, namespace: Namespace.ID) -> some View {
-        if #available(iOS 26.0, *) {
-            self.glassEffectUnion(id: id, namespace: namespace)
-        } else {
-            self
-        }
-    }
 }
 
 struct GlassButtonStyle: ButtonStyle {
