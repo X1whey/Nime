@@ -200,30 +200,33 @@ struct ContentView: View {
 
                 TabView(selection: $selectedTab) {
                     homeScreen
+                        .modifier(TransparentTabPage())
                         .tabItem {
                             Label("Обои", systemImage: "photo.on.rectangle")
                         }
                         .tag(MainTab.home)
 
                     engineScreen
+                        .modifier(TransparentTabPage())
                         .tabItem {
                             Label("Движок", systemImage: "bolt.fill")
                         }
                         .tag(MainTab.engine)
 
                     settingsScreen
+                        .modifier(TransparentTabPage())
                         .tabItem {
                             Label("Настройки", systemImage: "gearshape.fill")
                         }
                         .tag(MainTab.settings)
 
                     logsScreen
+                        .modifier(TransparentTabPage())
                         .tabItem {
                             Label("Журнал", systemImage: "doc.text.fill")
                         }
                         .tag(MainTab.logs)
                 }
-                .background(Color.clear)
                 .tint(palette.color)
             }
         }

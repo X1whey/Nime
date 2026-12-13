@@ -87,6 +87,19 @@ final class ThemeManager: ObservableObject {
     }
 }
 
+/// Clears the implicit opaque TabView hosting background so the single root background can show through.
+/// The fallback keeps iOS 15–16 pages transparent without introducing a second theme layer.
+struct TransparentTabPage: ViewModifier {
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(iOS 17.0, *) {
+            content.containerBackground(.clear, for: .tabView)
+        } else {
+            content.background(Color.clear)
+        }
+    }
+}
+
 /// Independent, non-scrolling, full-bleed visual background. Foreground screens never own its layout.
 struct ThemeBackground: View {
     let theme: NIMETheme
