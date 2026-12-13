@@ -43,11 +43,9 @@ struct GlassNavigation: View {
                 Text(isBusy ? "В РАБОТЕ" : "ГОТОВО")
                     .font(.system(size: 9, weight: .bold, design: .rounded))
                     .tracking(0.4)
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(isBusy ? Color.orange : tint)
             }
-            .padding(.horizontal, 11)
-            .padding(.vertical, 8)
-            .adaptiveTintedGlass(isBusy ? .orange : tint, in: Capsule())
+            .padding(.horizontal, 4)
             .animation(.spring(response: 0.3, dampingFraction: 0.8), value: isBusy)
         }
         .padding(.horizontal, 12)

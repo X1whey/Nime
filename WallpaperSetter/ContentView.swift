@@ -208,25 +208,23 @@ struct ContentView: View {
         ZStack {
             LiquidScreenBackdrop(accent: palette.color, secondary: palette.secondary)
 
-            AdaptiveGlassContainer(spacing: 22) {
-                VStack(spacing: 0) {
-                    header
-                        .padding(.horizontal, 20)
-                        .padding(.top, 8)
-
-                    Group {
-                        switch selectedTab {
-                        case .home: homeScreen
-                        case .engine: engineScreen
-                        case .settings: settingsScreen
-                        case .logs: logsScreen
-                        }
-                    }
+            VStack(spacing: 0) {
+                header
                     .padding(.horizontal, 20)
-                    .id(selectedTab)
-                    .transition(.opacity)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding(.top, 8)
+
+                Group {
+                    switch selectedTab {
+                    case .home: homeScreen
+                    case .engine: engineScreen
+                    case .settings: settingsScreen
+                    case .logs: logsScreen
+                    }
                 }
+                .padding(.horizontal, 20)
+                .id(selectedTab)
+                .transition(.opacity)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 LiquidGlassTabBar(selection: $selectedTab, tint: palette.color, hapticsEnabled: hapticsEnabled)
@@ -497,7 +495,7 @@ struct ContentView: View {
                                 .foregroundStyle(palette.color)
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 8)
-                                .adaptiveInteractiveGlass(in: Capsule())
+                                .background(.thinMaterial, in: Capsule())
                         }
                         .buttonStyle(GlassButtonStyle())
                     }
@@ -563,7 +561,7 @@ struct ContentView: View {
                                     .foregroundStyle(.primary)
                                     .padding(.horizontal, 12)
                                     .padding(.vertical, 10)
-                                    .adaptiveTintedGlass(isActive ? option.color : .clear, in: Capsule())
+                                    .background(isActive ? option.color.opacity(0.18) : Color.primary.opacity(0.05), in: Capsule())
                                 }
                                 .buttonStyle(GlassButtonStyle())
                             }
@@ -633,7 +631,7 @@ struct ContentView: View {
                     .foregroundStyle(palette.color)
                     .frame(maxWidth: .infinity)
                     .frame(height: 48)
-                    .adaptiveInteractiveGlass(in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
             .buttonStyle(GlassButtonStyle())
             .disabled(model.logText.isEmpty)
@@ -707,7 +705,7 @@ struct ContentView: View {
             .foregroundStyle(tint)
             .frame(maxWidth: .infinity)
             .frame(height: 46)
-            .adaptiveInteractiveGlass(in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+            .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
         }
         .buttonStyle(GlassButtonStyle())
         .disabled(model.busy)
