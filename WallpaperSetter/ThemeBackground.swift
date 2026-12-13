@@ -124,7 +124,7 @@ struct ThemeBackground: View {
                     .fill(RadialGradient(colors: [theme.backgroundHighlights[1], .clear], center: .center, startRadius: 0, endRadius: glow * 0.48))
                     .frame(width: glow * 0.9, height: glow * 0.9)
                     .position(x: size.width * 0.10, y: size.height * 0.78)
-                ThemeLightRays(theme: theme)
+                ThemeLiquidWaves(theme: theme)
                     .frame(width: size.width, height: size.height)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
@@ -136,50 +136,90 @@ struct ThemeBackground: View {
     }
 }
 
-/// A few static, softly blurred diagonal rays add depth without a permanent animation loop.
-private struct ThemeLightRays: View {
+/// Broad, curved ribbons mimic a liquid wallpaper; their palette follows the selected theme.
+private struct ThemeLiquidWaves: View {
     let theme: NIMETheme
 
     var body: some View {
         Canvas { context, size in
             guard size.width > 0, size.height > 0 else { return }
 
-            let rayCount = 4
-            for index in 0..<rayCount {
-                let step = CGFloat(index)
-                let start = CGPoint(x: size.width * (-0.18 + step * 0.34), y: -size.height * 0.08)
-                let end = CGPoint(x: size.width * (0.34 + step * 0.25), y: size.height * 1.08)
+            let upper = wave(
+                size: size,
+                start: CGPoint(x: 0.64, y: -0.08),
+                control1: CGPoint(x: 0.57, y: 0.18),
+                control2: CGPoint(x: 0.72, y: 0.24),
+                end: CGPoint(x: 1.10, y: 0.37)
+            )
+            let crossing = wave(
+                size: size,
+                start: CGPoint(x: -0.14, y: 0.24),
+                control1: CGPoint(x: 0.22, y: 0.35),
+                control2: CGPoint(x: 0.52, y: 0.25),
+                end: CGPoint(x: 1.12, y: 0.49)
+            )
+            let center = wave(
+                size: size,
+                start: CGPoint(x: -0.12, y: 0.43),
+                control1: CGPoint(x: 0.28, y: 0.51),
+                control2: CGPoint(x: 0.69, y: 0.66),
+                end: CGPoint(x: 1.13, y: 0.72)
+            )
+            let lower = wave(
+                size: size,
+                start: CGPoint(x: -0.14, y: 0.81),
+                control1: CGPoint(x: 0.25, y: 0.73),
+                control2: CGPoint(x: 0.68, y: 0.82),
+                end: CGPoint(x: 1.14, y: 0.96)
+            )
 
-                var ray = Path()
-                ray.move(to: start)
-                ray.addCurve(
-                    to: end,
-                    control1: CGPoint(x: size.width * (0.56 + step * 0.12), y: size.height * 0.28),
-                    control2: CGPoint(x: size.width * (-0.04 + step * 0.31), y: size.height * 0.72)
-                )
-
-                var glow = context
-                glow.addFilter(.blur(radius: max(size.width * 0.055, 14)))
-                glow.stroke(
-                    ray,
-                    with: .color(theme.color.opacity(0.12)),
-                    style: StrokeStyle(lineWidth: size.width * 0.19, lineCap: .round)
-                )
-
-                let beam = Gradient(colors: [
-                    .clear,
-                    theme.secondary.opacity(0.07),
-                    .white.opacity(0.16),
-                    theme.color.opacity(0.08),
-                    .clear
-                ])
-                context.stroke(
-                    ray,
-                    with: .linearGradient(beam, startPoint: start, endPoint: end),
-                    style: StrokeStyle(lineWidth: max(size.width * 0.012, 2), lineCap: .round)
-                )
-            }
+            stroke(upper, in: &context, size: size, tint: theme.color, width: size.width * 0.30, highlight: theme.secondary)
+            stroke(crossing, in: &context, size: size, tint: theme.secondary, width: size.width * 0.25, highlight: .white)
+            stroke(center, in: &context, size: size, tint: theme.color, width: size.width * 0.36, highlight: theme.secondary)
+            stroke(lower, in: &context, size: size, tint: theme.secondary, width: size.width * 0.28, highlight: .white)
         }
         .blendMode(.screen)
+    }
+
+    private func wave(size: CGSize, start: CGPoint, control1: CGPoint, control2: CGPoint, end: CGPoint) -> Path {
+        func point(_ unit: CGPoint) -> CGPoint {
+            CGPoint(x: unit.x * size.width, y: unit.y * size.height)
+        }
+        var path = Path()
+        path.move(to: point(start))
+        path.addCurve(to: point(end), control1: point(control1), control2: point(control2))
+        return path
+    }
+
+    private func stroke(_ path: Path, in context: inout GraphicsContext, size: CGSize, tint: Color, width: CGFloat, highlight: Color) {
+        var outerGlow = context
+        outerGlow.addFilter(.blur(radius: max(size.width * 0.09, 20)))
+        outerGlow.stroke(
+            path,
+            with: .color(tint.opacity(0.25)),
+            style: StrokeStyle(lineWidth: width, lineCap: .round)
+        )
+
+        var innerGlow = context
+        innerGlow.addFilter(.blur(radius: max(size.width * 0.035, 8)))
+        innerGlow.stroke(
+            path,
+            with: .color(highlight.opacity(0.14)),
+            style: StrokeStyle(lineWidth: width * 0.62, lineCap: .round)
+        )
+
+        let edge = Gradient(colors: [
+            .clear,
+            tint.opacity(0.10),
+            highlight.opacity(0.30),
+            .white.opacity(0.50),
+            highlight.opacity(0.24),
+            .clear
+        ])
+        context.stroke(
+            path,
+            with: .linearGradient(edge, startPoint: CGPoint(x: 0, y: 0), endPoint: CGPoint(x: size.width, y: size.height)),
+            style: StrokeStyle(lineWidth: max(size.width * 0.006, 1.5), lineCap: .round)
+        )
     }
 }

@@ -71,8 +71,8 @@ final class ThemeBackgroundUITests: XCTestCase {
                                           bytesPerRow: 4,
                                           space: colorSpace,
                                           bitmapInfo: bitmapInfo) else { return false }
-            // Sample a safe edge outside cards and controls, centered vertically.
-            context.draw(cgImage, in: CGRect(x: 0.485, y: 0, width: 1, height: 1))
+            // Sample the far edge in a safe-area corner, away from cards and wide wave ribbons.
+            context.draw(cgImage, in: CGRect(x: 0.485, y: -0.48, width: 1, height: 1))
             return true
         }
         guard rendered else { return nil }
