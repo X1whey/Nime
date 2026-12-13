@@ -244,40 +244,37 @@ struct ContentView: View {
 
                 TabView(selection: $selectedTab) {
                     homeScreen
-                        .padding(.horizontal, 20)
                         .tabItem {
                             Label("Обои", systemImage: "photo.on.rectangle")
                         }
                         .tag(MainTab.home)
 
                     engineScreen
-                        .padding(.horizontal, 20)
                         .tabItem {
                             Label("Движок", systemImage: "bolt.fill")
                         }
                         .tag(MainTab.engine)
 
                     settingsScreen
-                        .padding(.horizontal, 20)
                         .tabItem {
                             Label("Настройки", systemImage: "gearshape.fill")
                         }
                         .tag(MainTab.settings)
 
                     logsScreen
-                        .padding(.horizontal, 20)
                         .tabItem {
                             Label("Журнал", systemImage: "doc.text.fill")
                         }
                         .tag(MainTab.logs)
                 }
+                .id(accentName)
+                .background { LiquidScreenBackdrop(palette: palette) }
                 .tint(palette.color)
             }
         }
         .tint(palette.color)
         .animation(.spring(response: 0.36, dampingFraction: 0.84), value: model.busy)
         .animation(.easeInOut(duration: 0.28), value: model.importedName)
-        .animation(.easeInOut(duration: 0.45), value: accentName)
         .sheet(isPresented: $showImporter) {
             TendiesDocumentPicker { selection in
                 showImporter = false
@@ -479,6 +476,9 @@ struct ContentView: View {
 
                 Spacer(minLength: 10)
             }
+            .frame(maxWidth: 720, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .center)
+            .padding(.horizontal, 20)
             .padding(.bottom, 18)
         }
         .background { LiquidScreenBackdrop(palette: palette) }
@@ -555,6 +555,9 @@ struct ContentView: View {
                         .textSelection(.enabled)
                 }
             }
+            .frame(maxWidth: 720, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .center)
+            .padding(.horizontal, 20)
             .padding(.bottom, 20)
         }
         .background { LiquidScreenBackdrop(palette: palette) }
@@ -651,6 +654,9 @@ struct ContentView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 10)
             }
+            .frame(maxWidth: 720, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .center)
+            .padding(.horizontal, 20)
             .padding(.bottom, 20)
         }
         .background { LiquidScreenBackdrop(palette: palette) }
@@ -684,6 +690,9 @@ struct ContentView: View {
             }
             .disabled(model.logText.isEmpty)
         }
+        .frame(maxWidth: 720, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .center)
+        .padding(.horizontal, 20)
         .padding(.bottom, 16)
         .background { LiquidScreenBackdrop(palette: palette) }
     }
