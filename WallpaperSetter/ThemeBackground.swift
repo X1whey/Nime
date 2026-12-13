@@ -87,10 +87,12 @@ final class ThemeManager: ObservableObject {
     }
 }
 
-/// Makes each tab's SwiftUI host transparent without adding another theme/background layer.
+/// Makes the entire tab hosting viewport transparent; the single root ThemeBackground shows through.
 struct TransparentTabPage: ViewModifier {
     func body(content: Content) -> some View {
-        content.background(Color.clear)
+        content
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.clear, ignoresSafeAreaEdges: .all)
     }
 }
 
