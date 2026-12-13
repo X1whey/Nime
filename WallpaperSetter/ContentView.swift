@@ -302,6 +302,10 @@ struct ContentView: View {
         .onChange(of: saveLogs) { enabled in
             if !enabled { UserDefaults.standard.removeObject(forKey: "savedLogs") }
         }
+        .onChange(of: model.summary) { summary in
+            guard !summary.isEmpty else { return }
+            UIAccessibility.post(notification: .announcement, argument: summary)
+        }
     }
 
     private var header: some View {
