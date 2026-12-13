@@ -193,13 +193,28 @@ struct ThemeBackground: View {
     @Environment(\.colorScheme) private var colorScheme
     @AppStorage("backgroundWaveIntensity") private var waveIntensity = 0.82
 
+    private var backgroundColors: [Color] {
+        guard theme == .custom else { return colorScheme == .dark ? theme.darkBackground : theme.lightBackground }
+        var hue: CGFloat = 0
+        var saturation: CGFloat = 0
+        var brightness: CGFloat = 0
+        var alpha: CGFloat = 1
+        UIColor(accent).getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha)
+        let chroma = min(max(saturation, 0.24), 0.78)
+        let levels: [CGFloat] = colorScheme == .dark ? [0.12, 0.23, 0.16] : [0.96, 0.84, 0.98]
+        let saturations: [CGFloat] = colorScheme == .dark ? [chroma * 0.72, chroma, chroma * 0.82] : [chroma * 0.20, chroma * 0.42, chroma * 0.14]
+        return zip(levels, saturations).map { pair in
+            Color(uiColor: UIColor(hue: hue, saturation: pair.1, brightness: pair.0, alpha: 1))
+        }
+    }
+
     var body: some View {
         GeometryReader { proxy in
             let size = proxy.size
             let glow = max(size.width * 1.35, 420)
             ZStack {
                 LinearGradient(
-                    colors: colorScheme == .dark ? theme.darkBackground : theme.lightBackground,
+                    colors: backgroundColors,
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )
@@ -208,7 +223,7 @@ struct ThemeBackground: View {
                     .frame(width: glow, height: glow)
                     .position(x: size.width * 0.88, y: size.height * 0.22)
                 Circle()
-                    .fill(RadialGradient(colors: [theme.backgroundHighlights[1], .clear], center: .center, startRadius: 0, endRadius: glow * 0.48))
+                    .fill(RadialGradient(colors: [(theme == .custom ? accent : theme.backgroundHighlights[1]).opacity(0.32), .clear], center: .center, startRadius: 0, endRadius: glow * 0.48))
                     .frame(width: glow * 0.9, height: glow * 0.9)
                     .position(x: size.width * 0.10, y: size.height * 0.78)
                 ThemeLiquidWaves(theme: theme, accent: accent, intensity: waveIntensity)

@@ -75,6 +75,17 @@ jobs:
           set +e
           xcodebuild test -project WallpaperSetter.xcodeproj -scheme WallpaperSetter -destination "platform=iOS Simulator,id=$SIMULATOR_UDID" -derivedDataPath build -resultBundlePath build/BackdropTests.xcresult -only-testing:WallpaperSetterTests -only-testing:WallpaperSetterUITests CODE_SIGNING_ALLOWED=NO 2>&1 | tee build/test.log
           test_status=${PIPESTATUS[0]}
+          if [ "$test_status" -ne 0 ]; then
+            python3 - <<'PY'
+          from pathlib import Path
+          log = Path("build/test.log").read_text(errors="replace").splitlines()
+          markers = (" error: ", "failed", "Failure", "Testing failed", "Assertion", "Timed out", "Test Case")
+          relevant = [line for line in log if any(marker.lower() in line.lower() for marker in markers)]
+          for line in relevant[-40:]:
+              escaped = line.replace("%", "%25").replace("\\r", "%0D").replace("\\n", "%0A")
+              print(f"::error title=Test diagnostics::{escaped[:1500]}")
+          PY
+          fi
           if [ -d build/BackdropTests.xcresult ]; then
             xcrun xcresulttool get test-results summary --path build/BackdropTests.xcresult --format json > build/test-summary.json || true
             xcrun xcresulttool get test-results tests --path build/BackdropTests.xcresult --format json > build/test-details.json || true

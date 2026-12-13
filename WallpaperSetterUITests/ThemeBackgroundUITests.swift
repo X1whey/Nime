@@ -141,7 +141,7 @@ final class ThemeBackgroundUITests: XCTestCase {
 
     @MainActor
     private func waitForSunsetTheme(in app: XCUIApplication) -> Int? {
-        let deadline = Date().addingTimeInterval(3)
+        let deadline = Date().addingTimeInterval(0.55)
         var latest: Int?
         while Date() < deadline {
             latest = redThemePixelExcess(in: app.screenshot().image)

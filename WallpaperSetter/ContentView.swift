@@ -207,10 +207,24 @@ struct ContentView: View {
     private var palette: NIMETheme { themeManager.theme }
     private var accentColor: Color { themeManager.accentColor }
     private var customAccentBinding: Binding<Color> {
-        Binding(get: { themeManager.accentColor }, set: { themeManager.setCustomAccent($0) })
+        Binding(
+            get: { themeManager.accentColor },
+            set: { color in
+                var transaction = Transaction()
+                transaction.animation = nil
+                withTransaction(transaction) { themeManager.setCustomAccent(color) }
+            }
+        )
     }
     private var customBrightnessBinding: Binding<Double> {
-        Binding(get: { themeManager.customAccentBrightness }, set: { themeManager.setCustomAccentBrightness($0) })
+        Binding(
+            get: { themeManager.customAccentBrightness },
+            set: { brightness in
+                var transaction = Transaction()
+                transaction.animation = nil
+                withTransaction(transaction) { themeManager.setCustomAccentBrightness(brightness) }
+            }
+        )
     }
     /// Accent-colored labels use a softer neutral foreground for reliable contrast and lower OLED luminance.
     private var readableAccentText: Color {
@@ -271,6 +285,8 @@ struct ContentView: View {
                 .background(Color.clear)
                 .modifier(TransparentTabBarBackground())
                 .tint(accentColor)
+                // Theme changes must not inherit a tab-transition animation: the tint is shared by every tab.
+                .transaction { transaction in transaction.animation = nil }
                 .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.88), value: selectedTab)
             }
         }
@@ -860,13 +876,11 @@ struct ContentView: View {
     private func selectTheme(_ theme: NIMETheme) {
         haptic(.light)
         guard palette != theme else { return }
-        let changes = {
+        // Publish theme changes without animation so TabView never displays a stale tint while switching tabs.
+        var transaction = Transaction()
+        transaction.animation = nil
+        withTransaction(transaction) {
             themeManager.select(theme)
-        }
-        if reduceMotion {
-            changes()
-        } else {
-            withAnimation(.spring(response: 0.38, dampingFraction: 0.86), changes)
         }
     }
 

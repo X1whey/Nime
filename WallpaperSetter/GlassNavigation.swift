@@ -88,6 +88,9 @@ struct GlassNavigation: View {
                 .minimumScaleFactor(0.75)
         }
         .padding(.horizontal, 4)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(isBusy ? "Выполняется операция" : (isReady ? "Движок подключён" : "Движок не подключён"))
+        .accessibilityIdentifier("engine-connection-status")
         .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.8), value: isBusy)
     }
 }
