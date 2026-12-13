@@ -15,9 +15,19 @@ final class ThemeBackgroundUITests: XCTestCase {
         tapTab(2, in: tabBar)
 
         let settingsSections = app.segmentedControls.buttons
+        let generalTab = settingsSections["Основные"]
         let customizationTab = settingsSections["Кастомизация"]
-        XCTAssertTrue(customizationTab.waitForExistence(timeout: 5), "Customization subtab should be available")
+        XCTAssertTrue(generalTab.waitForExistence(timeout: 5), "General settings should be listed first")
+        XCTAssertTrue(generalTab.isSelected, "Settings should open on the General section by default")
         customizationTab.tap()
+
+        let textScaleSlider = app.sliders["app-text-scale-slider"]
+        XCTAssertTrue(textScaleSlider.waitForExistence(timeout: 5), "Text scale control should be visible in customization")
+        textScaleSlider.adjust(toNormalizedSliderPosition: 0.30)
+        let normalTextScale = textScaleSlider.value as? String
+        textScaleSlider.adjust(toNormalizedSliderPosition: 0.62)
+        XCTAssertNotEqual(textScaleSlider.value as? String, normalTextScale, "Text scale slider should update the app font scale")
+        textScaleSlider.adjust(toNormalizedSliderPosition: 0.30)
 
         let glassSlider = app.sliders["glass-transparency-slider"]
         XCTAssertTrue(glassSlider.waitForExistence(timeout: 5), "Glass transparency control should be visible")
@@ -34,7 +44,6 @@ final class ThemeBackgroundUITests: XCTestCase {
         waveSlider.adjust(toNormalizedSliderPosition: 0.68)
         XCTAssertNotEqual(waveSlider.value as? String, initialWaveIntensity, "Wave intensity slider should update the background")
 
-        let generalTab = settingsSections["Основные"]
         XCTAssertTrue(generalTab.exists, "General settings subtab should be available")
         for _ in 0..<4 where !generalTab.isHittable {
             app.scrollViews.firstMatch.swipeDown()

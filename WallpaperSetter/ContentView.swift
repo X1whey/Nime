@@ -173,8 +173,8 @@ enum MainTab: Hashable {
 }
 
 enum SettingsSection: String, CaseIterable, Identifiable {
-    case customization = "Кастомизация"
     case general = "Основные"
+    case customization = "Кастомизация"
 
     var id: String { rawValue }
 }
@@ -186,10 +186,11 @@ struct ContentView: View {
     @StateObject private var themeManager = ThemeManager()
     @State private var showImporter = false
     @State private var selectedTab: MainTab = .home
-    @State private var settingsSection: SettingsSection = .customization
+    @State private var settingsSection: SettingsSection = .general
     @State private var showResetConfirmation = false
     @AppStorage("glassTransparency") private var glassTransparency = 0.72
     @AppStorage("backgroundWaveIntensity") private var backgroundWaveIntensity = 0.82
+    @AppStorage("appTextScale") private var appTextScale = 1.0
     @AppStorage("hapticsEnabled") private var hapticsEnabled = true
     @AppStorage("autoOpenPosterBoard") private var autoOpenPosterBoard = true
     @AppStorage("confirmReset") private var confirmReset = true
@@ -343,7 +344,8 @@ struct ContentView: View {
                                 .nimeFont(size: 15, weight: .semibold)
                             Text(model.importedName ?? "Выбрать файл из «Файлов»")
                                 .nimeFont(size: 11, weight: .medium)
-                                .lineLimit(1)
+                                .lineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
                                 .opacity(0.8)
                         }
                         Spacer(minLength: 0)
@@ -359,7 +361,7 @@ struct ContentView: View {
 
                 HStack(alignment: .firstTextBaseline) {
                     Text("Мои обои")
-                        .font(.title2.weight(.bold))
+                        .nimeFont(size: 22, weight: .bold)
                         .foregroundStyle(.primary)
                     Spacer()
                     Text(model.importedName == nil ? "0 ФАЙЛОВ" : "1 ФАЙЛ")
@@ -380,7 +382,8 @@ struct ContentView: View {
                                 Text(name)
                                     .nimeFont(size: 13, weight: .semibold, design: .rounded)
                                     .foregroundStyle(.primary)
-                                    .lineLimit(1)
+                                    .lineLimit(2)
+                                    .fixedSize(horizontal: false, vertical: true)
                                 Text(model.status == "готово" ? "Установка подтверждена" : "Импортировано · не установлено")
                                     .nimeFont(size: 10, weight: .medium, design: .rounded)
                                     .foregroundStyle(.secondary)
@@ -577,6 +580,7 @@ struct ContentView: View {
                 Picker("Раздел настроек", selection: $settingsSection) {
                     ForEach(SettingsSection.allCases) { section in
                         Text(section.rawValue)
+                            .nimeFont(size: 12, weight: .semibold, design: .rounded)
                             .tag(section)
                             .accessibilityIdentifier("settings-section-\(section.id)")
                     }
@@ -605,10 +609,25 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: 17) {
             GlassCard(surface: .featured) {
                 VStack(alignment: .leading, spacing: 15) {
+                    settingHeading("РАЗМЕР ТЕКСТА", symbol: "textformat.size")
+                    customizationSlider(
+                        title: "Масштаб текста",
+                        subtitle: "Меняет подписи и элементы приложения; размер iOS тоже учитывается",
+                        symbol: "textformat.size",
+                        value: $appTextScale,
+                        range: 0.85...1.35,
+                        identifier: "app-text-scale-slider"
+                    )
+                }
+            }
+
+            GlassCard(surface: .featured) {
+                VStack(alignment: .leading, spacing: 15) {
                     settingHeading("ЦВЕТ ИНТЕРФЕЙСА", symbol: "paintpalette.fill")
                     Picker("Цвет интерфейса", selection: selectedThemeBinding) {
                         ForEach(NIMETheme.allCases) { theme in
                             Text(theme.rawValue)
+                                .nimeFont(size: 12, weight: .semibold, design: .rounded)
                                 .tag(theme)
                                 .accessibilityIdentifier("theme-\(theme.id)")
                         }
@@ -651,7 +670,9 @@ struct ContentView: View {
                     settingHeading("ДВИЖОК УСТАНОВКИ", symbol: "cpu.fill")
                     Picker("Движок", selection: $installEngineRaw) {
                         ForEach(InstallEngine.allCases) { engine in
-                            Text(engine.title).tag(engine.rawValue)
+                            Text(engine.title)
+                                .nimeFont(size: 13, weight: .medium)
+                                .tag(engine.rawValue)
                         }
                     }
                     .pickerStyle(.menu)
@@ -779,11 +800,11 @@ struct ContentView: View {
     private func pageTitle(_ title: String, subtitle: String) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(title)
-                .font(.largeTitle.weight(.bold))
+                .nimeFont(size: 34, weight: .bold)
                 .foregroundStyle(.primary)
                 .fixedSize(horizontal: false, vertical: true)
             Text(subtitle)
-                .font(.subheadline)
+                .nimeFont(size: 15)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
