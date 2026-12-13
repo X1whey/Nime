@@ -1,6 +1,21 @@
 import SwiftUI
 import UIKit
 
+/// Shared motion scaling: 0 is restrained, 1 is deliberately slow and soft.
+enum NIMEAnimation {
+    static func spring(smoothness: Double, reduceMotion: Bool) -> Animation? {
+        guard !reduceMotion else { return nil }
+        let value = min(max(smoothness, 0), 1)
+        return .spring(response: 0.22 + value * 0.42, dampingFraction: 0.78 + value * 0.18)
+    }
+
+    static func ease(smoothness: Double, reduceMotion: Bool, baseDuration: Double = 0.2) -> Animation? {
+        guard !reduceMotion else { return nil }
+        let value = min(max(smoothness, 0), 1)
+        return .easeInOut(duration: baseDuration * (0.7 + value * 1.3))
+    }
+}
+
 private struct NIMEScaledFont: ViewModifier {
     @ScaledMetric private var scaledSize: CGFloat
     @AppStorage("appTextScale") private var appTextScale = 1.0
@@ -144,6 +159,7 @@ struct GlassToggleRow: View {
     @Binding var isOn: Bool
     let tint: Color
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage("animationSmoothness") private var animationSmoothness = 0.72
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
@@ -170,7 +186,7 @@ struct GlassToggleRow: View {
                 .tint(tint)
                 .accessibilityHint(Text(subtitle))
                 .fixedSize()
-                .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.78), value: isOn)
+                .animation(NIMEAnimation.spring(smoothness: animationSmoothness, reduceMotion: reduceMotion), value: isOn)
         }
         .padding(.vertical, 12)
         .frame(minHeight: 70, alignment: .leading)
@@ -265,11 +281,12 @@ extension View {
 
 struct GlassButtonStyle: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage("animationSmoothness") private var animationSmoothness = 0.72
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(!reduceMotion && configuration.isPressed ? 0.97 : 1)
-            .opacity(configuration.isPressed ? 0.86 : 1)
-            .animation(reduceMotion ? nil : .spring(response: 0.24, dampingFraction: 0.78), value: configuration.isPressed)
+            .scaleEffect(!reduceMotion && configuration.isPressed ? 0.985 : 1)
+            .opacity(configuration.isPressed ? 0.94 : 1)
+            .animation(NIMEAnimation.spring(smoothness: animationSmoothness, reduceMotion: reduceMotion), value: configuration.isPressed)
     }
 }

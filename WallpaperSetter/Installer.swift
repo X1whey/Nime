@@ -199,11 +199,18 @@ final class Installer {
                     throw InstallError.failed("дескриптор \(item.record.folderName) неожиданно появился; установка остановлена")
                 }
                 attemptedDestinations.append(destinationURL)
-                try fm.copyItem(at: item.source, to: destinationURL)
+                try Self.copyDescriptorTree(from: item.source, to: destinationURL, fileManager: fm)
                 let marker = destinationURL.appendingPathComponent("com.apple.posterkit.provider.descriptor.identifier")
                 let versions = destinationURL.appendingPathComponent("versions", isDirectory: true)
-                guard fm.fileExists(atPath: marker.path), fm.fileExists(atPath: versions.path) else {
-                    throw InstallError.failed("дескриптор скопирован неполностью: \(destinationURL.path)")
+                var isDirectory: ObjCBool = false
+                let hasMarker = fm.fileExists(atPath: marker.path, isDirectory: &isDirectory) && !isDirectory.boolValue
+                let hasVersions = fm.fileExists(atPath: versions.path, isDirectory: &isDirectory) && isDirectory.boolValue
+                guard hasMarker, hasVersions else {
+                    let missing = [!hasMarker ? "provider.descriptor.identifier" : nil,
+                                   !hasVersions ? "versions/" : nil].compactMap { $0 }.joined(separator: ", ")
+                    let sourceChildren = (try? fm.contentsOfDirectory(atPath: item.source.path))?.joined(separator: ", ") ?? "не удалось перечислить"
+                    let destinationChildren = (try? fm.contentsOfDirectory(atPath: destinationURL.path))?.joined(separator: ", ") ?? "не удалось перечислить"
+                    throw InstallError.failed("дескриптор скопирован неполностью: отсутствует \(missing); источник=[\(sourceChildren)]; назначение=[\(destinationChildren)]")
                 }
                 report.installed += 1
                 if !report.providers.contains(item.record.provider) { report.providers.append(item.record.provider) }
@@ -543,6 +550,29 @@ final class Installer {
     }
 
     // MARK: - копирование
+
+    /// Copy one level at a time so filesystem errors identify the exact resource instead of
+    /// leaving an opaque, partially copied directory tree on protected PosterBoard storage.
+    static func copyDescriptorTree(from source: URL, to destination: URL, fileManager: FileManager = .default) throws {
+        try fileManager.createDirectory(at: destination, withIntermediateDirectories: true)
+        let children = try fileManager.contentsOfDirectory(at: source, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey], options: [])
+        for child in children {
+            let values = try child.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+            let target = destination.appendingPathComponent(child.lastPathComponent, isDirectory: values.isDirectory == true)
+            guard values.isSymbolicLink != true else {
+                throw InstallError.failed("архив содержит символическую ссылку, установка остановлена: \(child.lastPathComponent)")
+            }
+            if values.isDirectory == true {
+                try copyDescriptorTree(from: child, to: target, fileManager: fileManager)
+            } else {
+                do {
+                    try fileManager.copyItem(at: child, to: target)
+                } catch {
+                    throw InstallError.failed("не удалось скопировать \(child.lastPathComponent): \(error.localizedDescription)")
+                }
+            }
+        }
+    }
 
     private func rewriteDescriptorIdentity(at root: URL, wallpaperID: Int) throws {
         guard let enumerator = fm.enumerator(at: root, includingPropertiesForKeys: nil) else {

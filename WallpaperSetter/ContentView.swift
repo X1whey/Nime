@@ -264,6 +264,7 @@ struct ContentView: View {
     @State private var showResetConfirmation = false
     @AppStorage("glassTransparency") private var glassTransparency = 0.72
     @AppStorage("backgroundWaveIntensity") private var backgroundWaveIntensity = 0.82
+    @AppStorage("animationSmoothness") private var animationSmoothness = 0.72
     @AppStorage("appTextScale") private var appTextScale = 1.0
     @AppStorage("hapticsEnabled") private var hapticsEnabled = true
     @AppStorage("autoOpenPosterBoard") private var autoOpenPosterBoard = true
@@ -346,7 +347,7 @@ struct ContentView: View {
                 .tint(accentColor)
                 // Theme changes must not inherit a tab-transition animation: the tint is shared by every tab.
                 .transaction { transaction in transaction.animation = nil }
-                .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.88), value: selectedTab)
+                .animation(NIMEAnimation.spring(smoothness: animationSmoothness, reduceMotion: reduceMotion), value: selectedTab)
             }
         }
         .background {
@@ -358,8 +359,8 @@ struct ContentView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .tint(accentColor)
-        .animation(reduceMotion ? nil : .spring(response: 0.36, dampingFraction: 0.84), value: model.busy)
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.28), value: model.importedName)
+        .animation(NIMEAnimation.spring(smoothness: animationSmoothness, reduceMotion: reduceMotion), value: model.busy)
+        .animation(NIMEAnimation.ease(smoothness: animationSmoothness, reduceMotion: reduceMotion, baseDuration: 0.28), value: model.importedName)
         .environmentObject(themeManager)
         .sheet(isPresented: $showImporter) {
             TendiesDocumentPicker { selection in
@@ -641,7 +642,7 @@ struct ContentView: View {
                     }
                     .frame(maxWidth: .infinity, minHeight: 50)
                     .contentShape(Capsule())
-                    .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.82), value: model.busy)
+                    .animation(NIMEAnimation.spring(smoothness: animationSmoothness, reduceMotion: reduceMotion), value: model.busy)
                 }
                 .disabled(model.busy)
 
@@ -710,7 +711,7 @@ struct ContentView: View {
                 }
                 .pickerStyle(.segmented)
                 .accessibilityIdentifier("settings-section-picker")
-                .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: settingsSection)
+                .animation(NIMEAnimation.ease(smoothness: animationSmoothness, reduceMotion: reduceMotion), value: settingsSection)
 
                 Group {
                     if settingsSection == .customization {
@@ -719,7 +720,7 @@ struct ContentView: View {
                         generalSettings.transition(.opacity)
                     }
                 }
-                .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: settingsSection)
+                .animation(NIMEAnimation.ease(smoothness: animationSmoothness, reduceMotion: reduceMotion), value: settingsSection)
             }
             .frame(maxWidth: 720, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .center)
@@ -834,6 +835,20 @@ struct ContentView: View {
                         .nimeFont(size: 11, weight: .medium, design: .rounded)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            GlassCard(surface: .quiet) {
+                VStack(alignment: .leading, spacing: 12) {
+                    settingHeading("АНИМАЦИИ", symbol: "slowmo")
+                    customizationSlider(
+                        title: "Плавность анимаций",
+                        subtitle: "Медленнее и мягче при значении ближе к 100%",
+                        symbol: "waveform.path",
+                        value: $animationSmoothness,
+                        range: 0.0...1.0,
+                        identifier: "animation-smoothness-slider"
+                    )
                 }
             }
 

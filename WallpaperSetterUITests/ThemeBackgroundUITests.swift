@@ -24,6 +24,8 @@ final class ThemeBackgroundUITests: XCTestCase {
         XCTAssertTrue(tabBar.waitForExistence(timeout: 10))
         tapTab(2, in: tabBar)
 
+        let smoothnessSlider = app.sliders["animation-smoothness-slider"]
+        XCTAssertTrue(smoothnessSlider.waitForExistence(timeout: 5), "Users should be able to tune motion smoothness")
         let confirmationSwitch = app.switches["Подтверждать очистку"]
         for _ in 0..<5 where !confirmationSwitch.isHittable {
             app.scrollViews.firstMatch.swipeUp()

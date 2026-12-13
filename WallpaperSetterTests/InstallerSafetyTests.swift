@@ -40,6 +40,28 @@ final class InstallerSafetyTests: XCTestCase {
         ))
     }
 
+    func testDescriptorTreeCopyIncludesHiddenAndNestedResources() throws {
+        let fileManager = FileManager.default
+        let root = fileManager.temporaryDirectory.appendingPathComponent("installer-copy-test-\(UUID().uuidString)", isDirectory: true)
+        let source = root.appendingPathComponent("source", isDirectory: true)
+        let destination = root.appendingPathComponent("destination", isDirectory: true)
+        defer { try? fileManager.removeItem(at: root) }
+
+        try fileManager.createDirectory(at: source.appendingPathComponent("versions/1/contents", isDirectory: true), withIntermediateDirectories: true)
+        let marker = Data("19502".utf8)
+        let hiddenMetadata = Data("metadata".utf8)
+        let nestedAsset = Data([0, 1, 2, 255])
+        try marker.write(to: source.appendingPathComponent("com.apple.posterkit.provider.descriptor.identifier"))
+        try hiddenMetadata.write(to: source.appendingPathComponent("versions/1/contents/.config.plist"))
+        try nestedAsset.write(to: source.appendingPathComponent("versions/1/contents/asset.bin"))
+
+        try Installer.copyDescriptorTree(from: source, to: destination, fileManager: fileManager)
+
+        XCTAssertEqual(try Data(contentsOf: destination.appendingPathComponent("com.apple.posterkit.provider.descriptor.identifier")), marker)
+        XCTAssertEqual(try Data(contentsOf: destination.appendingPathComponent("versions/1/contents/.config.plist")), hiddenMetadata)
+        XCTAssertEqual(try Data(contentsOf: destination.appendingPathComponent("versions/1/contents/asset.bin")), nestedAsset)
+    }
+
     func testMissingArchiveFailsBeforeAnyPosterBoardAccessAttempt() {
         let installer = Installer(log: { _ in })
         let nonexistent = URL(fileURLWithPath: "/this/path/does/not/exist.tendies")
