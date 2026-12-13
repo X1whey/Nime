@@ -108,7 +108,7 @@ final class ThemeBackgroundUITests: XCTestCase {
         customizationTab.tap()
 
         let ownColor = app.segmentedControls.buttons["Свой"]
-        for _ in 0..<5 where !ownColor.isHittable {
+        for _ in 0..<10 where !ownColor.isHittable {
             app.scrollViews.firstMatch.swipeUp()
         }
         XCTAssertTrue(ownColor.isHittable)
@@ -119,6 +119,10 @@ final class ThemeBackgroundUITests: XCTestCase {
         XCTAssertTrue(picker.waitForExistence(timeout: 5), "The native custom color picker should appear")
         let brightness = app.sliders["custom-accent-brightness-slider"]
         XCTAssertTrue(brightness.waitForExistence(timeout: 5), "Custom accent should expose its brightness slider")
+        for _ in 0..<6 where !brightness.isHittable {
+            app.scrollViews.firstMatch.swipeUp()
+        }
+        XCTAssertTrue(brightness.isHittable, "Custom accent brightness should be reachable")
         let oldValue = brightness.value as? String
         brightness.adjust(toNormalizedSliderPosition: 0.45)
         XCTAssertNotEqual(brightness.value as? String, oldValue, "Brightness slider should update custom accent tone")
@@ -149,6 +153,10 @@ final class ThemeBackgroundUITests: XCTestCase {
 
         let textScaleSlider = app.sliders["app-text-scale-slider"]
         XCTAssertTrue(textScaleSlider.waitForExistence(timeout: 5), "Text scale control should be visible in customization")
+        for _ in 0..<5 where !textScaleSlider.isHittable {
+            app.scrollViews.firstMatch.swipeUp()
+        }
+        XCTAssertTrue(textScaleSlider.isHittable, "Text scale should be reachable in customization")
         textScaleSlider.adjust(toNormalizedSliderPosition: 0.30)
         let normalTextScale = textScaleSlider.value as? String
         textScaleSlider.adjust(toNormalizedSliderPosition: 0.62)
@@ -157,12 +165,16 @@ final class ThemeBackgroundUITests: XCTestCase {
 
         let glassSlider = app.sliders["glass-transparency-slider"]
         XCTAssertTrue(glassSlider.waitForExistence(timeout: 5), "Glass transparency control should be visible")
+        for _ in 0..<8 where !glassSlider.isHittable {
+            app.scrollViews.firstMatch.swipeUp()
+        }
+        XCTAssertTrue(glassSlider.isHittable, "Glass transparency should be reachable")
         let initialTransparency = glassSlider.value as? String
         glassSlider.adjust(toNormalizedSliderPosition: 0.88)
         XCTAssertNotEqual(glassSlider.value as? String, initialTransparency, "Transparency slider should update its stored value")
 
         let waveSlider = app.sliders["background-wave-intensity-slider"]
-        for _ in 0..<4 where !waveSlider.isHittable {
+        for _ in 0..<8 where !waveSlider.isHittable {
             app.scrollViews.firstMatch.swipeUp()
         }
         XCTAssertTrue(waveSlider.isHittable, "Wave intensity control should be reachable")
@@ -181,7 +193,7 @@ final class ThemeBackgroundUITests: XCTestCase {
 
         let sunset = app.segmentedControls.buttons["Закат"]
         XCTAssertTrue(sunset.waitForExistence(timeout: 5), "Theme picker should be available in Settings")
-        for _ in 0..<5 where !sunset.isHittable {
+        for _ in 0..<10 where !sunset.isHittable {
             app.scrollViews.firstMatch.swipeUp()
         }
         XCTAssertTrue(sunset.isHittable, "Theme picker should be reachable in Settings")
