@@ -1,14 +1,36 @@
 import SwiftUI
 import UIKit
 
-/// Adaptive Liquid Glass surface for grouped content. Older iOS versions use the native material fallback.
+/// Groups nearby native glass views so the system can composite them as one glass surface cluster.
+struct AdaptiveGlassContainer<Content: View>: View {
+    let spacing: CGFloat
+    let content: Content
+
+    init(spacing: CGFloat = 18, @ViewBuilder content: () -> Content) {
+        self.spacing = spacing
+        self.content = content()
+    }
+
+    @ViewBuilder
+    var body: some View {
+        if #available(iOS 26.0, *) {
+            GlassEffectContainer(spacing: spacing) {
+                content
+            }
+        } else {
+            content
+        }
+    }
+}
+
+/// Adaptive glass panel used consistently throughout the app.
 struct GlassCard<Content: View>: View {
-    var cornerRadius: CGFloat = 22
+    var cornerRadius: CGFloat = 24
     var inset: CGFloat = 16
     let content: Content
     @Environment(\.colorScheme) private var colorScheme
 
-    init(cornerRadius: CGFloat = 22, inset: CGFloat = 16, @ViewBuilder content: () -> Content) {
+    init(cornerRadius: CGFloat = 24, inset: CGFloat = 16, @ViewBuilder content: () -> Content) {
         self.cornerRadius = cornerRadius
         self.inset = inset
         self.content = content()
@@ -23,19 +45,25 @@ struct GlassCard<Content: View>: View {
             .padding(inset)
             .background {
                 if #available(iOS 26.0, *) {
-                    shape
-                        .fill(.clear)
-                        .glassEffect(.regular, in: shape)
+                    shape.fill(.clear).glassEffect(.regular, in: shape)
                 } else {
-                    shape
-                        .fill(.ultraThinMaterial)
-                        .overlay {
-                            shape.strokeBorder(
-                                Color.primary.opacity(colorScheme == .dark ? 0.13 : 0.08),
-                                lineWidth: 0.75
-                            )
-                        }
+                    shape.fill(.ultraThinMaterial)
                 }
+            }
+            .overlay {
+                shape.strokeBorder(
+                    LinearGradient(
+                        colors: [
+                            .white.opacity(colorScheme == .dark ? 0.34 : 0.68),
+                            .white.opacity(colorScheme == .dark ? 0.07 : 0.25),
+                            Color.primary.opacity(colorScheme == .dark ? 0.12 : 0.07)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 0.8
+                )
+                .allowsHitTesting(false)
             }
     }
 }
@@ -71,42 +99,56 @@ struct GlassToggleRow: View {
     }
 }
 
-/// Soft ambient backdrop so Liquid Glass refraction and depth read clearly.
+/// Color-rich ambient backdrop gives native glass real scene content to refract.
 struct LiquidScreenBackdrop: View {
     let accent: Color
     let secondary: Color
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        ZStack {
-            Color(uiColor: .systemGroupedBackground)
-
-            RadialGradient(
-                colors: [
-                    accent.opacity(colorScheme == .dark ? 0.24 : 0.14),
-                    .clear
-                ],
-                center: .topTrailing,
-                startRadius: 20,
-                endRadius: 340
-            )
-
-            RadialGradient(
-                colors: [
-                    secondary.opacity(colorScheme == .dark ? 0.14 : 0.18),
-                    .clear
-                ],
-                center: .bottomLeading,
-                startRadius: 30,
-                endRadius: 380
-            )
+        GeometryReader { proxy in
+            let size = proxy.size
+            ZStack {
+                Color(uiColor: .systemGroupedBackground)
+                LinearGradient(
+                    colors: colorScheme == .dark
+                        ? [Color(red: 0.025, green: 0.04, blue: 0.09), Color(red: 0.07, green: 0.08, blue: 0.15)]
+                        : [Color(red: 0.91, green: 0.95, blue: 1.0), Color(red: 0.97, green: 0.94, blue: 0.98)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                Ellipse()
+                    .fill(RadialGradient(
+                        colors: [accent.opacity(colorScheme == .dark ? 0.62 : 0.38), .clear],
+                        center: .center,
+                        startRadius: 8,
+                        endRadius: max(size.width * 0.62, 220)
+                    ))
+                    .frame(width: size.width * 1.1, height: size.height * 0.48)
+                    .blur(radius: 30)
+                    .rotationEffect(.degrees(-24))
+                    .offset(x: size.width * 0.34, y: -size.height * 0.27)
+                Ellipse()
+                    .fill(RadialGradient(
+                        colors: [secondary.opacity(colorScheme == .dark ? 0.48 : 0.58), .clear],
+                        center: .center,
+                        startRadius: 4,
+                        endRadius: max(size.width * 0.58, 200)
+                    ))
+                    .frame(width: size.width * 0.95, height: size.height * 0.52)
+                    .blur(radius: 36)
+                    .rotationEffect(.degrees(18))
+                    .offset(x: -size.width * 0.32, y: size.height * 0.24)
+            }
+            .frame(width: size.width, height: size.height)
         }
         .ignoresSafeArea()
+        .accessibilityHidden(true)
     }
 }
 
 extension View {
-    /// Liquid Glass on iOS 26+, with a system material fallback on iOS 15–25.
+    /// Native Liquid Glass on iOS 26+, with a material fallback on iOS 15–25.
     @ViewBuilder
     func adaptiveGlass<S: Shape>(in shape: S = Capsule()) -> some View {
         if #available(iOS 26.0, *) {
@@ -130,8 +172,7 @@ extension View {
         if #available(iOS 26.0, *) {
             self.glassEffect(.regular.tint(tint.opacity(0.28)).interactive(), in: shape)
         } else {
-            self
-                .background(tint.opacity(0.16), in: shape)
+            self.background(tint.opacity(0.16), in: shape)
                 .background(.ultraThinMaterial, in: shape)
         }
     }
