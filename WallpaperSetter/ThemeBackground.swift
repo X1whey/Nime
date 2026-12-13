@@ -74,6 +74,15 @@ enum NIMETheme: String, CaseIterable, Identifiable, Hashable {
     var cardMaterial: Material { glassMaterial }
 }
 
+/// Soft neutral label tones that remain readable over translucent accent-colored surfaces.
+enum NIMEReadableTextColor {
+    static func foreground(for colorScheme: ColorScheme) -> Color {
+        colorScheme == .dark
+            ? Color(red: 0.87, green: 0.88, blue: 0.91)
+            : Color(red: 0.20, green: 0.21, blue: 0.24)
+    }
+}
+
 /// Owns preset and custom accent preferences while preserving the legacy `accentPalette` key.
 @MainActor
 final class ThemeManager: ObservableObject {

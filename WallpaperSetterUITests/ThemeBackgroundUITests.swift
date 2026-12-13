@@ -3,6 +3,71 @@ import UIKit
 
 final class ThemeBackgroundUITests: XCTestCase {
     @MainActor
+    func testEmptyCollectionOpensWallpaperPickerAndCancellationKeepsScreen() throws {
+        let app = XCUIApplication()
+        app.launchArguments += ["-lastImportedArchiveFileName", "", "-lastImportedArchiveDisplayName", ""]
+        app.launch()
+
+        let chooseWallpapers = app.buttons["empty-state-import-button"]
+        XCTAssertTrue(chooseWallpapers.waitForExistence(timeout: 10))
+        XCTAssertTrue(chooseWallpapers.label.contains("Выбрать обои"))
+        chooseWallpapers.tap()
+
+        let cancelButton = app.buttons["Cancel"].firstMatch
+        if cancelButton.waitForExistence(timeout: 5) {
+            cancelButton.tap()
+        } else {
+            let russianCancel = app.buttons["Отмена"].firstMatch
+            XCTAssertTrue(russianCancel.waitForExistence(timeout: 3), "The system document picker should offer a cancel action")
+            russianCancel.tap()
+        }
+        XCTAssertTrue(app.staticTexts["Здесь пока пусто"].waitForExistence(timeout: 5), "Cancelling the picker must keep the empty collection intact")
+    }
+
+    @MainActor
+    func testResetConfirmationCanBeCancelled() throws {
+        let app = XCUIApplication()
+        app.launchArguments += ["-lastImportedArchiveFileName", "", "-lastImportedArchiveDisplayName", ""]
+        app.launch()
+        let tabBar = app.tabBars.firstMatch
+        XCTAssertTrue(tabBar.waitForExistence(timeout: 10))
+        tapTab(0, in: tabBar)
+
+        let reset = app.buttons["home-reset-button"]
+        XCTAssertTrue(reset.waitForExistence(timeout: 5))
+        reset.tap()
+        let cancel = app.buttons["Отмена"].firstMatch
+        XCTAssertTrue(cancel.waitForExistence(timeout: 5), "Destructive reset should require explicit confirmation")
+        cancel.tap()
+        XCTAssertTrue(app.staticTexts["Здесь пока пусто"].waitForExistence(timeout: 5), "Cancelling reset must leave the collection unchanged")
+    }
+
+    @MainActor
+    func testLogCanBeCopiedAndEngineStatusIsAccessible() throws {
+        let app = XCUIApplication()
+        app.launchArguments += ["-saveLogs", "YES"]
+        app.launch()
+        let tabBar = app.tabBars.firstMatch
+        XCTAssertTrue(tabBar.waitForExistence(timeout: 10))
+
+        tapTab(3, in: tabBar)
+        let copyButton = app.buttons["copy-log-button"]
+        XCTAssertTrue(copyButton.waitForExistence(timeout: 5))
+        for _ in 0..<20 where !copyButton.isEnabled {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+        XCTAssertTrue(copyButton.isEnabled, "Startup diagnostics should be copyable")
+        copyButton.tap()
+        let copiedMessage = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "журнал скопирован")).firstMatch
+        XCTAssertTrue(copiedMessage.waitForExistence(timeout: 5), "Copying logs should append a visible confirmation")
+
+        tapTab(1, in: tabBar)
+        let status = app.descendants(matching: .any).matching(identifier: "engine-connection-status").firstMatch
+        XCTAssertTrue(status.waitForExistence(timeout: 5))
+        XCTAssertEqual(status.label, "Движок не подключён")
+    }
+
+    @MainActor
     func testSettingsRemainReachableAtAccessibilityTextSize() throws {
         let app = XCUIApplication()
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityM"]

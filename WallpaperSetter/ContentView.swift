@@ -2,12 +2,55 @@ import SwiftUI
 import UniformTypeIdentifiers
 import UIKit
 
+struct ImportedArchiveReference: Equatable {
+    let fileURL: URL
+    let displayName: String
+}
+
+enum ImportedArchivePersistence {
+    static let fileNameKey = "lastImportedArchiveFileName"
+    static let displayNameKey = "lastImportedArchiveDisplayName"
+
+    static func restore(
+        from defaults: UserDefaults = .standard,
+        documentsDirectory: URL,
+        fileManager: FileManager = .default
+    ) -> ImportedArchiveReference? {
+        guard let name = defaults.string(forKey: fileNameKey), isSafeLeaf(name) else { return nil }
+        let root = documentsDirectory.standardizedFileURL.resolvingSymlinksInPath()
+        let candidate = documentsDirectory.appendingPathComponent(name, isDirectory: false)
+            .standardizedFileURL.resolvingSymlinksInPath()
+        guard candidate.deletingLastPathComponent() == root else { return nil }
+        var isDirectory: ObjCBool = false
+        guard fileManager.fileExists(atPath: candidate.path, isDirectory: &isDirectory), !isDirectory.boolValue,
+              let displayName = defaults.string(forKey: displayNameKey), !displayName.isEmpty else { return nil }
+        return ImportedArchiveReference(fileURL: candidate, displayName: displayName)
+    }
+
+    static func remember(_ fileURL: URL, displayName: String, in defaults: UserDefaults = .standard) {
+        let name = fileURL.lastPathComponent
+        guard isSafeLeaf(name), !displayName.isEmpty else { return }
+        defaults.set(name, forKey: fileNameKey)
+        defaults.set(displayName, forKey: displayNameKey)
+    }
+
+    static func clear(from defaults: UserDefaults = .standard) {
+        defaults.removeObject(forKey: fileNameKey)
+        defaults.removeObject(forKey: displayNameKey)
+    }
+
+    private static func isSafeLeaf(_ name: String) -> Bool {
+        !name.isEmpty && name != "." && name != ".." && !name.contains("/") && !name.contains("\\")
+    }
+}
+
 final class AppModel: ObservableObject {
     @Published var logText = ""
     @Published var busy = false
     @Published var engineConnected = Engine.connected
     @Published var status = "движок не подключён"
     @Published var importedName: String?
+    @Published var currentArchiveInstalled = false
     @Published var summary = ""
     @Published var showRefreshHelp = false
 
@@ -21,6 +64,14 @@ final class AppModel: ObservableObject {
     init() {
         UserDefaults.standard.register(defaults: ["saveLogs": true])
         Engine.setLogHandler { [weak self] line in self?.append(line) }
+        let defaults = UserDefaults.standard
+        let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        if let restored = ImportedArchivePersistence.restore(from: defaults, documentsDirectory: documents) {
+            importedURL = restored.fileURL
+            importedName = restored.displayName
+        } else if defaults.string(forKey: ImportedArchivePersistence.fileNameKey) != nil {
+            ImportedArchivePersistence.clear(from: defaults)
+        }
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
         if UserDefaults.standard.bool(forKey: "saveLogs") {
             logText = UserDefaults.standard.string(forKey: "savedLogs") ?? ""
@@ -65,6 +116,7 @@ final class AppModel: ObservableObject {
         guard !busy else { return }
         busy = true
         status = "читаю выбранный файл…"
+        let previousArchive = importedURL
 
         DispatchQueue.global(qos: .userInitiated).async {
             let scoped = url.startAccessingSecurityScopedResource()
@@ -72,8 +124,8 @@ final class AppModel: ObservableObject {
 
             let fm = FileManager.default
             let documents = fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
-            let destination = documents.appendingPathComponent(url.lastPathComponent)
-            let staging = documents.appendingPathComponent(".import-\(UUID().uuidString)")
+            let destination = documents.appendingPathComponent(".nime-import-\(UUID().uuidString).tendies")
+            let staging = documents.appendingPathComponent(".nime-stage-\(UUID().uuidString)")
             var coordinationError: NSError?
             var copyError: Error?
 
@@ -99,19 +151,29 @@ final class AppModel: ObservableObject {
                     self.busy = false
                     self.status = "файл выбран"
                     self.importedURL = destination
-                    self.importedName = destination.lastPathComponent
+                    self.importedName = url.lastPathComponent
+                    self.currentArchiveInstalled = false
+                    ImportedArchivePersistence.remember(destination, displayName: url.lastPathComponent)
                     self.summary = ""
-                    self.append("файл принят: \(destination.lastPathComponent)")
+                    self.append("файл принят: \(url.lastPathComponent)")
+                    if let previousArchive,
+                       previousArchive.lastPathComponent.hasPrefix(".nime-import-"),
+                       previousArchive.deletingLastPathComponent().standardizedFileURL == documents.standardizedFileURL {
+                        DispatchQueue.global(qos: .utility).async { try? fm.removeItem(at: previousArchive) }
+                    }
                 }
             } catch {
                 try? fm.removeItem(at: staging)
                 DispatchQueue.main.async {
                     self.busy = false
                     self.status = "файл не поддерживается"
-                    if error is ZipExtractor.ZipError {
-                        self.summary = "Формат не подходит. Нужен архив tendies/ZIP с дескрипторами обоев."
+                    let importError = error is ZipExtractor.ZipError
+                        ? "Формат не подходит. Нужен архив .tendies с дескрипторами обоев."
+                        : "Не удалось прочитать файл: \(error.localizedDescription)"
+                    if let previousName = self.importedName {
+                        self.summary = "\(importError) Предыдущий выбор сохранён: \(previousName)."
                     } else {
-                        self.summary = "Не удалось прочитать файл: \(error.localizedDescription)"
+                        self.summary = importError
                     }
                     self.append("файл не принят: \(error.localizedDescription)")
                 }
@@ -130,6 +192,7 @@ final class AppModel: ObservableObject {
                 DispatchQueue.main.async {
                     self.busy = false
                     self.engineConnected = Engine.connected
+                    self.currentArchiveInstalled = true
                     self.status = "готово"
                     self.summary = "Установлено: \(report.installed) · В хранилище: \(report.descriptorsTotal)"
                     self.showRefreshHelp = openPosterBoardAfterward
@@ -158,6 +221,7 @@ final class AppModel: ObservableObject {
                 DispatchQueue.main.async {
                     self.busy = false
                     self.engineConnected = Engine.connected
+                    self.currentArchiveInstalled = false
                     self.status = "галерея очищена"
                     self.summary = removed > 0
                         ? "Удалено дескрипторов, установленных этим приложением: \(removed). Чужие и системные обои не затронуты. Открой PosterBoard заново."
@@ -232,9 +296,7 @@ struct ContentView: View {
     }
     /// Accent-colored labels use a softer neutral foreground for reliable contrast and lower OLED luminance.
     private var readableAccentText: Color {
-        colorScheme == .dark
-            ? Color(red: 0.87, green: 0.88, blue: 0.91)
-            : Color(red: 0.20, green: 0.21, blue: 0.24)
+        NIMEReadableTextColor.foreground(for: colorScheme)
     }
     private let bottomScrollClearance: CGFloat = 104
 
@@ -370,37 +432,9 @@ struct ContentView: View {
                 }
                 .padding(.top, 10)
 
-                GlassButton(prominent: true) {
-                    haptic(.light)
-                    showImporter = true
-                } label: {
-                    HStack(spacing: 15) {
-                        Image(systemName: "plus")
-                            .nimeFont(size: 20, weight: .semibold)
-                            .accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(model.importedName == nil ? "Импортировать .tendies" : "Выбрать другой файл")
-                                .nimeFont(size: 15, weight: .semibold)
-                            Text(model.importedName ?? "Выбрать файл из «Файлов»")
-                                .nimeFont(size: 11, weight: .medium)
-                                .lineLimit(2)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .opacity(0.8)
-                        }
-                        Spacer(minLength: 0)
-                        Image(systemName: "arrow.up.right")
-                            .nimeFont(size: 15, weight: .semibold)
-                            .accessibilityHidden(true)
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 66)
-                    .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                }
-                .disabled(model.busy)
-                .opacity(model.busy ? 0.60 : 1)
-
                 HStack(alignment: .firstTextBaseline) {
                     Text("Мои обои")
-                        .nimeFont(size: 22, weight: .bold)
+                        .nimeFont(size: 29, weight: .bold)
                         .foregroundStyle(.primary)
                     Spacer()
                     Text(model.importedName == nil ? "0 ФАЙЛОВ" : "1 ФАЙЛ")
@@ -411,26 +445,39 @@ struct ContentView: View {
 
                 if let name = model.importedName {
                     GlassCard {
-                        HStack(spacing: 13) {
-                            Image(systemName: "doc.zipper")
-                                .nimeFont(size: 20, weight: .semibold)
-                                .foregroundStyle(accentColor)
-                                .frame(width: 48, height: 48)
-                                .background(accentColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(name)
-                                    .nimeFont(size: 13, weight: .semibold, design: .rounded)
-                                    .foregroundStyle(.primary)
-                                    .lineLimit(2)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                Text(model.status == "готово" ? "Установка подтверждена" : "Импортировано · не установлено")
-                                    .nimeFont(size: 10, weight: .medium, design: .rounded)
-                                    .foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: 12) {
+                            HStack(spacing: 13) {
+                                Image(systemName: "doc.zipper")
+                                    .nimeFont(size: 20, weight: .semibold)
+                                    .foregroundStyle(accentColor)
+                                    .frame(width: 48, height: 48)
+                                    .background(accentColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(name)
+                                        .nimeFont(size: 13, weight: .semibold, design: .rounded)
+                                        .foregroundStyle(.primary)
+                                        .lineLimit(2)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                    Text(model.currentArchiveInstalled ? "Установка подтверждена" : "Импортировано · не установлено")
+                                        .nimeFont(size: 10, weight: .medium, design: .rounded)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer(minLength: 0)
+                                Image(systemName: model.currentArchiveInstalled ? "checkmark.circle.fill" : "arrow.down.circle.fill")
+                                    .nimeFont(size: 18)
+                                    .foregroundStyle(model.currentArchiveInstalled ? Color.green : accentColor)
                             }
-                            Spacer(minLength: 0)
-                            Image(systemName: model.status == "готово" ? "checkmark.circle.fill" : "arrow.down.circle.fill")
-                                .nimeFont(size: 18)
-                                .foregroundStyle(model.status == "готово" ? Color.green : accentColor)
+                            GlassButton {
+                                haptic(.light)
+                                showImporter = true
+                            } label: {
+                                Label("Выбрать другие обои", systemImage: "arrow.triangle.2.circlepath")
+                                    .nimeFont(size: 11, weight: .semibold, design: .rounded)
+                                    .foregroundStyle(readableAccentText)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 7)
+                            }
+                            .accessibilityIdentifier("replace-wallpaper-button")
                         }
                     }
                     .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -446,18 +493,17 @@ struct ContentView: View {
                             Text("Добавь первый набор обоев")
                                 .nimeFont(size: 12, weight: .regular)
                                 .foregroundStyle(.secondary)
-                            Button {
+                            GlassButton {
                                 haptic(.light)
                                 showImporter = true
                             } label: {
-                                Label("Выбрать архив", systemImage: "folder.badge.plus")
+                                Label("Выбрать обои", systemImage: "folder.badge.plus")
                                     .nimeFont(size: 12, weight: .semibold, design: .rounded)
-                                    .foregroundStyle(accentColor)
+                                    .foregroundStyle(readableAccentText)
                                     .padding(.horizontal, 14)
                                     .padding(.vertical, 9)
                                     .background(accentColor.opacity(0.12), in: Capsule())
                             }
-                            .buttonStyle(GlassButtonStyle())
                             .accessibilityIdentifier("empty-state-import-button")
                         }
                         .frame(maxWidth: .infinity)
@@ -500,7 +546,7 @@ struct ContentView: View {
 
                 AdaptiveGlassContainer(spacing: 10) {
                     HStack(spacing: 10) {
-                        smallAction(title: "Очистить", icon: "trash", tint: Color(red: 1, green: 0.45, blue: 0.48)) {
+                        smallAction(title: "Очистить", icon: "trash", tint: Color(red: 1, green: 0.45, blue: 0.48), accessibilityID: "home-reset-button") {
                             haptic(.light)
                             if confirmReset { showResetConfirmation = true } else { model.reset(engine: installEngine) }
                         }
@@ -656,23 +702,16 @@ struct ContentView: View {
                 }
                 .pickerStyle(.segmented)
                 .accessibilityIdentifier("settings-section-picker")
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: settingsSection)
 
                 Group {
                     if settingsSection == .customization {
-                        customizationSettings
-                            .transition(.asymmetric(
-                                insertion: .move(edge: .trailing).combined(with: .opacity),
-                                removal: .move(edge: .leading).combined(with: .opacity)
-                            ))
+                        customizationSettings.transition(.opacity)
                     } else {
-                        generalSettings
-                            .transition(.asymmetric(
-                                insertion: .move(edge: .leading).combined(with: .opacity),
-                                removal: .move(edge: .trailing).combined(with: .opacity)
-                            ))
+                        generalSettings.transition(.opacity)
                     }
                 }
-                .animation(reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.9), value: settingsSection)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: settingsSection)
             }
             .frame(maxWidth: 720, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .center)
@@ -892,6 +931,7 @@ struct ContentView: View {
                 .frame(minHeight: 48)
             }
             .disabled(model.logText.isEmpty)
+            .accessibilityIdentifier("copy-log-button")
         }
         .frame(maxWidth: 720, alignment: .leading)
         .frame(maxWidth: .infinity, alignment: .center)
@@ -981,7 +1021,7 @@ struct ContentView: View {
         .buttonStyle(GlassButtonStyle())
     }
 
-    private func smallAction(title: String, icon: String, tint: Color, action: @escaping () -> Void) -> some View {
+    private func smallAction(title: String, icon: String, tint: Color, accessibilityID: String? = nil, action: @escaping () -> Void) -> some View {
         GlassButton(action: action) {
             HStack(spacing: 8) {
                 Image(systemName: icon)
@@ -997,6 +1037,7 @@ struct ContentView: View {
             .frame(minHeight: 46)
         }
         .disabled(model.busy)
+        .accessibilityIdentifier(accessibilityID ?? "small-action-\(title)")
     }
 
     private func selectionHaptic() {
