@@ -78,6 +78,7 @@ struct GlassCard<Content: View>: View {
     let content: Content
     @Environment(\.colorScheme) private var colorScheme
     @EnvironmentObject private var themeManager: ThemeManager
+    @AppStorage("glassTransparency") private var glassTransparency = 0.72
 
     init(cornerRadius: CGFloat = 24, inset: CGFloat = 16, surface: CardSurface = .standard, @ViewBuilder content: () -> Content) {
         self.cornerRadius = cornerRadius
@@ -95,11 +96,14 @@ struct GlassCard<Content: View>: View {
         if #available(iOS 26.0, *) {
             content
                 .padding(inset)
-                .glassEffect(.clear.tint(themeManager.theme.color.opacity(surface.themeTintOpacity)), in: shape)
+                .glassEffect(
+                    .clear.tint(themeManager.theme.color.opacity(surface.themeTintOpacity * (1 - glassTransparency * 0.75))),
+                    in: shape
+                )
         } else {
             content
                 .padding(inset)
-                .background(surface.material, in: shape)
+                .background(surface.material.opacity(1 - glassTransparency * 0.58), in: shape)
                 .overlay {
                     shape.fill(themeManager.theme.color.opacity(colorScheme == .dark ? 0.045 : 0.03))
                         .allowsHitTesting(false)

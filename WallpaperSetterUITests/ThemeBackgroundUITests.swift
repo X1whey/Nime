@@ -14,6 +14,35 @@ final class ThemeBackgroundUITests: XCTestCase {
         tapTab(0, in: tabBar)
         tapTab(2, in: tabBar)
 
+        let settingsSections = app.segmentedControls.buttons
+        let customizationTab = settingsSections["Кастомизация"]
+        XCTAssertTrue(customizationTab.waitForExistence(timeout: 5), "Customization subtab should be available")
+        customizationTab.tap()
+
+        let glassSlider = app.sliders["glass-transparency-slider"]
+        XCTAssertTrue(glassSlider.waitForExistence(timeout: 5), "Glass transparency control should be visible")
+        let initialTransparency = glassSlider.value as? String
+        glassSlider.adjust(toNormalizedSliderPosition: 0.88)
+        XCTAssertNotEqual(glassSlider.value as? String, initialTransparency, "Transparency slider should update its stored value")
+
+        let waveSlider = app.sliders["background-wave-intensity-slider"]
+        for _ in 0..<4 where !waveSlider.isHittable {
+            app.scrollViews.firstMatch.swipeUp()
+        }
+        XCTAssertTrue(waveSlider.isHittable, "Wave intensity control should be reachable")
+        let initialWaveIntensity = waveSlider.value as? String
+        waveSlider.adjust(toNormalizedSliderPosition: 0.68)
+        XCTAssertNotEqual(waveSlider.value as? String, initialWaveIntensity, "Wave intensity slider should update the background")
+
+        let generalTab = settingsSections["Основные"]
+        XCTAssertTrue(generalTab.exists, "General settings subtab should be available")
+        for _ in 0..<4 where !generalTab.isHittable {
+            app.scrollViews.firstMatch.swipeDown()
+        }
+        generalTab.tap()
+        XCTAssertTrue(app.staticTexts["ДВИЖОК УСТАНОВКИ"].waitForExistence(timeout: 5))
+        customizationTab.tap()
+
         let sunset = app.segmentedControls.buttons["Закат"]
         XCTAssertTrue(sunset.waitForExistence(timeout: 5), "Theme picker should be available in Settings")
         for _ in 0..<5 where !sunset.isHittable {

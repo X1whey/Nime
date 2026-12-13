@@ -7,7 +7,14 @@ struct GlassNavigation: View {
     let isBusy: Bool
     var tint: Color = .accentColor
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
     private let shape = Capsule()
+
+    private var readableStatusColor: Color {
+        colorScheme == .dark
+            ? Color(red: 0.87, green: 0.88, blue: 0.91)
+            : Color(red: 0.20, green: 0.21, blue: 0.24)
+    }
 
     var body: some View {
         HStack(spacing: 11) {
@@ -42,7 +49,7 @@ struct GlassNavigation: View {
                     .frame(width: 7, height: 7)
                 Text(isBusy ? "В РАБОТЕ" : "ГОТОВО")
                     .nimeFont(size: 9, weight: .bold, design: .rounded)
-                    .foregroundStyle(isBusy ? Color.orange : tint)
+                    .foregroundStyle(isBusy ? Color.orange : readableStatusColor)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
             }

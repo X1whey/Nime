@@ -105,6 +105,7 @@ struct TransparentTabPage: ViewModifier {
 struct ThemeBackground: View {
     let theme: NIMETheme
     @Environment(\.colorScheme) private var colorScheme
+    @AppStorage("backgroundWaveIntensity") private var waveIntensity = 0.82
 
     var body: some View {
         GeometryReader { proxy in
@@ -124,7 +125,7 @@ struct ThemeBackground: View {
                     .fill(RadialGradient(colors: [theme.backgroundHighlights[1], .clear], center: .center, startRadius: 0, endRadius: glow * 0.48))
                     .frame(width: glow * 0.9, height: glow * 0.9)
                     .position(x: size.width * 0.10, y: size.height * 0.78)
-                ThemeLiquidWaves(theme: theme)
+                ThemeLiquidWaves(theme: theme, intensity: waveIntensity)
                     .frame(width: size.width, height: size.height)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
@@ -139,6 +140,7 @@ struct ThemeBackground: View {
 /// Broad, curved ribbons mimic a liquid wallpaper; their palette follows the selected theme.
 private struct ThemeLiquidWaves: View {
     let theme: NIMETheme
+    let intensity: Double
 
     var body: some View {
         Canvas { context, size in
@@ -173,10 +175,10 @@ private struct ThemeLiquidWaves: View {
                 end: CGPoint(x: 1.14, y: 0.96)
             )
 
-            stroke(upper, in: &context, size: size, tint: theme.color, width: size.width * 0.30, highlight: theme.secondary)
-            stroke(crossing, in: &context, size: size, tint: theme.secondary, width: size.width * 0.25, highlight: .white)
-            stroke(center, in: &context, size: size, tint: theme.color, width: size.width * 0.36, highlight: theme.secondary)
-            stroke(lower, in: &context, size: size, tint: theme.secondary, width: size.width * 0.28, highlight: .white)
+            stroke(upper, in: &context, size: size, tint: theme.color, width: size.width * 0.30, highlight: theme.secondary, intensity: intensity)
+            stroke(crossing, in: &context, size: size, tint: theme.secondary, width: size.width * 0.25, highlight: .white, intensity: intensity)
+            stroke(center, in: &context, size: size, tint: theme.color, width: size.width * 0.36, highlight: theme.secondary, intensity: intensity)
+            stroke(lower, in: &context, size: size, tint: theme.secondary, width: size.width * 0.28, highlight: .white, intensity: intensity)
         }
         .blendMode(.screen)
     }
@@ -191,12 +193,15 @@ private struct ThemeLiquidWaves: View {
         return path
     }
 
-    private func stroke(_ path: Path, in context: inout GraphicsContext, size: CGSize, tint: Color, width: CGFloat, highlight: Color) {
+    private func stroke(_ path: Path, in context: inout GraphicsContext, size: CGSize, tint: Color, width: CGFloat, highlight: Color, intensity: Double) {
+        let strength = min(max(intensity, 0), 1)
+        guard strength > 0 else { return }
+
         var outerGlow = context
         outerGlow.addFilter(.blur(radius: max(size.width * 0.09, 20)))
         outerGlow.stroke(
             path,
-            with: .color(tint.opacity(0.25)),
+            with: .color(tint.opacity(0.25 * strength)),
             style: StrokeStyle(lineWidth: width, lineCap: .round)
         )
 
@@ -204,16 +209,16 @@ private struct ThemeLiquidWaves: View {
         innerGlow.addFilter(.blur(radius: max(size.width * 0.035, 8)))
         innerGlow.stroke(
             path,
-            with: .color(highlight.opacity(0.14)),
+            with: .color(highlight.opacity(0.14 * strength)),
             style: StrokeStyle(lineWidth: width * 0.62, lineCap: .round)
         )
 
         let edge = Gradient(colors: [
             .clear,
-            tint.opacity(0.10),
-            highlight.opacity(0.30),
-            .white.opacity(0.50),
-            highlight.opacity(0.24),
+            tint.opacity(0.10 * strength),
+            highlight.opacity(0.30 * strength),
+            .white.opacity(0.50 * strength),
+            highlight.opacity(0.24 * strength),
             .clear
         ])
         context.stroke(

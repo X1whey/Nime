@@ -172,13 +172,24 @@ enum MainTab: Hashable {
     case logs
 }
 
+enum SettingsSection: String, CaseIterable, Identifiable {
+    case customization = "Кастомизация"
+    case general = "Основные"
+
+    var id: String { rawValue }
+}
+
 struct ContentView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
     @StateObject private var model = AppModel()
     @StateObject private var themeManager = ThemeManager()
     @State private var showImporter = false
     @State private var selectedTab: MainTab = .home
+    @State private var settingsSection: SettingsSection = .customization
     @State private var showResetConfirmation = false
+    @AppStorage("glassTransparency") private var glassTransparency = 0.72
+    @AppStorage("backgroundWaveIntensity") private var backgroundWaveIntensity = 0.82
     @AppStorage("hapticsEnabled") private var hapticsEnabled = true
     @AppStorage("autoOpenPosterBoard") private var autoOpenPosterBoard = true
     @AppStorage("confirmReset") private var confirmReset = true
@@ -187,6 +198,12 @@ struct ContentView: View {
 
     private var installEngine: InstallEngine { InstallEngine(rawValue: installEngineRaw) ?? .automatic }
     private var palette: NIMETheme { themeManager.theme }
+    /// Accent-colored labels use a softer neutral foreground for reliable contrast and lower OLED luminance.
+    private var readableAccentText: Color {
+        colorScheme == .dark
+            ? Color(red: 0.87, green: 0.88, blue: 0.91)
+            : Color(red: 0.20, green: 0.21, blue: 0.24)
+    }
     private let bottomScrollClearance: CGFloat = 104
 
     var body: some View {
@@ -297,7 +314,7 @@ struct ContentView: View {
                 VStack(alignment: .leading, spacing: 5) {
                     Text("КОЛЛЕКЦИЯ")
                         .nimeFont(size: 10, weight: .bold, design: .rounded)
-                        .foregroundStyle(palette.color)
+                        .foregroundStyle(readableAccentText)
                     Text("Твои обои")
                         .nimeFont(size: 35, weight: .heavy, design: .rounded)
                         .foregroundStyle(.primary)
@@ -442,7 +459,7 @@ struct ContentView: View {
                             selectedTab = .engine
                         }
                         .nimeFont(size: 10, weight: .semibold, design: .rounded)
-                        .foregroundStyle(palette.color)
+                        .foregroundStyle(readableAccentText)
                     }
                     .padding(.horizontal, 3)
                 }
@@ -479,7 +496,7 @@ struct ContentView: View {
                                     .foregroundStyle(.primary)
                                 Text("App Group: \(Engine.hasKamuiAppGroup ? "доступна" : "не обнаружена")")
                                     .nimeFont(size: 10, weight: .medium, design: .rounded)
-                                    .foregroundStyle(Engine.hasKamuiAppGroup ? palette.color : .secondary)
+                                    .foregroundStyle(Engine.hasKamuiAppGroup ? readableAccentText : .secondary)
                             }
                             Spacer()
                         }
@@ -513,11 +530,15 @@ struct ContentView: View {
                             let opened = Engine.openPosterBoard()
                             model.append(opened ? "PosterBoard открыт через LaunchServices" : "LaunchServices не смог открыть PosterBoard")
                         } label: {
-                            Label("Открыть PosterBoard", systemImage: "arrow.up.right.square")
-                                .nimeFont(size: 12, weight: .semibold, design: .rounded)
-                                .foregroundStyle(palette.color)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 8)
+                            HStack(spacing: 8) {
+                                Image(systemName: "arrow.up.right.square")
+                                    .foregroundStyle(palette.color)
+                                Text("Открыть PosterBoard")
+                                    .foregroundStyle(readableAccentText)
+                            }
+                            .nimeFont(size: 12, weight: .semibold, design: .rounded)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
                         }
                     }
                 }
@@ -545,72 +566,22 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 17) {
                 pageTitle("Настройки", subtitle: "Подстрой приложение под себя")
 
-                GlassCard(surface: .quiet) {
-                    VStack(alignment: .leading, spacing: 11) {
-                        settingHeading("ДВИЖОК УСТАНОВКИ", symbol: "cpu.fill")
-                        Picker("Движок", selection: $installEngineRaw) {
-                            ForEach(InstallEngine.allCases) { engine in
-                                Text(engine.title).tag(engine.rawValue)
-                            }
-                        }
-                        .pickerStyle(.menu)
-                        .tint(palette.color)
-
-                        Text(installEngine.detail)
-                            .nimeFont(size: 11, weight: .medium, design: .rounded)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                Picker("Раздел настроек", selection: $settingsSection) {
+                    ForEach(SettingsSection.allCases) { section in
+                        Text(section.rawValue)
+                            .tag(section)
+                            .accessibilityIdentifier("settings-section-\(section.id)")
                     }
                 }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("settings-section-picker")
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: settingsSection)
 
-                GlassCard(surface: .featured) {
-                    VStack(alignment: .leading, spacing: 15) {
-                        settingHeading("ЦВЕТ ИНТЕРФЕЙСА", symbol: "paintpalette.fill")
-                        Picker("Цвет интерфейса", selection: selectedThemeBinding) {
-                            ForEach(NIMETheme.allCases) { theme in
-                                Text(theme.rawValue)
-                                    .tag(theme)
-                                    .accessibilityIdentifier("theme-\(theme.id)")
-                            }
-                        }
-                        .labelsHidden()
-                        .pickerStyle(.segmented)
-                        .accessibilityIdentifier("theme-picker")
-                    }
+                if settingsSection == .customization {
+                    customizationSettings
+                } else {
+                    generalSettings
                 }
-
-                GlassCard {
-                    VStack(spacing: 0) {
-                        settingToggle("Тактильный отклик", subtitle: "Лёгкая вибрация кнопок", icon: "waveform", isOn: $hapticsEnabled)
-                        settingsDivider
-                        settingToggle("Открыть PosterBoard после установки", subtitle: "Предложить перейти к системным обоям", icon: "rectangle.stack.fill", isOn: $autoOpenPosterBoard)
-                        settingsDivider
-                        settingToggle("Подтверждать очистку", subtitle: "Защита от случайного удаления", icon: "exclamationmark.shield.fill", isOn: $confirmReset)
-                        settingsDivider
-                        settingToggle("Сохранять журнал", subtitle: "Хранить диагностику между запусками", icon: "doc.text.fill", isOn: $saveLogs)
-                    }
-                }
-
-                GlassCard(surface: .quiet) {
-                    VStack(alignment: .leading, spacing: 13) {
-                        settingHeading("УТИЛИТЫ", symbol: "wrench.and.screwdriver.fill")
-                        utilityRow(title: "Подключить движок", detail: "Проверить системный канал", icon: "bolt.horizontal.circle.fill") {
-                            haptic(.light)
-                            model.connect()
-                        }
-                        settingsDivider
-                        utilityRow(title: "Очистить журнал", detail: "Удалить сохранённую диагностику", icon: "trash.slash.fill", tint: Color(red: 1, green: 0.48, blue: 0.50)) {
-                            haptic(.light)
-                            model.clearLogs()
-                        }
-                    }
-                }
-
-                Text("AETHER WALLPAPER STUDIO  ·  BUILD \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—")")
-                    .nimeFont(size: 9, weight: .bold, design: .rounded)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 10)
             }
             .frame(maxWidth: 720, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .center)
@@ -619,6 +590,137 @@ struct ContentView: View {
         .nimeTransparentScrollSurface()
         .safeAreaInset(edge: .bottom, spacing: 0) {
             Color.clear.frame(height: bottomScrollClearance).accessibilityHidden(true)
+        }
+    }
+
+    private var customizationSettings: some View {
+        VStack(alignment: .leading, spacing: 17) {
+            GlassCard(surface: .featured) {
+                VStack(alignment: .leading, spacing: 15) {
+                    settingHeading("ЦВЕТ ИНТЕРФЕЙСА", symbol: "paintpalette.fill")
+                    Picker("Цвет интерфейса", selection: selectedThemeBinding) {
+                        ForEach(NIMETheme.allCases) { theme in
+                            Text(theme.rawValue)
+                                .tag(theme)
+                                .accessibilityIdentifier("theme-\(theme.id)")
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .accessibilityIdentifier("theme-picker")
+                }
+            }
+
+            GlassCard(surface: .quiet) {
+                VStack(alignment: .leading, spacing: 17) {
+                    settingHeading("СТЕКЛЯННЫЕ ПОВЕРХНОСТИ", symbol: "square.on.square")
+                    customizationSlider(
+                        title: "Прозрачность карточек",
+                        subtitle: "Чем выше значение, тем сильнее виден фон",
+                        symbol: "circle.lefthalf.filled",
+                        value: $glassTransparency,
+                        range: 0.2...0.95,
+                        identifier: "glass-transparency-slider"
+                    )
+                    settingsDivider
+                    customizationSlider(
+                        title: "Интенсивность волн",
+                        subtitle: "Яркость цветных световых лент фона",
+                        symbol: "water.waves",
+                        value: $backgroundWaveIntensity,
+                        range: 0.0...1.0,
+                        identifier: "background-wave-intensity-slider"
+                    )
+                }
+            }
+        }
+    }
+
+    private var generalSettings: some View {
+        VStack(alignment: .leading, spacing: 17) {
+            GlassCard(surface: .quiet) {
+                VStack(alignment: .leading, spacing: 11) {
+                    settingHeading("ДВИЖОК УСТАНОВКИ", symbol: "cpu.fill")
+                    Picker("Движок", selection: $installEngineRaw) {
+                        ForEach(InstallEngine.allCases) { engine in
+                            Text(engine.title).tag(engine.rawValue)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .tint(palette.color)
+
+                    Text(installEngine.detail)
+                        .nimeFont(size: 11, weight: .medium, design: .rounded)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            GlassCard {
+                VStack(spacing: 0) {
+                    settingToggle("Тактильный отклик", subtitle: "Лёгкая вибрация кнопок", icon: "waveform", isOn: $hapticsEnabled)
+                    settingsDivider
+                    settingToggle("Открыть PosterBoard после установки", subtitle: "Предложить перейти к системным обоям", icon: "rectangle.stack.fill", isOn: $autoOpenPosterBoard)
+                    settingsDivider
+                    settingToggle("Подтверждать очистку", subtitle: "Защита от случайного удаления", icon: "exclamationmark.shield.fill", isOn: $confirmReset)
+                    settingsDivider
+                    settingToggle("Сохранять журнал", subtitle: "Хранить диагностику между запусками", icon: "doc.text.fill", isOn: $saveLogs)
+                }
+            }
+
+            GlassCard(surface: .quiet) {
+                VStack(alignment: .leading, spacing: 13) {
+                    settingHeading("УТИЛИТЫ", symbol: "wrench.and.screwdriver.fill")
+                    utilityRow(title: "Подключить движок", detail: "Проверить системный канал", icon: "bolt.horizontal.circle.fill") {
+                        haptic(.light)
+                        model.connect()
+                    }
+                    settingsDivider
+                    utilityRow(title: "Очистить журнал", detail: "Удалить сохранённую диагностику", icon: "trash.slash.fill", tint: Color(red: 1, green: 0.48, blue: 0.50)) {
+                        haptic(.light)
+                        model.clearLogs()
+                    }
+                }
+            }
+
+            Text("AETHER WALLPAPER STUDIO  ·  BUILD \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—")")
+                .nimeFont(size: 9, weight: .bold, design: .rounded)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+        }
+    }
+
+    private func customizationSlider(
+        title: String,
+        subtitle: String,
+        symbol: String,
+        value: Binding<Double>,
+        range: ClosedRange<Double>,
+        identifier: String
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 9) {
+                Image(systemName: symbol)
+                    .nimeFont(size: 14, weight: .semibold)
+                    .foregroundStyle(palette.color)
+                    .frame(width: 20)
+                Text(title)
+                    .nimeFont(size: 13, weight: .semibold, design: .rounded)
+                    .foregroundStyle(readableAccentText)
+                Spacer(minLength: 6)
+                Text("\(Int(value.wrappedValue * 100))%")
+                    .nimeFont(size: 11, weight: .semibold, design: .monospaced)
+                    .foregroundStyle(readableAccentText.opacity(0.88))
+                    .accessibilityIdentifier("\(identifier)-value")
+            }
+            Text(subtitle)
+                .nimeFont(size: 11, weight: .medium, design: .rounded)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Slider(value: value, in: range)
+                .tint(palette.color)
+                .accessibilityIdentifier(identifier)
         }
     }
 
@@ -643,11 +745,15 @@ struct ContentView: View {
                 UIPasteboard.general.string = model.logText
                 model.append("журнал скопирован в буфер обмена")
             } label: {
-                Label("Скопировать журнал", systemImage: "doc.on.doc.fill")
-                    .nimeFont(size: 13, weight: .semibold, design: .rounded)
-                    .foregroundStyle(palette.color)
-                    .frame(maxWidth: .infinity)
-                    .frame(minHeight: 48)
+                HStack(spacing: 8) {
+                    Image(systemName: "doc.on.doc.fill")
+                        .foregroundStyle(palette.color)
+                    Text("Скопировать журнал")
+                        .foregroundStyle(readableAccentText)
+                }
+                .nimeFont(size: 13, weight: .semibold, design: .rounded)
+                .frame(maxWidth: .infinity)
+                .frame(minHeight: 48)
             }
             .disabled(model.logText.isEmpty)
         }
@@ -694,9 +800,13 @@ struct ContentView: View {
     }
 
     private func settingHeading(_ title: String, symbol: String) -> some View {
-        Label(title, systemImage: symbol)
-            .nimeFont(size: 10, weight: .bold, design: .rounded)
-            .foregroundStyle(palette.color)
+        HStack(spacing: 7) {
+            Image(systemName: symbol)
+                .foregroundStyle(palette.color)
+            Text(title)
+                .foregroundStyle(readableAccentText)
+        }
+        .nimeFont(size: 10, weight: .bold, design: .rounded)
     }
 
     private func settingToggle(_ title: String, subtitle: String, icon: String, isOn: Binding<Bool>) -> some View {
@@ -740,11 +850,12 @@ struct ContentView: View {
             HStack(spacing: 8) {
                 Image(systemName: icon)
                     .nimeFont(size: 12, weight: .semibold)
+                    .foregroundStyle(tint)
                 Text(title)
                     .nimeFont(size: 11, weight: .semibold, design: .rounded)
+                    .foregroundStyle(readableAccentText)
                     .lineLimit(1)
             }
-            .foregroundStyle(tint)
             .frame(maxWidth: .infinity)
             .frame(minHeight: 46)
         }
