@@ -391,7 +391,9 @@ struct ContentView: View {
                 haptic(.heavy)
                 model.reset(engine: installEngine)
             }
+            .accessibilityIdentifier("reset-confirm-button")
             Button("Отмена", role: .cancel) { }
+                .accessibilityIdentifier("reset-cancel-button")
         } message: {
             Text("Будут удалены только дескрипторы, записанные этим приложением и сохранённые в его manifest. Системные и сторонние записи не из manifest останутся нетронутыми.")
         }

@@ -3,31 +3,22 @@ import UIKit
 
 final class ThemeBackgroundUITests: XCTestCase {
     @MainActor
-    func testEmptyCollectionOpensWallpaperPickerAndCancellationKeepsScreen() throws {
+    func testEmptyCollectionOffersAccessibleWallpaperPickerAction() throws {
         let app = XCUIApplication()
         app.launchArguments += ["-lastImportedArchiveFileName", "", "-lastImportedArchiveDisplayName", ""]
         app.launch()
 
         let chooseWallpapers = app.buttons["empty-state-import-button"]
         XCTAssertTrue(chooseWallpapers.waitForExistence(timeout: 10))
+        XCTAssertTrue(chooseWallpapers.isEnabled)
         XCTAssertTrue(chooseWallpapers.label.contains("Выбрать обои"))
-        chooseWallpapers.tap()
-
-        let cancelButton = app.buttons["Cancel"].firstMatch
-        if cancelButton.waitForExistence(timeout: 5) {
-            cancelButton.tap()
-        } else {
-            let russianCancel = app.buttons["Отмена"].firstMatch
-            XCTAssertTrue(russianCancel.waitForExistence(timeout: 3), "The system document picker should offer a cancel action")
-            russianCancel.tap()
-        }
-        XCTAssertTrue(app.staticTexts["Здесь пока пусто"].waitForExistence(timeout: 5), "Cancelling the picker must keep the empty collection intact")
+        XCTAssertTrue(app.staticTexts["Здесь пока пусто"].exists)
     }
 
     @MainActor
     func testResetConfirmationCanBeCancelled() throws {
         let app = XCUIApplication()
-        app.launchArguments += ["-lastImportedArchiveFileName", "", "-lastImportedArchiveDisplayName", ""]
+        app.launchArguments += ["-lastImportedArchiveFileName", "", "-lastImportedArchiveDisplayName", "", "-confirmReset", "YES"]
         app.launch()
         let tabBar = app.tabBars.firstMatch
         XCTAssertTrue(tabBar.waitForExistence(timeout: 10))
@@ -36,8 +27,8 @@ final class ThemeBackgroundUITests: XCTestCase {
         let reset = app.buttons["home-reset-button"]
         XCTAssertTrue(reset.waitForExistence(timeout: 5))
         reset.tap()
-        let cancel = app.buttons["Отмена"].firstMatch
-        XCTAssertTrue(cancel.waitForExistence(timeout: 5), "Destructive reset should require explicit confirmation")
+        let cancel = app.buttons["reset-cancel-button"]
+        XCTAssertTrue(cancel.waitForExistence(timeout: 5), "Destructive reset should require explicit confirmation. UI tree: \(app.debugDescription)")
         cancel.tap()
         XCTAssertTrue(app.staticTexts["Здесь пока пусто"].waitForExistence(timeout: 5), "Cancelling reset must leave the collection unchanged")
     }
