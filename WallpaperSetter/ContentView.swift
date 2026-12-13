@@ -187,6 +187,13 @@ final class AppModel: ObservableObject {
     }
 }
 
+enum MainTab: Hashable {
+    case home
+    case engine
+    case settings
+    case logs
+}
+
 struct ContentView: View {
     @Environment(\.colorScheme) private var colorScheme
     @StateObject private var model = AppModel()
@@ -213,21 +220,36 @@ struct ContentView: View {
                     .padding(.horizontal, 20)
                     .padding(.top, 8)
 
-                Group {
-                    switch selectedTab {
-                    case .home: homeScreen
-                    case .engine: engineScreen
-                    case .settings: settingsScreen
-                    case .logs: logsScreen
-                    }
+                TabView(selection: $selectedTab) {
+                    homeScreen
+                        .padding(.horizontal, 20)
+                        .tabItem {
+                            Label("Обои", systemImage: "photo.on.rectangle")
+                        }
+                        .tag(MainTab.home)
+
+                    engineScreen
+                        .padding(.horizontal, 20)
+                        .tabItem {
+                            Label("Движок", systemImage: "bolt.horizontal")
+                        }
+                        .tag(MainTab.engine)
+
+                    settingsScreen
+                        .padding(.horizontal, 20)
+                        .tabItem {
+                            Label("Настройки", systemImage: "gearshape")
+                        }
+                        .tag(MainTab.settings)
+
+                    logsScreen
+                        .padding(.horizontal, 20)
+                        .tabItem {
+                            Label("Журнал", systemImage: "doc.text")
+                        }
+                        .tag(MainTab.logs)
                 }
-                .padding(.horizontal, 20)
-                .id(selectedTab)
-                .transition(.opacity)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                LiquidGlassTabBar(selection: $selectedTab, tint: palette.color, hapticsEnabled: hapticsEnabled)
+                .tint(palette.color)
             }
         }
         .tint(palette.color)
