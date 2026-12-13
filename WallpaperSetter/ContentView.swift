@@ -5,6 +5,7 @@ import UIKit
 final class AppModel: ObservableObject {
     @Published var logText = ""
     @Published var busy = false
+    @Published var engineConnected = Engine.connected
     @Published var status = "движок не подключён"
     @Published var importedName: String?
     @Published var summary = ""
@@ -20,7 +21,7 @@ final class AppModel: ObservableObject {
         if UserDefaults.standard.bool(forKey: "saveLogs") {
             logText = UserDefaults.standard.string(forKey: "savedLogs") ?? ""
         }
-        append("WallpaperSetter build \(build)")
+        append("Nime build \(build)")
     }
 
     func append(_ line: String) {
@@ -49,6 +50,7 @@ final class AppModel: ObservableObject {
             let result = Engine.connect()
             DispatchQueue.main.async {
                 self.busy = false
+                self.engineConnected = result.ok
                 self.status = result.ok ? "движок подключён" : "движок недоступен"
                 self.append(result.detail)
             }
@@ -123,6 +125,7 @@ final class AppModel: ObservableObject {
                 let report = try self.installer.install(archive: archive, engine: engine)
                 DispatchQueue.main.async {
                     self.busy = false
+                    self.engineConnected = Engine.connected
                     self.status = "готово"
                     self.summary = "Установлено: \(report.installed) · В хранилище: \(report.descriptorsTotal)"
                     self.showRefreshHelp = openPosterBoardAfterward
@@ -150,6 +153,7 @@ final class AppModel: ObservableObject {
                 let removed = try self.installer.reset(engine: engine)
                 DispatchQueue.main.async {
                     self.busy = false
+                    self.engineConnected = Engine.connected
                     self.status = "галерея очищена"
                     self.summary = removed > 0
                         ? "Удалено дескрипторов, установленных этим приложением: \(removed). Чужие и системные обои не затронуты. Открой PosterBoard заново."
@@ -201,6 +205,13 @@ struct ContentView: View {
 
     private var installEngine: InstallEngine { InstallEngine(rawValue: installEngineRaw) ?? .automatic }
     private var palette: NIMETheme { themeManager.theme }
+    private var accentColor: Color { themeManager.accentColor }
+    private var customAccentBinding: Binding<Color> {
+        Binding(get: { themeManager.accentColor }, set: { themeManager.setCustomAccent($0) })
+    }
+    private var customBrightnessBinding: Binding<Double> {
+        Binding(get: { themeManager.customAccentBrightness }, set: { themeManager.setCustomAccentBrightness($0) })
+    }
     /// Accent-colored labels use a softer neutral foreground for reliable contrast and lower OLED luminance.
     private var readableAccentText: Color {
         colorScheme == .dark
@@ -211,7 +222,7 @@ struct ContentView: View {
 
     var body: some View {
         ZStack {
-            ThemeBackground(theme: palette)
+            ThemeBackground(theme: palette, accent: accentColor)
                 .ignoresSafeArea()
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
@@ -259,12 +270,12 @@ struct ContentView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color.clear)
                 .modifier(TransparentTabBarBackground())
-                .tint(palette.color)
+                .tint(accentColor)
                 .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.88), value: selectedTab)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .tint(palette.color)
+        .tint(accentColor)
         .animation(reduceMotion ? nil : .spring(response: 0.36, dampingFraction: 0.84), value: model.busy)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.28), value: model.importedName)
         .environmentObject(themeManager)
@@ -283,7 +294,7 @@ struct ContentView: View {
             }
             .ignoresSafeArea()
         }
-        .alert("Открыть Wallpaper Studio", isPresented: $model.showRefreshHelp) {
+        .alert("Открыть PosterBoard", isPresented: $model.showRefreshHelp) {
             Button("Открыть PosterBoard") {
                 haptic(.light)
                 let opened = Engine.openPosterBoard()
@@ -312,7 +323,7 @@ struct ContentView: View {
     }
 
     private var header: some View {
-        GlassNavigation(title: "AETHER", subtitle: "Wallpaper Studio", isBusy: model.busy, tint: palette.color)
+        GlassNavigation(title: "NIME", subtitle: "Студия обоев", isBusy: model.busy, isReady: model.engineConnected, tint: accentColor)
     }
 
     private var homeScreen: some View {
@@ -377,9 +388,9 @@ struct ContentView: View {
                         HStack(spacing: 13) {
                             Image(systemName: "doc.zipper")
                                 .nimeFont(size: 20, weight: .semibold)
-                                .foregroundStyle(palette.color)
+                                .foregroundStyle(accentColor)
                                 .frame(width: 48, height: 48)
-                                .background(palette.color.opacity(0.14), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                                .background(accentColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(name)
                                     .nimeFont(size: 13, weight: .semibold, design: .rounded)
@@ -393,7 +404,7 @@ struct ContentView: View {
                             Spacer(minLength: 0)
                             Image(systemName: model.status == "готово" ? "checkmark.circle.fill" : "arrow.down.circle.fill")
                                 .nimeFont(size: 18)
-                                .foregroundStyle(model.status == "готово" ? Color.green : palette.color)
+                                .foregroundStyle(model.status == "готово" ? Color.green : accentColor)
                         }
                     }
                 } else {
@@ -401,7 +412,7 @@ struct ContentView: View {
                         VStack(spacing: 12) {
                             Image(systemName: "photo.on.rectangle")
                                 .nimeFont(size: 32, weight: .light)
-                                .foregroundStyle(palette.color)
+                                .foregroundStyle(accentColor)
                             Text("Здесь пока пусто")
                                 .nimeFont(size: 16, weight: .semibold)
                                 .foregroundStyle(.primary)
@@ -450,7 +461,7 @@ struct ContentView: View {
                             haptic(.light)
                             if confirmReset { showResetConfirmation = true } else { model.reset(engine: installEngine) }
                         }
-                        smallAction(title: "PosterBoard", icon: "rectangle.stack.fill", tint: palette.color) {
+                        smallAction(title: "PosterBoard", icon: "rectangle.stack.fill", tint: accentColor) {
                             haptic(.light)
                             let opened = Engine.openPosterBoard()
                             model.append(opened ? "PosterBoard открыт через LaunchServices" : "LaunchServices не смог открыть PosterBoard")
@@ -461,7 +472,7 @@ struct ContentView: View {
                 if !model.busy && model.status != "готово" {
                     HStack(spacing: 8) {
                         Circle()
-                            .fill(model.status == "движок подключён" ? Color.green : palette.color)
+                            .fill(model.status == "движок подключён" ? Color.green : accentColor)
                             .frame(width: 7, height: 7)
                         Text(model.status)
                             .nimeFont(size: 10, weight: .medium, design: .rounded)
@@ -500,9 +511,9 @@ struct ContentView: View {
                         HStack(spacing: 12) {
                             Image(systemName: model.busy ? "arrow.triangle.2.circlepath" : (model.status == "движок подключён" ? "checkmark.shield.fill" : "exclamationmark.shield.fill"))
                                 .nimeFont(size: 20, weight: .semibold)
-                                .foregroundStyle(palette.color)
+                                .foregroundStyle(accentColor)
                                 .frame(width: 44, height: 44)
-                                .background(palette.color.opacity(0.14), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                                .background(accentColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(model.status)
                                     .nimeFont(size: 14, weight: .semibold, design: .rounded)
@@ -545,7 +556,7 @@ struct ContentView: View {
                         } label: {
                             HStack(spacing: 8) {
                                 Image(systemName: "arrow.up.right.square")
-                                    .foregroundStyle(palette.color)
+                                    .foregroundStyle(accentColor)
                                     .accessibilityHidden(true)
                                 Text("Открыть PosterBoard")
                                     .foregroundStyle(readableAccentText)
@@ -629,15 +640,38 @@ struct ContentView: View {
                     settingHeading("ЦВЕТ ИНТЕРФЕЙСА", symbol: "paintpalette.fill")
                     Picker("Цвет интерфейса", selection: selectedThemeBinding) {
                         ForEach(NIMETheme.allCases) { theme in
-                            Text(theme.rawValue)
-                                .nimeFont(size: 12, weight: .semibold, design: .rounded)
+                            Text(theme.rawValue == NIMETheme.custom.rawValue ? "Свой" : theme.rawValue)
+                                .nimeFont(size: 11, weight: .semibold, design: .rounded)
                                 .tag(theme)
                                 .accessibilityIdentifier("theme-\(theme.id)")
                         }
                     }
-                    .labelsHidden()
                     .pickerStyle(.segmented)
+                    .accessibilityLabel("Готовая палитра или собственный цвет")
                     .accessibilityIdentifier("theme-picker")
+
+                    ColorPicker("Свой оттенок", selection: customAccentBinding, supportsOpacity: false)
+                        .nimeFont(size: 13, weight: .semibold, design: .rounded)
+                        .accessibilityIdentifier("custom-accent-color-picker")
+
+                    if themeManager.hasCustomAccent {
+                        Text("\(themeManager.customAccentHex ?? "") · цвет сразу применяется ко всему интерфейсу")
+                            .nimeFont(size: 10, weight: .medium, design: .monospaced)
+                            .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("custom-accent-hex")
+                        customizationSlider(
+                            title: "Яркость оттенка",
+                            subtitle: "Настрой светлоту, не меняя выбранный тон",
+                            symbol: "sun.max.fill",
+                            value: customBrightnessBinding,
+                            range: 0.35...1.0,
+                            identifier: "custom-accent-brightness-slider"
+                        )
+                        Button("Сбросить свой цвет") { selectTheme(.ice) }
+                            .nimeFont(size: 12, weight: .semibold, design: .rounded)
+                            .tint(accentColor)
+                            .accessibilityIdentifier("reset-custom-accent-button")
+                    }
                 }
             }
 
@@ -679,7 +713,7 @@ struct ContentView: View {
                         }
                     }
                     .pickerStyle(.menu)
-                    .tint(palette.color)
+                    .tint(accentColor)
 
                     Text(installEngine.detail)
                         .nimeFont(size: 11, weight: .medium, design: .rounded)
@@ -715,7 +749,7 @@ struct ContentView: View {
                 }
             }
 
-            Text("AETHER WALLPAPER STUDIO  ·  BUILD \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—")")
+            Text("NIME  ·  PosterBoard Studio  ·  BUILD \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—")")
                 .nimeFont(size: 9, weight: .bold, design: .rounded)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity)
@@ -735,7 +769,7 @@ struct ContentView: View {
             HStack(spacing: 9) {
                 Image(systemName: symbol)
                     .nimeFont(size: 14, weight: .semibold)
-                    .foregroundStyle(palette.color)
+                    .foregroundStyle(accentColor)
                     .frame(width: 20)
                 Text(title)
                     .nimeFont(size: 13, weight: .semibold, design: .rounded)
@@ -752,7 +786,7 @@ struct ContentView: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Slider(value: value, in: range)
-                .tint(palette.color)
+                .tint(accentColor)
                 .accessibilityLabel(Text(title))
                 .accessibilityValue(Text("\(Int(value.wrappedValue * 100)) процентов"))
                 .accessibilityHint(Text(subtitle))
@@ -783,7 +817,7 @@ struct ContentView: View {
             } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "doc.on.doc.fill")
-                        .foregroundStyle(palette.color)
+                        .foregroundStyle(accentColor)
                         .accessibilityHidden(true)
                     Text("Скопировать журнал")
                         .foregroundStyle(readableAccentText)
@@ -839,7 +873,7 @@ struct ContentView: View {
     private func settingHeading(_ title: String, symbol: String) -> some View {
         HStack(spacing: 7) {
             Image(systemName: symbol)
-                .foregroundStyle(palette.color)
+                .foregroundStyle(accentColor)
             Text(title)
                 .foregroundStyle(readableAccentText)
         }
@@ -847,7 +881,7 @@ struct ContentView: View {
     }
 
     private func settingToggle(_ title: String, subtitle: String, icon: String, isOn: Binding<Bool>) -> some View {
-        GlassToggleRow(title: title, subtitle: subtitle, icon: icon, isOn: isOn, tint: palette.color)
+        GlassToggleRow(title: title, subtitle: subtitle, icon: icon, isOn: isOn, tint: accentColor)
     }
 
     private var settingsDivider: some View {
@@ -862,7 +896,7 @@ struct ContentView: View {
             HStack(spacing: 12) {
                 Image(systemName: icon)
                     .nimeFont(size: 16, weight: .semibold)
-                    .foregroundStyle(tint ?? palette.color)
+                    .foregroundStyle(tint ?? accentColor)
                     .frame(width: 23)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {

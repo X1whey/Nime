@@ -98,7 +98,7 @@ struct GlassCard<Content: View>: View {
             content
                 .padding(inset)
                 .glassEffect(
-                    .clear.tint(themeManager.theme.color.opacity(surface.themeTintOpacity * (1 - glassTransparency * 0.75))),
+                    .clear.tint(themeManager.accentColor.opacity(surface.themeTintOpacity * (1 - glassTransparency * 0.75))),
                     in: shape
                 )
         } else {
@@ -106,12 +106,12 @@ struct GlassCard<Content: View>: View {
                 .padding(inset)
                 .background(surface.material.opacity(1 - glassTransparency * 0.58), in: shape)
                 .overlay {
-                    shape.fill(themeManager.theme.color.opacity(colorScheme == .dark ? 0.045 : 0.03))
+                    shape.fill(themeManager.accentColor.opacity(colorScheme == .dark ? 0.045 : 0.03))
                         .allowsHitTesting(false)
                 }
                 .overlay {
                     shape.strokeBorder(
-                        themeManager.theme.color.opacity(colorScheme == .dark ? 0.24 : 0.18),
+                        themeManager.accentColor.opacity(colorScheme == .dark ? 0.24 : 0.18),
                         lineWidth: 0.65
                     )
                     .allowsHitTesting(false)

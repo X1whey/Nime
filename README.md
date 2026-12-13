@@ -1,103 +1,81 @@
-# Обои PosterBoard — приложение для iOS
+# Nime
 
-Ставит обои (`.tendies`-архивы) прямо в хранилище PosterBoard, без джейлбрейка, без
-подписки разработчика и без 99 $.
+**RU:** Установка совместимых динамических обоев в PosterBoard на поддерживаемых версиях iOS. Настрой внешний вид приложения: выбери палитру или задай собственный цвет.
 
-Для доступа к контейнеру использует несколько маршрутов. На iOS 27.2 старый путь через
-VoiceShortcuts/MCM может не отвечать; там приложение пробует class-7 App Group symlink
-по подходу KAMUI. Этот маршрут требует entitlement `group.com.zaka.wallpapersetter`,
-который часто недоступен при бесплатной подписи. Целевой app target теперь не запрашивает
-App Group, чтобы поддержать бесплатную подпись; на iOS 27.2 class-7 маршрут при этом
-недоступен. Для PosterBoard на iOS 27.3+ выбирается Legacy без App Group.
+**EN:** Install compatible animated wallpapers into PosterBoard on supported iOS versions. Make the app yours with built-in palettes or a custom interface color.
 
-## Что внутри
+> **Важно / Important:** Nime использует публичные, зависящие от версии iOS механизмы доступа. Совместимость может измениться после обновления системы; приложение не гарантирует работу на каждом устройстве. / Nime relies on public, iOS-version-dependent access mechanisms. Compatibility may change with system updates; operation is not guaranteed on every device.
 
-```
-WallpaperSetter/
-  project.yml                     — спека для XcodeGen
-  Hotd0g/
-    Hotd0gShim.h / .m             — базовый движок hotd0g (GPLv3)
-    KamuiPosterBoardAccess.m      — iOS 27.2 class-7 App Group путь (адаптация KAMUI)
-    KAMUI-NOTICE.txt              — уведомление о лицензии MIT
-    LICENSE.upstream.txt
-  WallpaperSetter/
-    WallpaperSetterApp.swift      — точка входа
-    ContentView.swift             — интерфейс
-    Engine.swift                  — обёртка над движком (grant / grantByInode)
-    Posterboard.swift             — пути PosterBoard, провайдеры, версии структуры
-    Installer.swift               — установка .tendies, чистка галереи
-    ZipExtractor.swift            — свой мини-unzip (store + deflate)
-    Info.plist                    — тип файла .tendies, шаринг документов
-    WallpaperSetter-Bridging-Header.h
-  .github/workflows/build.yml     — сборка unsigned .ipa на бесплатном macOS-раннере
-```
+---
 
-## Сборка
+## Возможности / Features
 
-### Вариант 1: свой Mac (Xcode)
+- Установка `.tendies`-архивов с дескрипторами обоев в PosterBoard.
+- Очистка только записей, отслеживаемых собственным manifest приложения; неизвестные и системные элементы не удаляются.
+- Четыре готовые темы и системный ColorPicker для собственного оттенка.
+- Регулировка яркости акцентного цвета; настройка сохраняется и применяется по всему интерфейсу и фону.
+- Русский интерфейс, журнал состояния движка и понятные статусы.
 
-```bash
+- Install `.tendies` archives containing wallpaper descriptors into PosterBoard.
+- Reset only entries tracked by the app-owned manifest; unknown and system entries are left untouched.
+- Four built-in themes plus the native system color picker for a custom accent.
+- Adjust custom accent brightness; the choice persists and is used throughout the interface and background.
+- Russian-language UI, engine status, and an operation log.
+
+## Совместимость и ограничения / Compatibility & limitations
+
+- Требуется iPhone/iPad и версия iOS, на которой поддерживается используемый маршрут доступа PosterBoard. Доступность зависит от версии системы и подписи приложения; гарантии для всех версий нет.
+- Проект рассчитан на iOS 15.0+ на уровне deployment target, но это не означает, что эксплойт/маршрут PosterBoard работает на каждой версии.
+- Маршрут class-7 требует entitlement `group.com.zaka.wallpapersetter` и недоступен при бесплатной подписи, если entitlement не выдан. На iOS 27.3+ предусмотрен Legacy-маршрут.
+- Бесплатная подпись Apple ID обычно истекает через 7 дней и требует повторной установки/подписи. Nime не предоставляет подпись, сертификаты или установочный сервис.
+- Поддерживаются архивы дескрипторов `.tendies`, не полный дамп контейнера PosterBoard с базой данных.
+- PosterBoard ограничивает число дескрипторов (ориентировочно около 10); фактическое поведение зависит от системы.
+- Очистка не удаляет старые элементы, добавленные до manifest-функции.
+
+- Requires an iPhone/iPad and an iOS version where the selected PosterBoard access route is supported. Availability depends on the OS version and signing; universal compatibility is not promised.
+- The deployment target is iOS 15.0+, but that does not imply the PosterBoard access method works on every release.
+- The class-7 route requires the `group.com.zaka.wallpapersetter` entitlement, which is unavailable with free signing unless granted. A Legacy route is used on iOS 27.3+.
+- Free Apple ID signing typically expires after 7 days and must be renewed. Nime does not provide signing, certificates, or an installation service.
+- Supports `.tendies` descriptor archives, not a complete PosterBoard container dump with its database.
+- PosterBoard limits the number of descriptors (approximately 10); actual behavior depends on iOS.
+- Reset does not remove legacy entries installed before manifest tracking was introduced.
+
+## Быстрый старт / Quick start
+
+1. Открой Nime и нажми **Подключить движок**. Проверь статус и журнал.
+2. Выбери совместимый `.tendies`-архив и нажми **Установить в PosterBoard**.
+3. При необходимости открой PosterBoard и обнови галерею обоев. Иногда кэш обновляется не сразу.
+4. В разделе кастомизации выбери пресет или **Свой** цвет; дополнительный ползунок задаёт его яркость.
+
+1. Open Nime and tap **Connect engine**; check the status and log.
+2. Choose a compatible `.tendies` archive and tap **Install in PosterBoard**.
+3. If needed, open PosterBoard and refresh the wallpaper gallery. Cache updates may take time.
+4. In Customization, select a preset or **Custom** color; the additional slider controls its brightness.
+
+## Сборка / Build
+
+Требуются macOS, Xcode и XcodeGen. В репозитории настроен GitHub Actions workflow для unsigned-сборки IPA, unit-тестов и UI-проверки в симуляторе.
+
+Requires macOS, Xcode, and XcodeGen. The repository includes a GitHub Actions workflow for an unsigned IPA build, unit tests, and a simulator UI check.
+
+```sh
 brew install xcodegen
-cd WallpaperSetter
 xcodegen generate
 open WallpaperSetter.xcodeproj
 ```
 
-Дальше: подключить iPhone и выбрать Personal Team в Signing & Capabilities для бесплатной
-подписи. Проект не запрашивает App Groups. На iOS 27.2 class-7 маршрут недоступен без
-группы; на iOS 27.3+ PosterBoard использует Legacy.
+Для локальной сборки выбери схему `WallpaperSetter` и настрой подпись в Xcode. Bundle ID намеренно сохранён (`com.zaka.wallpapersetter`) для совместимости существующих установок; отображаемое имя и имя продукта — **Nime**, версия — **1.0 (1)**. CI создаёт unsigned IPA: для установки на устройство потребуется подходящая подпись. Артефакт CI называется `Nime-unsigned.ipa`.
 
-### Вариант 2: без Mac (облако)
+For a local build, select the `WallpaperSetter` scheme and configure signing in Xcode. The bundle ID is intentionally retained (`com.zaka.wallpapersetter`) to preserve compatibility with existing installs; the product and display name are **Nime**, version **1.0 (1)**. CI produces an unsigned IPA; device installation requires suitable signing. The CI artifact is named `Nime-unsigned.ipa`.
 
-Залей проект в свой репозиторий на GitHub → вкладка Actions → `build-unsigned-ipa` → Run.
-Через пару минут в артефактах появится `WallpaperSetter-unsigned.ipa`.
+## Приватность / Privacy
 
-### Вариант 3: без сборки вообще
+Приложение предназначено для локальной обработки выбранных архивов; не добавляйте в них личные данные. Аналитика и сетевой сервис установки не заявлены. Механизмы доступа PosterBoard затрагивают системные компоненты и могут перестать работать после обновления iOS.
 
-Попроси собрать того, у кого есть Mac (пункт 1 — 3 минуты), и передай себе готовый `.ipa`.
+The app is intended to process archives selected by the user locally; do not include personal data in them. No analytics or network-based installation service is claimed. PosterBoard access mechanisms interact with system components and may stop working after iOS updates.
 
-## Установка без подписки разработчика (99 $ не нужны)
+## Лицензия / License
 
-| Способ | Что нужно | Срок жизни |
-|---|---|---|
-| **Sideloadly** (Windows/Mac) | свой Apple ID, кабель | 7 дней, потом переподписать |
-| **AltStore / SideStore** | свой Apple ID, Wi-Fi | 7 дней, обновляется автоматически |
-| **TrollStore** | iOS, уязвимая под TrollStore | навсегда, подпись не нужна |
+В составе проекта есть движок Hotd0g, лицензированный GPLv3, и адаптация KAMUI с уведомлением MIT. См. `WallpaperSetter/Hotd0g/LICENSE.upstream.txt` и `WallpaperSetter/Hotd0g/KAMUI-NOTICE.txt`. Распространяемые сборки должны соблюдать применимые условия исходных лицензий; включайте исходный код и уведомления, как того требуют лицензии.
 
-Ограничения бесплатного Apple ID: до 3 приложений одновременно, профиль живёт 7 дней,
-и App Groups могут быть недоступны. Для iOS 27.2 нужен подписанный профиль, который
-разрешает `group.com.zaka.wallpapersetter`; без него приложение покажет причину в журнале.
-
-Sideloadly: перетащил `.ipa` → ввёл Apple ID → ввёл пароль приложения (app-specific
-password, если включена двухфакторка) → Install. Дальше на телефоне
-Настройки → Основные → VPN и управление устройством → доверять профилю.
-
-## Как пользоваться
-
-1. Запустить приложение → **Подключить движок** (в журнале должно появиться, что канал открыт).
-2. **Выбрать .tendies** — архив с дескрипторами обоев.
-3. **Установить в PosterBoard** — приложение ищет активный контейнер PosterBoard, затем
-   копирует дескриптор и запрашивает обновление кэша.
-4. При желании нажать **Открыть PosterBoard**, закрыть его через переключатель приложений
-   и открыть галерею обоев на экране блокировки. Полная перезагрузка устройства не нужна;
-   если кэш не обновился, может потребоваться респринг SpringBoard.
-5. **Очистить галерею** — удаляет только дескрипторы, записанные этим приложением и перечисленные в его manifest; системные и неизвестные записи не затрагиваются. Старые дескрипторы, установленные до введения manifest, автоматически не удаляются.
-
-Лимит: PosterBoard держит примерно 10 дескрипторов, приложение про это предупреждает.
-
-## Что важно знать
-
-- Эксплойт публичный и не патчен на момент публикации: обновление iOS может его закрыть.
-  Перед обновлением системы проверь статус репозитория hotd0g.
-- Работает только с архивами дескрипторов. Полный дамп контейнера PosterBoard (с базой
-  `PBFPosterExtensionDataStoreSQLiteDatabase.sqlite3`) не поддерживается — он требует
-  сброса всех обоев и правки базы.
-- Ключи, пароли и Health не затрагиваются: доступ только к файлам в `/var/mobile/Library`,
-  `/var/mobile/Media` и контейнерам приложений.
-- Первый запуск после установки может быть медленным: маршрут через inode строит карту
-  путей (несколько секунд, иногда до ~10).
-
-## Лицензия
-
-Движок `Hotd0g` — GPLv3 (© Simon Münch / lostfnm). Приложение, которое его линкует,
-распространяется на тех же условиях: если раздаёшь сборку — раздавай с исходниками.
+This project includes the Hotd0g engine under GPLv3 and a KAMUI adaptation with an MIT notice. See `WallpaperSetter/Hotd0g/LICENSE.upstream.txt` and `WallpaperSetter/Hotd0g/KAMUI-NOTICE.txt`. Distributed builds must comply with the applicable upstream license terms; include source and notices as required.

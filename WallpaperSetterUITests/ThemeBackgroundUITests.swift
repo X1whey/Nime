@@ -10,7 +10,7 @@ final class ThemeBackgroundUITests: XCTestCase {
 
         let tabBar = app.tabBars.firstMatch
         XCTAssertTrue(tabBar.waitForExistence(timeout: 10), "The app tab bar should appear with accessibility text enabled")
-        XCTAssertTrue(app.staticTexts["AETHER"].exists, "The brand title should remain visible in the adaptive header")
+        XCTAssertTrue(app.staticTexts["NIME"].exists, "The brand title should remain visible in the adaptive header")
 
         tapTab(2, in: tabBar)
         let customizationTab = app.segmentedControls.buttons["Кастомизация"]
@@ -25,6 +25,35 @@ final class ThemeBackgroundUITests: XCTestCase {
             app.scrollViews.firstMatch.swipeUp()
         }
         XCTAssertTrue(textScaleSlider.isHittable, "The text scale slider should remain reachable with accessibility text")
+    }
+
+    @MainActor
+    func testCustomAccentPickerAndBrightnessControlAreAvailable() throws {
+        let app = XCUIApplication()
+        app.launch()
+        let tabBar = app.tabBars.firstMatch
+        XCTAssertTrue(tabBar.waitForExistence(timeout: 10))
+        tapTab(2, in: tabBar)
+
+        let customizationTab = app.segmentedControls.buttons["Кастомизация"]
+        XCTAssertTrue(customizationTab.waitForExistence(timeout: 5))
+        customizationTab.tap()
+
+        let ownColor = app.segmentedControls.buttons["Свой"]
+        for _ in 0..<5 where !ownColor.isHittable {
+            app.scrollViews.firstMatch.swipeUp()
+        }
+        XCTAssertTrue(ownColor.isHittable)
+        ownColor.tap()
+
+        let picker = app.descendants(matching: .any)
+            .matching(identifier: "custom-accent-color-picker").firstMatch
+        XCTAssertTrue(picker.waitForExistence(timeout: 5), "The native custom color picker should appear")
+        let brightness = app.sliders["custom-accent-brightness-slider"]
+        XCTAssertTrue(brightness.waitForExistence(timeout: 5), "Custom accent should expose its brightness slider")
+        let oldValue = brightness.value as? String
+        brightness.adjust(toNormalizedSliderPosition: 0.45)
+        XCTAssertNotEqual(brightness.value as? String, oldValue, "Brightness slider should update custom accent tone")
     }
 
     @MainActor

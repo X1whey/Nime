@@ -5,6 +5,7 @@ struct GlassNavigation: View {
     let title: String
     let subtitle: String
     let isBusy: Bool
+    var isReady = false
     var tint: Color = .accentColor
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -77,12 +78,12 @@ struct GlassNavigation: View {
     private var statusIndicator: some View {
         HStack(spacing: 6) {
             Circle()
-                .fill(isBusy ? Color.orange : Color.green)
+                .fill(isBusy ? Color.orange : (isReady ? Color.green : Color.red.opacity(0.85)))
                 .frame(width: 7, height: 7)
                 .accessibilityHidden(true)
-            Text(isBusy ? "В РАБОТЕ" : "ГОТОВО")
+            Text(isBusy ? "В РАБОТЕ" : (isReady ? "ПОДКЛЮЧЁН" : "НЕ ПОДКЛЮЧЁН"))
                 .nimeFont(size: 9, weight: .bold, design: .rounded)
-                .foregroundStyle(isBusy ? Color.orange : readableStatusColor)
+                .foregroundStyle(isBusy ? Color.orange : (isReady ? readableStatusColor : Color.red.opacity(0.88)))
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
         }
