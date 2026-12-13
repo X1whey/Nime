@@ -33,8 +33,8 @@ enum ZipExtractor {
 
     /// Fully validate type, ZIP bounds, safe relative paths, decompression, and every CRC
     /// before the picker result becomes an imported app-owned file.
-    static func validate(archive: URL, allowedExtensions: Set<String> = ["tendies"]) throws {
-        let (data, entries) = try checkedArchive(archive, allowedExtensions: allowedExtensions)
+    static func validate(archive: URL) throws {
+        let (data, entries) = try checkedArchive(archive)
         for entry in entries {
             let name = entry.name.replacingOccurrences(of: "\\", with: "/")
             if name.isEmpty || name.hasPrefix("__MACOSX/") || name.hasSuffix("/") { continue }
@@ -46,8 +46,8 @@ enum ZipExtractor {
         }
     }
 
-    static func extract(archive: URL, to destination: URL, allowedExtensions: Set<String> = ["tendies"]) throws -> (entryNames: [String], extractedCount: Int) {
-        let (data, entries) = try checkedArchive(archive, allowedExtensions: allowedExtensions)
+    static func extract(archive: URL, to destination: URL) throws -> (entryNames: [String], extractedCount: Int) {
+        let (data, entries) = try checkedArchive(archive)
         let fm = FileManager.default
         try fm.createDirectory(at: destination, withIntermediateDirectories: true)
         var extractedCount = 0
@@ -100,10 +100,9 @@ enum ZipExtractor {
         }
     }
 
-    private static func checkedArchive(_ archive: URL, allowedExtensions: Set<String>) throws -> (Data, [Entry]) {
-        let normalizedExtensions = Set(allowedExtensions.map { $0.lowercased() })
-        guard normalizedExtensions.contains(archive.pathExtension.lowercased()) else {
-            throw ZipError.unsupportedType(normalizedExtensions.sorted().map { ".\($0)" }.joined(separator: ", "))
+    private static func checkedArchive(_ archive: URL) throws -> (Data, [Entry]) {
+        guard archive.pathExtension.lowercased() == "tendies" else {
+            throw ZipError.unsupportedType(".tendies")
         }
         let data = try Data(contentsOf: archive, options: .mappedIfSafe)
         guard data.count <= maximumExpandedBytes else {

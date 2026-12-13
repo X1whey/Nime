@@ -367,10 +367,6 @@ NSDictionary *hd_connect(void) {
               @"shortcutCount": count ?: @(-1) };
 }
 
-BOOL hd_release_scope(int64_t handle) {
-    return handle >= 0 && sandbox_extension_release(handle) == 0;
-}
-
 NSDictionary *hd_grant(NSString *path) {
     if (!gProxy) {
         NSDictionary *c = hd_connect();

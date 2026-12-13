@@ -32,7 +32,6 @@ void hd_set_logger(void (^log)(NSString *line));
 
 NSDictionary *hd_connect(void);
 NSDictionary *hd_grant(NSString *path);         // the bug: resolve a caller bookmark -> scope
-BOOL hd_release_scope(int64_t handle);
 
 NSDictionary *hd_status(NSString *path);
 NSDictionary *hd_list(NSString *path);
