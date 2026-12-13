@@ -9,9 +9,16 @@ final class AppModel: ObservableObject {
     @Published var importedName: String?
     @Published var summary = ""
     @Published var showRefreshHelp = false
+    @Published var passcodeThemeName: String?
+    @Published var passcodeThemeAssetCount = 0
+    @Published var passcodeThemeBusy = false
+    @Published var passcodeThemeSummary = ""
+    @Published var hasPasscodeThemeBackup = false
 
     private var importedURL: URL?
+    private var passcodeThemeURL: URL?
     private lazy var installer = Installer { [weak self] line in self?.append(line) }
+    private lazy var passcodeThemeInstaller = PasscodeThemeInstaller { [weak self] line in self?.append(line) }
 
     init() {
         UserDefaults.standard.register(defaults: ["saveLogs": true])
@@ -20,7 +27,14 @@ final class AppModel: ObservableObject {
         if UserDefaults.standard.bool(forKey: "saveLogs") {
             logText = UserDefaults.standard.string(forKey: "savedLogs") ?? ""
         }
+        let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let savedTheme = documents.appendingPathComponent("PasscodeThemes/selected.passthm")
+        if FileManager.default.fileExists(atPath: savedTheme.path) {
+            passcodeThemeURL = savedTheme
+            passcodeThemeName = UserDefaults.standard.string(forKey: "selectedPasscodeThemeName") ?? savedTheme.lastPathComponent
+        }
         append("WallpaperSetter build \(build)")
+        DispatchQueue.main.async { self.hasPasscodeThemeBackup = self.passcodeThemeInstaller.hasBackup }
     }
 
     func append(_ line: String) {
@@ -113,8 +127,101 @@ final class AppModel: ObservableObject {
         }
     }
 
+    func takePasscodeTheme(file url: URL) {
+        guard !busy, !passcodeThemeBusy else { return }
+        passcodeThemeBusy = true
+        passcodeThemeSummary = "Проверяю архив .passthm…"
+
+        DispatchQueue.global(qos: .userInitiated).async {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            let fileManager = FileManager.default
+            let documents = fileManager.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            let themeDirectory = documents.appendingPathComponent("PasscodeThemes", isDirectory: true)
+            let staging = themeDirectory.appendingPathComponent(".import-\(UUID().uuidString).passthm")
+            let validation = fileManager.temporaryDirectory.appendingPathComponent("passthm-check-\(UUID().uuidString)", isDirectory: true)
+
+            do {
+                try fileManager.createDirectory(at: themeDirectory, withIntermediateDirectories: true)
+                try fileManager.copyItem(at: url, to: staging)
+                let assets = try PasscodeThemePackage.read(archive: staging, to: validation)
+                try? fileManager.removeItem(at: validation)
+                let destination = themeDirectory.appendingPathComponent("selected.passthm")
+                if fileManager.fileExists(atPath: destination.path) { try fileManager.removeItem(at: destination) }
+                try fileManager.moveItem(at: staging, to: destination)
+                DispatchQueue.main.async {
+                    self.passcodeThemeBusy = false
+                    self.passcodeThemeURL = destination
+                    self.passcodeThemeName = url.lastPathComponent
+                    UserDefaults.standard.set(url.lastPathComponent, forKey: "selectedPasscodeThemeName")
+                    self.passcodeThemeAssetCount = assets.count
+                    self.passcodeThemeSummary = "Архив проверен · подготовлено клавиш: \(assets.count)"
+                    self.append(".passthm принят: \(url.lastPathComponent), клавиш: \(assets.count)")
+                }
+            } catch {
+                try? fileManager.removeItem(at: staging)
+                try? fileManager.removeItem(at: validation)
+                DispatchQueue.main.async {
+                    self.passcodeThemeBusy = false
+                    self.passcodeThemeSummary = "Не удалось открыть .passthm: \(error.localizedDescription)"
+                    self.append(".passthm не принят: \(error.localizedDescription)")
+                }
+            }
+        }
+    }
+
+    func applyPasscodeTheme() {
+        guard !busy, !passcodeThemeBusy, let archive = passcodeThemeURL else { return }
+        passcodeThemeBusy = true
+        passcodeThemeSummary = "Создаю резервную копию и проверяю доступ к клавиатуре…"
+        DispatchQueue.global(qos: .userInitiated).async {
+            do {
+                let report = try self.passcodeThemeInstaller.apply(archive: archive)
+                DispatchQueue.main.async {
+                    self.passcodeThemeBusy = false
+                    self.hasPasscodeThemeBackup = true
+                    self.passcodeThemeSummary = "Записано клавиш: \(report.filesWritten) · каталоги: \(report.directories.joined(separator: ", ")). Перезагрузи устройство для обновления клавиатуры."
+                }
+            } catch {
+                DispatchQueue.main.async {
+                    self.passcodeThemeBusy = false
+                    self.hasPasscodeThemeBackup = self.passcodeThemeInstaller.hasBackup
+                    self.passcodeThemeSummary = error.localizedDescription
+                    self.append("применение .passthm не удалось: \(error.localizedDescription)")
+                }
+            }
+        }
+    }
+
+    func revertPasscodeTheme() {
+        guard !busy, !passcodeThemeBusy else { return }
+        passcodeThemeBusy = true
+        passcodeThemeSummary = "Восстанавливаю исходные изображения клавиатуры…"
+        DispatchQueue.global(qos: .userInitiated).async {
+            do {
+                let report = try self.passcodeThemeInstaller.revert()
+                DispatchQueue.main.async {
+                    self.passcodeThemeBusy = false
+                    self.hasPasscodeThemeBackup = self.passcodeThemeInstaller.hasBackup
+                    if report.directoriesStillPending.isEmpty {
+                        self.passcodeThemeSummary = "Стандартная клавиатура восстановлена · файлов: \(report.filesRestored). Перезагрузи устройство для обновления."
+                    } else {
+                        self.passcodeThemeSummary = "Откат частичный. Восстановлено: \(report.directoriesRestored.joined(separator: ", ")). Нет доступа к: \(report.directoriesStillPending.joined(separator: ", ")). Повтори позже."
+                    }
+                }
+            } catch {
+                DispatchQueue.main.async {
+                    self.passcodeThemeBusy = false
+                    self.hasPasscodeThemeBackup = self.passcodeThemeInstaller.hasBackup
+                    self.passcodeThemeSummary = error.localizedDescription
+                    self.append("откат .passthm не удался: \(error.localizedDescription)")
+                }
+            }
+        }
+    }
+
     func install(openPosterBoardAfterward: Bool, engine: InstallEngine) {
-        guard !busy, let archive = importedURL else { return }
+        guard !busy, !passcodeThemeBusy, let archive = importedURL else { return }
         busy = true
         status = "устанавливаю…"
         summary = "Проверяю архив и хранилище PosterBoard…"
@@ -142,7 +249,7 @@ final class AppModel: ObservableObject {
     }
 
     func reset(engine: InstallEngine) {
-        guard !busy else { return }
+        guard !busy, !passcodeThemeBusy else { return }
         busy = true
         status = "очищаю галерею…"
         DispatchQueue.global(qos: .userInitiated).async {
@@ -185,6 +292,7 @@ struct ContentView: View {
     @StateObject private var model = AppModel()
     @StateObject private var themeManager = ThemeManager()
     @State private var showImporter = false
+    @State private var showPasscodeThemeImporter = false
     @State private var selectedTab: MainTab = .home
     @State private var settingsSection: SettingsSection = .general
     @State private var showResetConfirmation = false
@@ -281,6 +389,19 @@ struct ContentView: View {
             }
             .ignoresSafeArea()
         }
+        .sheet(isPresented: $showPasscodeThemeImporter) {
+            TendiesDocumentPicker { selection in
+                showPasscodeThemeImporter = false
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                    switch selection {
+                    case .selected(let url): model.takePasscodeTheme(file: url)
+                    case .failed(let error): model.passcodeThemeSummary = "Не удалось открыть файл: \(error.localizedDescription)"
+                    case .cancelled: break
+                    }
+                }
+            }
+            .ignoresSafeArea()
+        }
         .alert("Открыть Wallpaper Studio", isPresented: $model.showRefreshHelp) {
             Button("Открыть PosterBoard") {
                 haptic(.light)
@@ -307,10 +428,14 @@ struct ContentView: View {
             guard !summary.isEmpty else { return }
             UIAccessibility.post(notification: .announcement, argument: summary)
         }
+        .onChange(of: model.passcodeThemeSummary) { summary in
+            guard !summary.isEmpty else { return }
+            UIAccessibility.post(notification: .announcement, argument: summary)
+        }
     }
 
     private var header: some View {
-        GlassNavigation(title: "AETHER", subtitle: "Wallpaper Studio", isBusy: model.busy, tint: palette.color)
+        GlassNavigation(title: "AETHER", subtitle: "Wallpaper Studio", isBusy: model.busy || model.passcodeThemeBusy, tint: palette.color)
     }
 
     private var homeScreen: some View {
@@ -356,8 +481,8 @@ struct ContentView: View {
                     .frame(maxWidth: .infinity, minHeight: 66)
                     .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                 }
-                .disabled(model.busy)
-                .opacity(model.busy ? 0.60 : 1)
+                .disabled(model.busy || model.passcodeThemeBusy)
+                .opacity(model.busy || model.passcodeThemeBusy ? 0.60 : 1)
 
                 HStack(alignment: .firstTextBaseline) {
                     Text("Мои обои")
@@ -438,8 +563,10 @@ struct ContentView: View {
                         .frame(maxWidth: .infinity, minHeight: 54)
                         .contentShape(Capsule())
                     }
-                    .disabled(model.busy)
+                    .disabled(model.busy || model.passcodeThemeBusy)
                 }
+
+                passcodeThemeCard
 
                 AdaptiveGlassContainer(spacing: 10) {
                     HStack(spacing: 10) {
@@ -483,6 +610,96 @@ struct ContentView: View {
         .nimeTransparentScrollSurface()
         .safeAreaInset(edge: .bottom, spacing: 0) {
             Color.clear.frame(height: bottomScrollClearance).accessibilityHidden(true)
+        }
+    }
+
+    private var passcodeThemeCard: some View {
+        GlassCard(surface: .featured) {
+            VStack(alignment: .leading, spacing: 12) {
+                settingHeading("КЛАВИАТУРА КОД-ПАРОЛЯ", symbol: "circle.grid.3x3.fill")
+                Text("Тема .passthm меняет только изображения цифровых клавиш. Код-пароль и настройки защиты не меняются. Перед установкой сохраняется резервная копия; применение зависит от доступности системного кэша на этой версии iOS.")
+                    .nimeFont(size: 12, weight: .medium, design: .rounded)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                if let themeName = model.passcodeThemeName {
+                    HStack(spacing: 8) {
+                        Image(systemName: "keyboard")
+                            .foregroundStyle(palette.color)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(themeName)
+                                .nimeFont(size: 13, weight: .semibold, design: .rounded)
+                                .foregroundStyle(.primary)
+                                .lineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
+                            if model.passcodeThemeAssetCount > 0 {
+                                Text("Клавиш подготовлено: \(model.passcodeThemeAssetCount)")
+                                    .nimeFont(size: 10, weight: .medium, design: .rounded)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        Spacer(minLength: 0)
+                    }
+                }
+
+                GlassButton {
+                    haptic(.light)
+                    showPasscodeThemeImporter = true
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "folder.badge.plus")
+                            .accessibilityHidden(true)
+                        Text(model.passcodeThemeName == nil ? "Выбрать .passthm" : "Выбрать другую тему")
+                            .nimeFont(size: 13, weight: .semibold, design: .rounded)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 46)
+                }
+                .disabled(model.busy || model.passcodeThemeBusy)
+                .accessibilityIdentifier("choose-passthm-button")
+
+                if model.passcodeThemeName != nil {
+                    GlassButton(prominent: true) {
+                        haptic(.medium)
+                        model.applyPasscodeTheme()
+                    } label: {
+                        HStack(spacing: 8) {
+                            if model.passcodeThemeBusy { ProgressView() }
+                            else { Image(systemName: "checkmark.shield.fill").accessibilityHidden(true) }
+                            Text(model.passcodeThemeBusy ? "Обработка…" : "Применить клавиатуру")
+                                .nimeFont(size: 13, weight: .semibold, design: .rounded)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                    }
+                    .disabled(model.busy || model.passcodeThemeBusy)
+                    .accessibilityIdentifier("apply-passthm-button")
+                }
+
+                if model.hasPasscodeThemeBackup {
+                    GlassButton {
+                        haptic(.light)
+                        model.revertPasscodeTheme()
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "arrow.uturn.backward")
+                                .accessibilityHidden(true)
+                            Text(model.passcodeThemeBusy ? "Восстанавливаю…" : "Вернуть стандартную клавиатуру")
+                                .nimeFont(size: 12, weight: .semibold, design: .rounded)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 46)
+                    }
+                    .disabled(model.busy || model.passcodeThemeBusy)
+                    .accessibilityIdentifier("revert-passthm-button")
+                }
+
+                if !model.passcodeThemeSummary.isEmpty {
+                    Text(model.passcodeThemeSummary)
+                        .nimeFont(size: 11, weight: .medium, design: .rounded)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("passcode-theme-status")
+                }
+            }
         }
     }
 
@@ -896,7 +1113,7 @@ struct ContentView: View {
             .frame(maxWidth: .infinity)
             .frame(minHeight: 46)
         }
-        .disabled(model.busy)
+        .disabled(model.busy || model.passcodeThemeBusy)
     }
 
     private func haptic(_ style: UIImpactFeedbackGenerator.FeedbackStyle) {

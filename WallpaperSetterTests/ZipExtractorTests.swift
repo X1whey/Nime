@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 @testable import WallpaperSetter
 
 final class ZipExtractorTests: XCTestCase {
@@ -13,6 +14,35 @@ final class ZipExtractorTests: XCTestCase {
         XCTAssertEqual(result.extractedCount, 1)
         XCTAssertEqual(try Data(contentsOf: destination.appendingPathComponent("descriptor.txt")),
                        Data("wallpaper descriptor".utf8))
+    }
+
+    func testPasscodeThemeExtensionMustBeExplicitlyAllowed() throws {
+        let passcodeArchive = try makeArchive(payload: Data("keycap".utf8), fileExtension: "passthm")
+        defer { try? FileManager.default.removeItem(at: passcodeArchive) }
+
+        XCTAssertThrowsError(try ZipExtractor.validate(archive: passcodeArchive))
+        XCTAssertNoThrow(try ZipExtractor.validate(archive: passcodeArchive, allowedExtensions: ["passthm"]))
+    }
+
+    @MainActor
+    func testPassthmPackageExpandsKeycapsForMultipleLocalesAndBoldStyles() throws {
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 2, height: 2))
+        let png = renderer.image { context in
+            context.cgContext.setFillColor(UIColor.systemTeal.cgColor)
+            context.cgContext.fill(CGRect(x: 0, y: 0, width: 2, height: 2))
+        }.pngData()!
+        let archive = try makeArchive(payload: png, fileName: "en-2-A B C--white.png", fileExtension: "passthm")
+        defer { try? FileManager.default.removeItem(at: archive) }
+        let destination = FileManager.default.temporaryDirectory.appendingPathComponent("passthm-test-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: destination) }
+
+        let assets = try PasscodeThemePackage.read(archive: archive, to: destination)
+        let names = Set(assets.map(\.name))
+        XCTAssertTrue(names.contains("en-2-A B C--white.png"))
+        XCTAssertTrue(names.contains("other-2-A B C--white.png"))
+        XCTAssertTrue(names.contains("ru-2-А Б В Г--white.png"))
+        XCTAssertTrue(names.contains("ru-2-А Б В Г--white-bold.png"))
+        XCTAssertLessThan(assets.count, 2_000)
     }
 
     func testCorruptPayloadFailsCRCValidation() throws {
@@ -43,8 +73,8 @@ final class ZipExtractorTests: XCTestCase {
         XCTAssertThrowsError(try ZipExtractor.validate(archive: wrongType))
     }
 
-    private func makeArchive(payload: Data) throws -> URL {
-        let name = Data("descriptor.txt".utf8)
+    private func makeArchive(payload: Data, fileName: String = "descriptor.txt", fileExtension: String = "tendies") throws -> URL {
+        let name = Data(fileName.utf8)
         let checksum = crc32(payload)
         var zip = Data()
 
@@ -76,7 +106,7 @@ final class ZipExtractorTests: XCTestCase {
         append32(directorySize, to: &zip); append32(directoryOffset, to: &zip)
         append16(0, to: &zip)
 
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("valid-\(UUID().uuidString).tendies")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("valid-\(UUID().uuidString).\(fileExtension)")
         try zip.write(to: url, options: .atomic)
         return url
     }

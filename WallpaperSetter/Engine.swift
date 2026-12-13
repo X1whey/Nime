@@ -45,6 +45,11 @@ enum Engine {
         )
     }
 
+    static func releaseGrant(handle: Int64) {
+        guard handle >= 0 else { return }
+        _ = hd_release_scope(handle)
+    }
+
     /// Маршрут через LocalStorage + inode: работает там, где путь нельзя даже stat-нуть.
     static func grantByInode(path: String) -> GrantOutcome {
         let d = asDict(hd_fid_grant(path))

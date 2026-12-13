@@ -3,6 +3,21 @@ import UIKit
 
 final class ThemeBackgroundUITests: XCTestCase {
     @MainActor
+    func testPasscodeThemeEntryPointIsAvailableOnHomeScreen() throws {
+        let app = XCUIApplication()
+        app.launch()
+        XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 10))
+
+        let heading = app.staticTexts["КЛАВИАТУРА КОД-ПАРОЛЯ"]
+        for _ in 0..<5 where !heading.isHittable {
+            app.scrollViews.firstMatch.swipeUp()
+        }
+        XCTAssertTrue(heading.isHittable, "The passcode theme section should be reachable from Home")
+        XCTAssertTrue(app.buttons["choose-passthm-button"].exists, "The section should allow selecting a .passthm archive")
+        XCTAssertFalse(app.buttons["apply-passthm-button"].exists, "Applying should be unavailable until a valid theme is imported")
+    }
+
+    @MainActor
     func testSettingsRemainReachableAtAccessibilityTextSize() throws {
         let app = XCUIApplication()
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityM"]
