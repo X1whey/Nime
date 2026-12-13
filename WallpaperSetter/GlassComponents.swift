@@ -57,8 +57,10 @@ struct NIMEActivityRotation: ViewModifier {
 
     @ViewBuilder
     func body(content: Content) -> some View {
-        if #available(iOS 17.0, *) {
+        if #available(iOS 18.0, *) {
             content.symbolEffect(.rotate, options: .repeating, isActive: isActive && !reduceMotion)
+        } else if #available(iOS 17.0, *) {
+            content.symbolEffect(.pulse, options: .repeating, isActive: isActive && !reduceMotion)
         } else {
             content
         }
