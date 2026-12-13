@@ -160,9 +160,11 @@ extension View {
     @ViewBuilder
     func nimeTransparentScrollSurface() -> some View {
         if #available(iOS 16.0, *) {
-            self.scrollContentBackground(.hidden)
-        } else {
             self
+                .scrollContentBackground(.hidden)
+                .background(Color.clear, ignoresSafeAreaEdges: .all)
+        } else {
+            self.background(Color.clear, ignoresSafeAreaEdges: .all)
         }
     }
 
