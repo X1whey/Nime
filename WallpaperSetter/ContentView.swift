@@ -147,11 +147,13 @@ final class AppModel: ObservableObject {
         status = "очищаю галерею…"
         DispatchQueue.global(qos: .userInitiated).async {
             do {
-                try self.installer.reset(engine: engine)
+                let removed = try self.installer.reset(engine: engine)
                 DispatchQueue.main.async {
                     self.busy = false
                     self.status = "галерея очищена"
-                    self.summary = "Дескрипторы удалены. Открой галерею обоев заново; полная перезагрузка не нужна."
+                    self.summary = removed > 0
+                        ? "Удалено дескрипторов, установленных этим приложением: \(removed). Чужие и системные обои не затронуты. Открой PosterBoard заново."
+                        : "Нет записанных этим приложением дескрипторов для удаления. Чужие и системные обои не затронуты."
                 }
             } catch {
                 DispatchQueue.main.async {
@@ -291,14 +293,14 @@ struct ContentView: View {
         } message: {
             Text("После запуска закрой PosterBoard через переключатель приложений и открой галерею обоев на экране блокировки. Перезагрузка всего устройства не требуется")
         }
-        .confirmationDialog("Удалить все сторонние дескрипторы?", isPresented: $showResetConfirmation, titleVisibility: .visible) {
+        .confirmationDialog("Удалить обои, установленные приложением?", isPresented: $showResetConfirmation, titleVisibility: .visible) {
             Button("Очистить галерею", role: .destructive) {
                 haptic(.heavy)
                 model.reset(engine: installEngine)
             }
             Button("Отмена", role: .cancel) { }
         } message: {
-            Text("Это удалит сторонние дескрипторы обоев из поддерживаемых разделов PosterBoard")
+            Text("Будут удалены только дескрипторы, записанные этим приложением и сохранённые в его manifest. Системные и сторонние записи не из manifest останутся нетронутыми.")
         }
         .onChange(of: saveLogs) { enabled in
             if !enabled { UserDefaults.standard.removeObject(forKey: "savedLogs") }

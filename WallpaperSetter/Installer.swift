@@ -22,6 +22,12 @@ enum InstallEngine: String, CaseIterable, Identifiable {
     }
 }
 
+struct ManagedDescriptorRecord: Codable, Hashable {
+    let version: String
+    let provider: String
+    let folderName: String
+}
+
 /// Установка .tendies-архивов прямо в хранилище PosterBoard.
 final class Installer {
 
@@ -60,9 +66,17 @@ final class Installer {
         var descriptorsTotal: Int = 0
     }
 
+    private struct ManagedManifest: Codable {
+        var descriptors: [ManagedDescriptorRecord]
+    }
+
     private let log: (String) -> Void
     private let fm = FileManager.default
     private var kamuiAccessHandle: Int64?
+    private var managedManifestURL: URL {
+        fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("PosterBoardManagedDescriptors.plist")
+    }
 
     init(log: @escaping (String) -> Void) {
         self.log = log
@@ -116,6 +130,20 @@ final class Installer {
         }
         log("архив распакован")
 
+        let sources = descriptorSources(in: workRoot)
+        if sources.contains(where: { $0.lastPathComponent.lowercased() == "container" }) {
+            throw InstallError.containerDump
+        }
+        guard !sources.isEmpty else {
+            let preview = archivePreview(workRoot)
+            if containsConfigurations(in: workRoot) { throw InstallError.configurationsOnly }
+            throw InstallError.emptyArchive(preview)
+        }
+        let descriptors = sources.flatMap { source in descriptorDirs(in: source).map { (source, $0) } }
+        guard !descriptors.isEmpty else {
+            throw InstallError.failed("в архиве нет отдельных каталогов дескрипторов")
+        }
+
         let foundLiveStore = selectPosterBoardStoreRoot(engine: engine)
         defer { releaseKamuiAccess() }
         if !foundLiveStore && (engine == .class7 || (engine == .automatic && requiresModernAppGroupEscape)) {
@@ -130,56 +158,70 @@ final class Installer {
         }
         log("работаю в версии структуры \(version) (точка доступа: \(access))")
 
-        let sources = descriptorSources(in: workRoot)
-        if sources.contains(where: { $0.lastPathComponent.lowercased() == "container" }) {
-            throw InstallError.containerDump
-        }
-        guard !sources.isEmpty else {
-            let preview = archivePreview(workRoot)
-            if containsConfigurations(in: workRoot) { throw InstallError.configurationsOnly }
-            throw InstallError.emptyArchive(preview)
-        }
-
-        let existing = Posterboard.descriptorCount(version: version)
-        log("сейчас в системе дескрипторов: \(existing)")
-
-        for source in sources {
+        let oldManifest = try loadManagedDescriptors()
+        let existingDescriptors = Posterboard.descriptorCount(version: version)
+        var planned: [(source: URL, record: ManagedDescriptorRecord, destinationRoot: String)] = []
+        for (source, descriptor) in descriptors {
             let provider = providerID(for: source.path)
-            let destinationRoot = Posterboard.descriptorsRoot(version: version, provider: provider)
-            try ensureDirectory(destinationRoot)
-            log("целевая папка PosterBoard: \(destinationRoot)")
-
-            for descriptor in descriptorDirs(in: source) {
-                // Standalone .tendies packs need fresh identities to avoid collisions
-                // with stock descriptors and previously imported packs. Keep every
-                // identifier-bearing file in sync, as KAMUI's PosterBoard importer does.
-                let folderName = UUID().uuidString.uppercased()
-                let wallpaperID = Int.random(in: 10_000...99_999)
-                try rewriteDescriptorIdentity(at: descriptor, wallpaperID: wallpaperID)
-                let destinationURL = URL(fileURLWithPath: destinationRoot + "/" + folderName, isDirectory: true)
-                let destination = destinationURL.path
-                guard !fm.fileExists(atPath: destination) else {
-                    throw InstallError.failed("дескриптор \(folderName) уже установлен; повторное копирование не выполнялось")
-                }
-                try fm.copyItem(at: descriptor, to: destinationURL)
-                let marker = destinationURL.appendingPathComponent("com.apple.posterkit.provider.descriptor.identifier")
-                let versions = URL(fileURLWithPath: destination + "/versions", isDirectory: true)
-                guard fm.fileExists(atPath: marker.path), fm.fileExists(atPath: versions.path) else {
-                    throw InstallError.failed("дескриптор скопирован неполностью: \(destination)")
-                }
-                report.installed += 1
-                if !report.providers.contains(provider) { report.providers.append(provider) }
-                log("дескриптор установлен с новым согласованным ID \(wallpaperID): \(destination)")
+            let folderName = UUID().uuidString.uppercased()
+            let wallpaperID = Int.random(in: 10_000...99_999)
+            try rewriteDescriptorIdentity(at: descriptor, wallpaperID: wallpaperID)
+            let record = ManagedDescriptorRecord(version: version, provider: provider, folderName: folderName)
+            guard Self.managedDestination(for: record, storeRoot: Posterboard.activeStoreRoot) != nil else {
+                throw InstallError.failed("создан небезопасный идентификатор дескриптора")
+            }
+            planned.append((source, record, Posterboard.descriptorsRoot(version: version, provider: provider)))
+        }
+        let newRecords = planned.map(\.record)
+        guard Set(oldManifest).count == oldManifest.count,
+              Set(newRecords).count == newRecords.count,
+              Set(oldManifest).isDisjoint(with: newRecords) else {
+            throw InstallError.failed("manifest содержит повторяющиеся ID; установка остановлена")
+        }
+        for item in planned {
+            let destination = URL(fileURLWithPath: item.destinationRoot, isDirectory: true)
+                .appendingPathComponent(item.record.folderName, isDirectory: true)
+            guard !fm.fileExists(atPath: destination.path) else {
+                throw InstallError.failed("дескриптор \(item.record.folderName) уже существует; установка остановлена")
             }
         }
+        // Write intent first, so a crash during a later copy leaves only app-owned paths
+        // eligible for cleanup. Reset never sweeps or deletes untracked PosterBoard items.
+        try saveManagedDescriptors(oldManifest + newRecords)
+        var attemptedDestinations: [URL] = []
 
-        guard report.installed > 0 else {
-            throw InstallError.failed("в архиве найден дескриптор, но ни одного каталога не удалось установить")
+        do {
+            for item in planned {
+                try ensureDirectory(item.destinationRoot)
+                let destinationURL = URL(fileURLWithPath: item.destinationRoot, isDirectory: true)
+                    .appendingPathComponent(item.record.folderName, isDirectory: true)
+                guard !fm.fileExists(atPath: destinationURL.path) else {
+                    throw InstallError.failed("дескриптор \(item.record.folderName) неожиданно появился; установка остановлена")
+                }
+                attemptedDestinations.append(destinationURL)
+                try fm.copyItem(at: item.source, to: destinationURL)
+                let marker = destinationURL.appendingPathComponent("com.apple.posterkit.provider.descriptor.identifier")
+                let versions = destinationURL.appendingPathComponent("versions", isDirectory: true)
+                guard fm.fileExists(atPath: marker.path), fm.fileExists(atPath: versions.path) else {
+                    throw InstallError.failed("дескриптор скопирован неполностью: \(destinationURL.path)")
+                }
+                report.installed += 1
+                if !report.providers.contains(item.record.provider) { report.providers.append(item.record.provider) }
+                log("дескриптор установлен с новым согласованным ID: \(destinationURL.path)")
+            }
+
+            report.descriptorsTotal = Posterboard.descriptorCount(version: version)
+            guard report.descriptorsTotal >= existingDescriptors + planned.count else {
+                throw InstallError.failed("файлы скопированы, но проверка PosterBoard показывает \(report.descriptorsTotal), ожидалось не менее \(existingDescriptors + planned.count); копии будут удалены")
+            }
+        } catch {
+            for destination in attemptedDestinations {
+                try? fm.removeItem(at: destination)
+            }
+            try? saveManagedDescriptors(oldManifest)
+            throw error
         }
-        report.descriptorsTotal = Posterboard.descriptorCount(version: version)
-        guard report.descriptorsTotal >= existing + report.installed else {
-            throw InstallError.failed("файлы скопированы, но проверка PosterBoard показывает \(report.descriptorsTotal) дескрипторов вместо ожидаемых не менее \(existing + report.installed). Перезагрузка это не исправит: проверь путь и доступ.")
-        }
+
         if report.descriptorsTotal > Posterboard.softLimit {
             report.warnings.append("дескрипторов \(report.descriptorsTotal), PosterBoard держит примерно \(Posterboard.softLimit) — лишние могут не отобразиться")
         }
@@ -213,8 +255,13 @@ final class Installer {
         }
     }
 
-    /// Удаляет все дескрипторы во всех провайдерах (галерея обоев вернётся к заводской).
-    func reset(engine: InstallEngine = .automatic) throws {
+    /// Removes only descriptor folders recorded by this app. Never sweeps stock or unknown items.
+    func reset(engine: InstallEngine = .automatic) throws -> Int {
+        let records = try loadManagedDescriptors()
+        guard !records.isEmpty else {
+            log("сброс пропущен: нет управляемых приложением дескрипторов; системные и неизвестные записи не тронуты")
+            return 0
+        }
         log("движок очистки: \(engine.title)")
         let foundLiveStore = selectPosterBoardStoreRoot(engine: engine)
         defer { releaseKamuiAccess() }
@@ -223,14 +270,72 @@ final class Installer {
         }
         let version = currentVersion()
         if !foundLiveStore { _ = try escalate(version: version) }
-        for provider in Posterboard.providers {
-            let path = Posterboard.descriptorsRoot(version: version, provider: provider.id)
-            guard let items = try? fm.contentsOfDirectory(atPath: path) else { continue }
-            for item in items where !item.hasPrefix(".") {
-                try? fm.removeItem(atPath: "\(path)/\(item)")
+
+        var remaining = records
+        var removed = 0
+        for record in records {
+            guard let destination = Self.managedDestination(for: record, storeRoot: Posterboard.activeStoreRoot) else {
+                throw InstallError.failed("manifest содержит небезопасный путь; удаление остановлено")
             }
-            log("очищено: \(provider.title)")
+            var isDirectory: ObjCBool = false
+            guard fm.fileExists(atPath: destination.path, isDirectory: &isDirectory) else {
+                remaining.removeAll { $0 == record }
+                try saveManagedDescriptors(remaining)
+                continue
+            }
+            let values = try destination.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+            let marker = destination.appendingPathComponent("com.apple.posterkit.provider.descriptor.identifier")
+            let markerValues = try? marker.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+            guard isDirectory.boolValue, values.isSymbolicLink != true,
+                  markerValues?.isRegularFile == true,
+                  markerValues?.isSymbolicLink != true else {
+                throw InstallError.failed("дескриптор \(record.folderName) не прошёл проверку безопасности; удаление остановлено")
+            }
+            try fm.removeItem(at: destination)
+            removed += 1
+            remaining.removeAll { $0 == record }
+            try saveManagedDescriptors(remaining)
+            log("удалён дескриптор, установленный приложением: \(record.folderName)")
         }
+        log("сброс завершён: удалено управляемых дескрипторов \(removed); чужие и системные не затронуты")
+        return removed
+    }
+
+    static func managedDestination(for record: ManagedDescriptorRecord, storeRoot: String) -> URL? {
+        let validProviders = Set(Posterboard.providers.map(\.id))
+        guard !record.version.isEmpty, record.version.allSatisfy(\.isNumber),
+              validProviders.contains(record.provider),
+              UUID(uuidString: record.folderName) != nil else { return nil }
+        let root = URL(fileURLWithPath: storeRoot, isDirectory: true)
+            .appendingPathComponent(record.version, isDirectory: true)
+            .appendingPathComponent("Extensions", isDirectory: true)
+            .appendingPathComponent(record.provider, isDirectory: true)
+            .appendingPathComponent("descriptors", isDirectory: true)
+            .standardizedFileURL
+        let destination = root.appendingPathComponent(record.folderName, isDirectory: true).standardizedFileURL
+        guard destination.deletingLastPathComponent().path == root.path else { return nil }
+        return destination
+    }
+
+    private func loadManagedDescriptors() throws -> [ManagedDescriptorRecord] {
+        guard fm.fileExists(atPath: managedManifestURL.path) else { return [] }
+        do {
+            let manifest = try PropertyListDecoder().decode(ManagedManifest.self, from: Data(contentsOf: managedManifestURL))
+            guard Set(manifest.descriptors).count == manifest.descriptors.count,
+                  manifest.descriptors.allSatisfy({ Self.managedDestination(for: $0, storeRoot: Posterboard.activeStoreRoot) != nil }) else {
+                throw InstallError.failed("manifest содержит небезопасные или повторяющиеся записи")
+            }
+            return manifest.descriptors
+        } catch let error as InstallError {
+            throw error
+        } catch {
+            throw InstallError.failed("manifest установленных обоев повреждён; безопасная очистка отменена")
+        }
+    }
+
+    private func saveManagedDescriptors(_ descriptors: [ManagedDescriptorRecord]) throws {
+        let data = try PropertyListEncoder().encode(ManagedManifest(descriptors: descriptors))
+        try data.write(to: managedManifestURL, options: .atomic)
     }
 
     // MARK: - версия структуры
