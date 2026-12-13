@@ -124,10 +124,62 @@ struct ThemeBackground: View {
                     .fill(RadialGradient(colors: [theme.backgroundHighlights[1], .clear], center: .center, startRadius: 0, endRadius: glow * 0.48))
                     .frame(width: glow * 0.9, height: glow * 0.9)
                     .position(x: size.width * 0.10, y: size.height * 0.78)
+                ThemeLightRays(theme: theme)
+                    .frame(width: size.width, height: size.height)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
             }
             .frame(width: size.width, height: size.height)
         }
         .ignoresSafeArea()
         .accessibilityHidden(true)
+    }
+}
+
+/// A few static, softly blurred diagonal rays add depth without a permanent animation loop.
+private struct ThemeLightRays: View {
+    let theme: NIMETheme
+
+    var body: some View {
+        Canvas { context, size in
+            guard size.width > 0, size.height > 0 else { return }
+
+            let rayCount = 4
+            for index in 0..<rayCount {
+                let step = CGFloat(index)
+                let start = CGPoint(x: size.width * (-0.18 + step * 0.34), y: -size.height * 0.08)
+                let end = CGPoint(x: size.width * (0.34 + step * 0.25), y: size.height * 1.08)
+
+                var ray = Path()
+                ray.move(to: start)
+                ray.addCurve(
+                    to: end,
+                    control1: CGPoint(x: size.width * (0.56 + step * 0.12), y: size.height * 0.28),
+                    control2: CGPoint(x: size.width * (-0.04 + step * 0.31), y: size.height * 0.72)
+                )
+
+                var glow = context
+                glow.addFilter(.blur(radius: max(size.width * 0.055, 14)))
+                glow.stroke(
+                    ray,
+                    with: .color(theme.color.opacity(0.12)),
+                    style: StrokeStyle(lineWidth: size.width * 0.19, lineCap: .round)
+                )
+
+                let beam = Gradient(colors: [
+                    .clear,
+                    theme.secondary.opacity(0.07),
+                    .white.opacity(0.16),
+                    theme.color.opacity(0.08),
+                    .clear
+                ])
+                context.stroke(
+                    ray,
+                    with: .linearGradient(beam, startPoint: start, endPoint: end),
+                    style: StrokeStyle(lineWidth: max(size.width * 0.012, 2), lineCap: .round)
+                )
+            }
+        }
+        .blendMode(.screen)
     }
 }
