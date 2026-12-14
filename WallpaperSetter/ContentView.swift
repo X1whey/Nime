@@ -1063,7 +1063,7 @@ struct ContentView: View {
             .padding(.leading, 35)
     }
 
-    private func utilityRow(title: String, detail: String, icon: String, tint: Color? = nil, action: @escaping () -> Void) -> some View {
+    private func utilityRow(title: String, detail: String, icon: String, tint: Color? = nil, accessibilityID: String? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 12) {
                 Image(systemName: icon)
@@ -1088,6 +1088,7 @@ struct ContentView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(GlassButtonStyle())
+        .accessibilityIdentifier(accessibilityID ?? "")
     }
 
     private func smallAction(title: String, icon: String, tint: Color, accessibilityID: String? = nil, action: @escaping () -> Void) -> some View {
