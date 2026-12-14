@@ -928,6 +928,37 @@ struct ContentView: View {
                 }
             }
 
+            GlassCard(surface: .quiet) {
+                VStack(alignment: .leading, spacing: 11) {
+                    settingHeading("О ПРОЕКТЕ", symbol: "info.circle.fill")
+                    HStack {
+                        Text("Автор")
+                            .nimeFont(size: 13, weight: .semibold, design: .rounded)
+                            .foregroundStyle(.primary)
+                        Spacer()
+                        Text("@clugg")
+                            .nimeFont(size: 12, weight: .medium, design: .rounded)
+                            .foregroundStyle(.secondary)
+                    }
+                    settingsDivider
+                    externalLinkRow(
+                        title: "Telegram автора",
+                        detail: "Связаться с @clugg",
+                        icon: "paperplane.fill",
+                        url: URL(string: "https://t.me/clugg")!,
+                        accessibilityID: "author-telegram-link"
+                    )
+                    settingsDivider
+                    externalLinkRow(
+                        title: "GitHub проекта",
+                        detail: "Исходный код и обновления",
+                        icon: "chevron.left.forwardslash.chevron.right",
+                        url: URL(string: "https://github.com/X1whey/Nime")!,
+                        accessibilityID: "project-github-link"
+                    )
+                }
+            }
+
             Text("NIME  ·  PosterBoard Studio  ·  BUILD \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—")")
                 .nimeFont(size: 9, weight: .bold, design: .rounded)
                 .foregroundStyle(.secondary)
@@ -1074,6 +1105,36 @@ struct ContentView: View {
             .fill(palette.separatorColor)
             .frame(height: 1)
             .padding(.leading, 35)
+    }
+
+    private func externalLinkRow(title: String, detail: String, icon: String, url: URL, accessibilityID: String) -> some View {
+        Link(destination: url) {
+            HStack(spacing: 12) {
+                Image(systemName: icon)
+                    .nimeFont(size: 15, weight: .semibold)
+                    .foregroundStyle(accentColor)
+                    .frame(width: 23)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title)
+                        .nimeFont(size: 13, weight: .semibold, design: .rounded)
+                        .foregroundStyle(.primary)
+                    Text(detail)
+                        .nimeFont(size: 10, weight: .medium, design: .rounded)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Image(systemName: "arrow.up.right")
+                    .nimeFont(size: 10, weight: .semibold)
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
+            .contentShape(Rectangle())
+            .frame(minHeight: 46)
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier(accessibilityID)
     }
 
     private func utilityRow(title: String, detail: String, icon: String, tint: Color? = nil, accessibilityID: String? = nil, action: @escaping () -> Void) -> some View {

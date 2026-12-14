@@ -1,62 +1,57 @@
-# Nime
+# NIME
 
-**RU:** Установка совместимых динамических обоев в PosterBoard на поддерживаемых версиях iOS. Настрой внешний вид приложения: выбери палитру или задай собственный цвет.
+**NIME** is an iOS companion app for importing compatible `.tendies` wallpaper descriptor archives and applying them through PosterBoard on supported system versions. It also includes engine diagnostics, an operation log, and a customizable glass-style interface.
 
-**EN:** Install compatible animated wallpapers into PosterBoard on supported iOS versions. Make the app yours with built-in palettes or a custom interface color.
+**NIME** — приложение-компаньон для импорта совместимых архивов дескрипторов обоев `.tendies` и их применения через PosterBoard на поддерживаемых версиях iOS. В приложении также есть диагностика движка, журнал операций и настройка оформления.
 
-> **Важно / Important:** Nime использует публичные, зависящие от версии iOS механизмы доступа. Совместимость может измениться после обновления системы; приложение не гарантирует работу на каждом устройстве. / Nime relies on public, iOS-version-dependent access mechanisms. Compatibility may change with system updates; operation is not guaranteed on every device.
+> **Compatibility note / Важно:** PosterBoard access is version- and signing-dependent. An available route on one iOS release may stop working after a system update; NIME cannot guarantee compatibility with every device or release. / Доступ к PosterBoard зависит от версии iOS и подписи. Способ, работающий на одной версии, может перестать работать после обновления; совместимость со всеми устройствами и версиями не гарантируется.
 
----
+## Features / Возможности
 
-## Возможности / Features
+- Import a `.tendies` archive using the system document picker and validate it before installation.
+- Apply compatible wallpaper descriptors and optionally open PosterBoard afterward.
+- Check engine availability and review or copy diagnostic logs.
+- Choose from four built-in palettes or create a custom accent color and adjust its brightness.
+- Use system glass and material surfaces, haptic feedback, and Reduce Motion-aware transitions.
+- Импорт `.tendies` через системный выбор файлов с проверкой архива перед установкой.
+- Применение совместимых дескрипторов обоев и возможность открыть PosterBoard после установки.
+- Проверка доступности движка, просмотр и копирование диагностического журнала.
+- Четыре готовые палитры или собственный акцентный цвет с настройкой яркости.
+- Системные стеклянные и материальные поверхности, тактильный отклик и анимации с учётом Reduce Motion.
 
-- Установка `.tendies`-архивов с дескрипторами обоев в PosterBoard.
-- Очистка только записей, отслеживаемых собственным manifest приложения; неизвестные и системные элементы не удаляются.
-- Четыре готовые темы и системный ColorPicker для собственного оттенка.
-- Регулировка яркости акцентного цвета; настройка сохраняется и применяется по всему интерфейсу и фону.
-- Русский интерфейс, журнал состояния движка и понятные статусы.
+## Requirements / Требования
 
-- Install `.tendies` archives containing wallpaper descriptors into PosterBoard.
-- Reset only entries tracked by the app-owned manifest; unknown and system entries are left untouched.
-- Four built-in themes plus the native system color picker for a custom accent.
-- Adjust custom accent brightness; the choice persists and is used throughout the interface and background.
-- Russian-language UI, engine status, and an operation log.
+- iPhone or iPad running **iOS 17 or later**.
+- macOS, Xcode, and XcodeGen to build from source.
+- A compatible PosterBoard access route and appropriate app signing for the selected engine.
 
-## Совместимость и ограничения / Compatibility & limitations
+- iPhone или iPad с **iOS 17 или новее**.
+- Для сборки из исходников нужны macOS, Xcode и XcodeGen.
+- Для выбранного движка требуется совместимый способ доступа к PosterBoard и соответствующая подпись приложения.
 
-- Требуется iPhone/iPad и версия iOS, на которой поддерживается используемый маршрут доступа PosterBoard. Доступность зависит от версии системы и подписи приложения; гарантии для всех версий нет.
-- Проект рассчитан на iOS 17.0+ на уровне deployment target, но это не означает, что эксплойт/маршрут PosterBoard работает на каждой версии.
-- Маршрут class-7 требует entitlement `group.com.zaka.wallpapersetter` и недоступен при бесплатной подписи, если entitlement не выдан. На iOS 27.3+ предусмотрен Legacy-маршрут.
-- Бесплатная подпись Apple ID обычно истекает через 7 дней и требует повторной установки/подписи. Nime не предоставляет подпись, сертификаты или установочный сервис.
-- Поддерживаются архивы дескрипторов `.tendies`, не полный дамп контейнера PosterBoard с базой данных.
-- PosterBoard ограничивает число дескрипторов (ориентировочно около 10); фактическое поведение зависит от системы.
-- Очистка не удаляет старые элементы, добавленные до manifest-функции.
+The deployment target is iOS 17 so the app can use Swift Observation, SwiftUI `sensoryFeedback`, and `contentTransition`. PosterBoard support itself is more restrictive and depends on the device, iOS release, and signing configuration.
 
-- Requires an iPhone/iPad and an iOS version where the selected PosterBoard access route is supported. Availability depends on the OS version and signing; universal compatibility is not promised.
-- The deployment target is iOS 17.0+, but that does not imply the PosterBoard access method works on every release.
-- The class-7 route requires the `group.com.zaka.wallpapersetter` entitlement, which is unavailable with free signing unless granted. A Legacy route is used on iOS 27.3+.
-- Free Apple ID signing typically expires after 7 days and must be renewed. Nime does not provide signing, certificates, or an installation service.
-- Supports `.tendies` descriptor archives, not a complete PosterBoard container dump with its database.
-- PosterBoard limits the number of descriptors (approximately 10); actual behavior depends on iOS.
-- Reset does not remove legacy entries installed before manifest tracking was introduced.
+Минимальная версия iOS — 17: приложение использует Swift Observation, SwiftUI `sensoryFeedback` и `contentTransition`. Доступность PosterBoard зависит от устройства, версии iOS и конфигурации подписи.
 
-## Быстрый старт / Quick start
+## Quick start / Быстрый старт
 
-1. Открой Nime и нажми **Подключить движок**. Проверь статус и журнал.
-2. Выбери совместимый `.tendies`-архив и нажми **Установить в PosterBoard**.
-3. При необходимости открой PosterBoard и обнови галерею обоев. Иногда кэш обновляется не сразу.
-4. В разделе кастомизации выбери пресет или **Свой** цвет; дополнительный ползунок задаёт его яркость.
+1. Install and open NIME, then use **Engine** to check the connection and read the result in **Log**.
+2. Open **Wallpapers**, choose a compatible `.tendies` archive, and tap **Apply Wallpapers**.
+3. If needed, open PosterBoard and refresh the wallpaper gallery. The system may take a moment to show the new entry.
+4. Use **Settings → Customization** to choose a palette or set a custom accent color.
 
-1. Open Nime and tap **Connect engine**; check the status and log.
-2. Choose a compatible `.tendies` archive and tap **Install in PosterBoard**.
-3. If needed, open PosterBoard and refresh the wallpaper gallery. Cache updates may take time.
-4. In Customization, select a preset or **Custom** color; the additional slider controls its brightness.
+1. Установите и откройте NIME, затем во вкладке **Движок** проверьте подключение и изучите результат в **Журнале**.
+2. Перейдите в **Обои**, выберите совместимый архив `.tendies` и нажмите **Применить обои**.
+3. Если нужно, откройте PosterBoard и обновите галерею. Новая запись может появиться не сразу.
+4. В разделе **Настройки → Кастомизация** выберите палитру или задайте собственный акцентный цвет.
 
-## Сборка / Build
+### Wallpaper removal / Удаление обоев
 
-Требуются macOS, Xcode и XcodeGen. В репозитории настроен GitHub Actions workflow для unsigned-сборки IPA, unit-тестов и UI-проверки в симуляторе.
+The **Clear** action on the Wallpapers tab removes entries tracked by NIME. A separate, explicitly confirmed full-cleanup action is available in **Settings → General → Utilities**; it attempts to remove recognized descriptors from NIME, third-party, and Apple providers. This operation is destructive, system behavior can vary, and restoration may require an iOS update. Review the confirmation carefully before proceeding.
 
-Requires macOS, Xcode, and XcodeGen. The repository includes a GitHub Actions workflow for an unsigned IPA build, unit tests, and a simulator UI check.
+Кнопка **Очистить** на вкладке «Обои» удаляет записи, отслеживаемые NIME. Отдельная команда полной очистки с обязательным подтверждением находится в **Настройки → Основные → Утилиты**; она пытается удалить распознанные дескрипторы NIME, сторонних и Apple-провайдеров. Операция разрушительная, поведение зависит от системы, а восстановление может потребовать обновления iOS. Перед подтверждением внимательно прочитайте предупреждение.
+
+## Build and test / Сборка и тесты
 
 ```sh
 brew install xcodegen
@@ -64,18 +59,39 @@ xcodegen generate
 open WallpaperSetter.xcodeproj
 ```
 
-Для локальной сборки выбери схему `WallpaperSetter` и настрой подпись в Xcode. Технические имя схемы/цели и Bundle ID намеренно сохранены для совместимости существующих установок; имя приложения на устройстве — **Nime**, Bundle ID — `com.zaka.wallpapersetter`, версия — **1.0 (1)**. CI создаёт unsigned IPA: для установки на устройство потребуется подходящая подпись. Артефакт CI называется `Nime-unsigned.ipa`.
+Select the `WallpaperSetter` scheme in Xcode and configure signing for device installation. The project also has a GitHub Actions workflow that builds an unsigned IPA and runs unit and UI tests. An unsigned IPA is not ready to install on a device until it has been signed.
 
-For a local build, select the `WallpaperSetter` scheme and configure signing in Xcode. The technical scheme/target names and bundle ID are intentionally retained to preserve compatibility with existing installs; the on-device app name is **Nime**, the bundle ID is `com.zaka.wallpapersetter`, and the version is **1.0 (1)**. CI produces an unsigned IPA; device installation requires suitable signing. The CI artifact is named `Nime-unsigned.ipa`.
+Выберите в Xcode схему `WallpaperSetter` и настройте подпись для установки на устройство. GitHub Actions также собирает неподписанный IPA и запускает unit- и UI-тесты. Неподписанный IPA нельзя установить на устройство без подписи.
 
-## Приватность / Privacy
+The application bundle identifier is `com.zaka.wallpapersetter`; the on-device app name is **NIME**. Technical target and scheme names are retained for compatibility with existing project tooling.
 
-Приложение предназначено для локальной обработки выбранных архивов; не добавляйте в них личные данные. Аналитика и сетевой сервис установки не заявлены. Механизмы доступа PosterBoard затрагивают системные компоненты и могут перестать работать после обновления iOS.
+Bundle ID приложения — `com.zaka.wallpapersetter`; имя приложения на устройстве — **NIME**. Технические имена target и scheme сохранены для совместимости с инструментами проекта.
 
-The app is intended to process archives selected by the user locally; do not include personal data in them. No analytics or network-based installation service is claimed. PosterBoard access mechanisms interact with system components and may stop working after iOS updates.
+## Compatibility and limitations / Совместимость и ограничения
 
-## Лицензия / License
+- NIME supports `.tendies` descriptor archives, not a full PosterBoard container or database dump.
+- Engine routes are version-specific. The Class-7 route requires the `group.com.zaka.wallpapersetter` entitlement; the Legacy route is intended for newer supported releases. The correct route depends on the device and iOS version.
+- Free Apple ID signing generally expires after seven days and may require reinstalling or re-signing the app.
+- Clearing NIME-tracked entries is different from the separate full-cleanup action. Neither operation should be treated as a guaranteed way to restore or modify every system wallpaper.
 
-В составе проекта есть движок Hotd0g, лицензированный GPLv3, и адаптация KAMUI с уведомлением MIT. См. `WallpaperSetter/Hotd0g/LICENSE.upstream.txt` и `WallpaperSetter/Hotd0g/KAMUI-NOTICE.txt`. Распространяемые сборки должны соблюдать применимые условия исходных лицензий; включайте исходный код и уведомления, как того требуют лицензии.
+- NIME работает с архивами дескрипторов `.tendies`, а не с полным дампом контейнера PosterBoard или его базы данных.
+- Маршруты движка зависят от версии системы. Для Class-7 требуется entitlement `group.com.zaka.wallpapersetter`; Legacy предназначен для некоторых более новых поддерживаемых версий. Подходящий маршрут зависит от устройства и версии iOS.
+- Подпись бесплатным Apple ID обычно действует семь дней; может потребоваться повторная подпись или установка приложения.
+- Очистка записей NIME и отдельная полная очистка — разные операции. Ни одна из них не гарантирует восстановление или изменение всех системных обоев.
 
-This project includes the Hotd0g engine under GPLv3 and a KAMUI adaptation with an MIT notice. See `WallpaperSetter/Hotd0g/LICENSE.upstream.txt` and `WallpaperSetter/Hotd0g/KAMUI-NOTICE.txt`. Distributed builds must comply with the applicable upstream license terms; include source and notices as required.
+## Privacy / Приватность
+
+NIME processes the archive selected by the user on-device and does not provide a cloud installation service. The app may open the Telegram or GitHub links below only when the user taps them.
+
+NIME обрабатывает выбранный пользователем архив на устройстве и не предоставляет облачный сервис установки. Ссылки на Telegram и GitHub открываются только по нажатию пользователя.
+
+## Author and project / Автор и проект
+
+- **Author / Автор:** [@clugg on Telegram](https://t.me/clugg)
+- **Source code / Исходный код:** [X1whey/Nime on GitHub](https://github.com/X1whey/Nime)
+
+## Third-party notices and license / Лицензии и сторонние компоненты
+
+The project includes the Hotd0g engine under GPLv3 and a KAMUI adaptation with an MIT notice. See [`Hotd0g/LICENSE.upstream.txt`](Hotd0g/LICENSE.upstream.txt) and [`Hotd0g/KAMUI-NOTICE.txt`](Hotd0g/KAMUI-NOTICE.txt). Follow the applicable license terms when redistributing the app or its source.
+
+В проект входят движок Hotd0g под GPLv3 и адаптация KAMUI с уведомлением MIT. См. [`Hotd0g/LICENSE.upstream.txt`](Hotd0g/LICENSE.upstream.txt) и [`Hotd0g/KAMUI-NOTICE.txt`](Hotd0g/KAMUI-NOTICE.txt). При распространении приложения или исходников соблюдайте применимые условия лицензий.

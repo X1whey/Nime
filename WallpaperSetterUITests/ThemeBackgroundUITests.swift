@@ -40,6 +40,14 @@ final class ThemeBackgroundUITests: XCTestCase {
         XCTAssertTrue(confirmationSwitch.waitForExistence(timeout: 5))
         XCTAssertEqual(confirmationSwitch.value as? String, "1", "Reset confirmation should default to enabled")
 
+        let telegramLink = app.descendants(matching: .any).matching(identifier: "author-telegram-link").firstMatch
+        let githubLink = app.descendants(matching: .any).matching(identifier: "project-github-link").firstMatch
+        for _ in 0..<10 where !telegramLink.isHittable || !githubLink.isHittable {
+            app.scrollViews["settings-scroll-view"].swipeUp()
+        }
+        XCTAssertTrue(telegramLink.isHittable, "The author Telegram link should be available in General settings")
+        XCTAssertTrue(githubLink.isHittable, "The project GitHub link should be available in General settings")
+
         tapTab(0, in: tabBar)
         let reset = app.buttons["home-reset-button"]
         XCTAssertTrue(reset.waitForExistence(timeout: 5))
