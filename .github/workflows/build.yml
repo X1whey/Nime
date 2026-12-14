@@ -27,9 +27,8 @@ on:
 
 jobs:
   build:
-    # macos-26 arm64 jobs can spend the entire job limit waiting for capacity.
-    # Keep manual selection, but use the already-supported macos-15 runner for PR checks.
-    runs-on: ${{ github.event_name == 'workflow_dispatch' && inputs.runner || 'macos-15' }}
+    # Liquid Glass APIs require the Xcode 26 SDK; macos-15 currently selects Xcode 16.4.
+    runs-on: ${{ github.event_name == 'workflow_dispatch' && inputs.runner || 'macos-26' }}
     steps:
       - uses: actions/checkout@v4
 
