@@ -1,18 +1,16 @@
 import SwiftUI
 import UIKit
 
-/// Shared motion scaling: 0 is restrained, 1 is deliberately slow and soft.
+/// Shared Apple SwiftUI animations, respecting the system Reduce Motion preference.
 enum NIMEAnimation {
-    static func spring(smoothness: Double, reduceMotion: Bool) -> Animation? {
-        guard !reduceMotion else { return nil }
-        let value = min(max(smoothness, 0), 1)
-        return .spring(response: 0.22 + value * 0.42, dampingFraction: 0.78 + value * 0.18)
+    static func spring(reduceMotion: Bool) -> Animation? {
+        reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.86)
     }
 
-    static func ease(smoothness: Double, reduceMotion: Bool, baseDuration: Double = 0.2) -> Animation? {
+    static func ease(reduceMotion: Bool, baseDuration: Double = 0.24) -> Animation? {
         guard !reduceMotion else { return nil }
-        let value = min(max(smoothness, 0), 1)
-        return .easeInOut(duration: baseDuration * (0.7 + value * 1.3))
+        if #available(iOS 17.0, *) { return .smooth(duration: baseDuration) }
+        return .easeInOut(duration: baseDuration)
     }
 }
 
@@ -81,16 +79,6 @@ struct NIMEActivityRotation: ViewModifier {
     }
 }
 
-enum CardTransparency {
-    static func opacity(for transparency: Double, maximumOpacity: Double) -> Double {
-        (1 - min(max(transparency, 0), 1)) * maximumOpacity
-    }
-
-    static func legacyMaterialOpacity(for transparency: Double) -> Double {
-        1 - min(max(transparency, 0), 1) * 0.58
-    }
-}
-
 enum CardSurface {
     case quiet
     case standard
@@ -98,8 +86,7 @@ enum CardSurface {
 
     var material: Material {
         switch self {
-        case .quiet, .standard: return .ultraThin
-        case .featured: return .thin
+        case .quiet, .standard, .featured: return .ultraThin
         }
     }
 
@@ -120,7 +107,6 @@ struct GlassCard<Content: View>: View {
     let content: Content
     @Environment(\.colorScheme) private var colorScheme
     @EnvironmentObject private var themeManager: ThemeManager
-    @AppStorage("glassTransparency") private var glassTransparency = 0.72
 
     init(cornerRadius: CGFloat = 24, inset: CGFloat = 16, surface: CardSurface = .standard, @ViewBuilder content: () -> Content) {
         self.cornerRadius = cornerRadius
@@ -138,18 +124,14 @@ struct GlassCard<Content: View>: View {
         if #available(iOS 26.0, *) {
             content
                 .padding(inset)
-                .background {
-                    let cardTint = colorScheme == .dark ? Color.white : themeManager.accentColor
-                    shape.fill(cardTint.opacity(CardTransparency.opacity(for: glassTransparency, maximumOpacity: 0.42)))
-                }
                 .glassEffect(
-                    .clear.tint(themeManager.accentColor.opacity(CardTransparency.opacity(for: glassTransparency, maximumOpacity: surface.themeTintOpacity))),
+                    .clear.tint(themeManager.accentColor.opacity(surface.themeTintOpacity)),
                     in: shape
                 )
         } else {
             content
                 .padding(inset)
-                .background(surface.material.opacity(CardTransparency.legacyMaterialOpacity(for: glassTransparency)), in: shape)
+                .background(surface.material, in: shape)
                 .overlay {
                     shape.fill(themeManager.accentColor.opacity(colorScheme == .dark ? 0.045 : 0.03))
                         .allowsHitTesting(false)
@@ -172,7 +154,6 @@ struct GlassToggleRow: View {
     @Binding var isOn: Bool
     let tint: Color
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @AppStorage("animationSmoothness") private var animationSmoothness = 0.72
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
@@ -199,7 +180,7 @@ struct GlassToggleRow: View {
                 .tint(tint)
                 .accessibilityHint(Text(subtitle))
                 .fixedSize()
-                .animation(NIMEAnimation.spring(smoothness: animationSmoothness, reduceMotion: reduceMotion), value: isOn)
+                .animation(NIMEAnimation.spring(reduceMotion: reduceMotion), value: isOn)
         }
         .padding(.vertical, 12)
         .frame(minHeight: 70, alignment: .leading)
@@ -294,16 +275,4 @@ extension View {
         }
     }
 
-}
-
-struct GlassButtonStyle: ButtonStyle {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @AppStorage("animationSmoothness") private var animationSmoothness = 0.72
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(!reduceMotion && configuration.isPressed ? 0.975 : 1)
-            .opacity(configuration.isPressed ? 0.90 : 1)
-            .animation(NIMEAnimation.spring(smoothness: animationSmoothness, reduceMotion: reduceMotion), value: configuration.isPressed)
-    }
 }

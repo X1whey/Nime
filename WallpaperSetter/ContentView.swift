@@ -293,9 +293,7 @@ struct ContentView: View {
     @State private var showClearAllWallpapersConfirmation = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.verticalSizeClass) private var verticalSizeClass
-    @AppStorage("glassTransparency") private var glassTransparency = 0.72
     @AppStorage("backgroundWaveIntensity") private var backgroundWaveIntensity = 0.82
-    @AppStorage("animationSmoothness") private var animationSmoothness = 0.72
     @AppStorage("hapticsEnabled") private var hapticsEnabled = true
     @AppStorage("autoOpenPosterBoard") private var autoOpenPosterBoard = true
     @AppStorage("confirmReset") private var confirmReset = true
@@ -378,7 +376,7 @@ struct ContentView: View {
                 .tint(accentColor)
                 // Theme changes must not inherit a tab-transition animation: the tint is shared by every tab.
                 .transaction { transaction in transaction.animation = nil }
-                .animation(NIMEAnimation.spring(smoothness: animationSmoothness, reduceMotion: reduceMotion), value: selectedTab)
+                .animation(NIMEAnimation.spring(reduceMotion: reduceMotion), value: selectedTab)
 
                 header
                     .padding(.horizontal, 20)
@@ -394,8 +392,8 @@ struct ContentView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .tint(accentColor)
-        .animation(NIMEAnimation.spring(smoothness: animationSmoothness, reduceMotion: reduceMotion), value: model.busy)
-        .animation(NIMEAnimation.ease(smoothness: animationSmoothness, reduceMotion: reduceMotion, baseDuration: 0.28), value: model.importedName)
+        .animation(NIMEAnimation.spring(reduceMotion: reduceMotion), value: model.busy)
+        .animation(NIMEAnimation.ease(reduceMotion: reduceMotion, baseDuration: 0.28), value: model.importedName)
         .environmentObject(themeManager)
         .sheet(isPresented: $showImporter) {
             TendiesDocumentPicker { selection in
@@ -611,7 +609,6 @@ struct ContentView: View {
                         }
                         .nimeFont(size: 10, weight: .semibold, design: .rounded)
                         .foregroundStyle(readableAccentText)
-                        .buttonStyle(GlassButtonStyle())
                     }
                     .padding(.horizontal, 3)
                 }
@@ -684,7 +681,7 @@ struct ContentView: View {
                     }
                     .frame(maxWidth: .infinity, minHeight: 50)
                     .contentShape(Capsule())
-                    .animation(NIMEAnimation.spring(smoothness: animationSmoothness, reduceMotion: reduceMotion), value: model.busy)
+                    .animation(NIMEAnimation.spring(reduceMotion: reduceMotion), value: model.busy)
                 }
                 .disabled(model.busy)
                 .accessibilityIdentifier("engine-check-connection-button")
@@ -755,7 +752,7 @@ struct ContentView: View {
                 }
                 .pickerStyle(.segmented)
                 .accessibilityIdentifier("settings-section-picker")
-                .animation(NIMEAnimation.ease(smoothness: animationSmoothness, reduceMotion: reduceMotion), value: settingsSection)
+                .animation(NIMEAnimation.ease(reduceMotion: reduceMotion), value: settingsSection)
 
                 Group {
                     if settingsSection == .customization {
@@ -764,7 +761,7 @@ struct ContentView: View {
                         generalSettings.transition(.opacity)
                     }
                 }
-                .animation(NIMEAnimation.ease(smoothness: animationSmoothness, reduceMotion: reduceMotion), value: settingsSection)
+                .animation(NIMEAnimation.ease(reduceMotion: reduceMotion), value: settingsSection)
             }
             .frame(maxWidth: 720, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .center)
@@ -818,7 +815,6 @@ struct ContentView: View {
                             .nimeFont(size: 12, weight: .semibold, design: .rounded)
                             .foregroundStyle(readableAccentText)
                             .tint(accentColor)
-                            .buttonStyle(GlassButtonStyle())
                             .accessibilityIdentifier("reset-custom-accent-button")
                     }
                 }
@@ -826,16 +822,7 @@ struct ContentView: View {
 
             GlassCard(surface: .quiet) {
                 VStack(alignment: .leading, spacing: 17) {
-                    settingHeading("СТЕКЛЯННЫЕ ПОВЕРХНОСТИ", symbol: "square.on.square")
-                    customizationSlider(
-                        title: "Прозрачность карточек",
-                        subtitle: "Чем выше значение, тем сильнее виден фон",
-                        symbol: "circle.lefthalf.filled",
-                        value: $glassTransparency,
-                        range: 0.2...0.95,
-                        identifier: "glass-transparency-slider"
-                    )
-                    settingsDivider
+                    settingHeading("ОФОРМЛЕНИЕ", symbol: "paintbrush.pointed")
                     customizationSlider(
                         title: "Интенсивность волн",
                         subtitle: "Яркость цветных световых лент фона",
@@ -843,20 +830,6 @@ struct ContentView: View {
                         value: $backgroundWaveIntensity,
                         range: 0.0...1.0,
                         identifier: "background-wave-intensity-slider"
-                    )
-                }
-            }
-
-            GlassCard(surface: .quiet) {
-                VStack(alignment: .leading, spacing: 12) {
-                    settingHeading("АНИМАЦИИ", symbol: "slowmo")
-                    customizationSlider(
-                        title: "Плавность анимаций",
-                        subtitle: "Медленнее и мягче при значении ближе к 100%",
-                        symbol: "waveform.path",
-                        value: $animationSmoothness,
-                        range: 0.0...1.0,
-                        identifier: "animation-smoothness-slider"
                     )
                 }
             }
@@ -1099,7 +1072,7 @@ struct ContentView: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(GlassButtonStyle())
+        .buttonStyle(.plain)
         .accessibilityIdentifier(accessibilityID ?? "")
     }
 

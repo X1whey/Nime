@@ -26,13 +26,10 @@ final class ThemeBackgroundUITests: XCTestCase {
         let customizationTab = app.segmentedControls.buttons["Кастомизация"]
         XCTAssertTrue(customizationTab.waitForExistence(timeout: 5))
         customizationTab.tap()
-        let smoothnessSlider = app.sliders["animation-smoothness-slider"]
-        XCTAssertTrue(smoothnessSlider.waitForExistence(timeout: 5), "Users should be able to tune motion smoothness in Customization")
-        smoothnessSlider.adjust(toNormalizedSliderPosition: 0.1)
-        let restrainedSmoothness = smoothnessSlider.value as? String
-        smoothnessSlider.adjust(toNormalizedSliderPosition: 0.9)
-        XCTAssertNotEqual(smoothnessSlider.value as? String, restrainedSmoothness,
-                          "The smoothness control must update the value read by shared button and transition animations")
+        XCTAssertFalse(app.sliders["animation-smoothness-slider"].exists,
+                        "Animation timing is controlled by Apple's native SwiftUI animations, not an app-specific slider")
+        XCTAssertFalse(app.sliders["glass-transparency-slider"].exists,
+                        "Card glass should use the maximum native transparency without a manual slider")
         let generalTab = app.segmentedControls.buttons["Основные"]
         generalTab.tap()
 
@@ -234,16 +231,6 @@ final class ThemeBackgroundUITests: XCTestCase {
         XCTAssertTrue(generalTab.waitForExistence(timeout: 5), "General settings should be listed first")
         XCTAssertTrue(generalTab.isSelected, "Settings should open on the General section by default")
         customizationTab.tap()
-
-        let glassSlider = app.sliders["glass-transparency-slider"]
-        XCTAssertTrue(glassSlider.waitForExistence(timeout: 5), "Glass transparency control should be visible")
-        for _ in 0..<8 where !glassSlider.isHittable {
-            app.scrollViews["settings-scroll-view"].swipeUp()
-        }
-        XCTAssertTrue(glassSlider.isHittable, "Glass transparency should be reachable")
-        let initialTransparency = glassSlider.value as? String
-        glassSlider.adjust(toNormalizedSliderPosition: 0.88)
-        XCTAssertNotEqual(glassSlider.value as? String, initialTransparency, "Transparency slider should update its stored value")
 
         let waveSlider = app.sliders["background-wave-intensity-slider"]
         for _ in 0..<8 where !waveSlider.isHittable {
