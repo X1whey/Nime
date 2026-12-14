@@ -609,6 +609,7 @@ struct ContentView: View {
                         }
                         .nimeFont(size: 10, weight: .semibold, design: .rounded)
                         .foregroundStyle(readableAccentText)
+                        .buttonStyle(NIMEPressScaleButtonStyle())
                     }
                     .padding(.horizontal, 3)
                 }
@@ -815,6 +816,7 @@ struct ContentView: View {
                             .nimeFont(size: 12, weight: .semibold, design: .rounded)
                             .foregroundStyle(readableAccentText)
                             .tint(accentColor)
+                            .buttonStyle(NIMEPressScaleButtonStyle())
                             .accessibilityIdentifier("reset-custom-accent-button")
                     }
                 }
@@ -1072,7 +1074,7 @@ struct ContentView: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(NIMEPressScaleButtonStyle())
         .accessibilityIdentifier(accessibilityID ?? "")
     }
 
