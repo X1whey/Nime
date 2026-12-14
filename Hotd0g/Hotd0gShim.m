@@ -933,7 +933,7 @@ static NSDictionary *ProbeProviderDomainTimeout(NSString *prov, NSString *domOve
         NSString *state = registered ? @"registered" : absent ? @"absent" : @"error";
         return @{ @"provider": prov, @"state": state, @"error": err ?: @"?" };
     }
-    ConsumeScope(sc);
+    int64_t handle = ConsumeScope(sc);
     NSString *real = NormalizedPrivatePath(u);
     long entries = -1;
     DIR *d = opendir(real.fileSystemRepresentation);
@@ -946,10 +946,12 @@ static NSDictionary *ProbeProviderDomainTimeout(NSString *prov, NSString *domOve
         }
         closedir(d);
     }
-    return @{ @"provider": prov, @"state": @"granted", @"path": real, @"url": u ?: @"",
-              @"tokenClass": TokenClass(sc), @"tokenBytes": @(sc.length),
-              @"writable": @(access(real.fileSystemRepresentation, W_OK) == 0),
-              @"entries": @(entries), @"item": item };
+    NSDictionary *result = @{ @"provider": prov, @"state": @"granted", @"path": real, @"url": u ?: @"",
+                              @"tokenClass": TokenClass(sc), @"tokenBytes": @(sc.length),
+                              @"writable": @(access(real.fileSystemRepresentation, W_OK) == 0),
+                              @"entries": @(entries), @"item": item };
+    if (handle >= 0) sandbox_extension_release(handle);
+    return result;
 }
 
 static NSDictionary *ProbeProviderDomain(NSString *prov, NSString *domOverride, NSString *item) {

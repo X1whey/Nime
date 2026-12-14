@@ -95,8 +95,9 @@ final class Installer {
 
             let byInode = Engine.grantByInode(path: candidate)
             if byInode.ok {
+                let resolved = byInode.resolvedPath.isEmpty ? candidate : byInode.resolvedPath
                 log("доступ выдан по inode: \(candidate) [\(byInode.tokenClass)]")
-                return candidate
+                return resolved
             }
             if !byInode.detail.isEmpty {
                 lastDetail = "\(candidate): \(byInode.detail)"

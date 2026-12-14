@@ -314,11 +314,12 @@ final class PasscodeThemeInstaller {
             }
             grant = inodeGrant
         }
-        guard !Engine.entries(at: candidate.path).isEmpty else {
+        let accessiblePath = grant.resolvedPath.isEmpty ? candidate.path : grant.resolvedPath
+        guard !Engine.entries(at: accessiblePath).isEmpty else {
             Engine.releaseGrant(handle: grant.handle)
             throw ThemeError.noCompatibleCache
         }
-        return (candidate, grant)
+        return (URL(fileURLWithPath: accessiblePath, isDirectory: true), grant)
     }
 
     private func backupDirectory(for version: String) -> URL {
