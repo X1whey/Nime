@@ -1,4 +1,4 @@
-name: build-unsigned-ipa
+name: Nime — build and tests
 
 on:
   workflow_dispatch:
@@ -59,12 +59,12 @@ jobs:
           test -n "$APP"
           mkdir -p Payload
           cp -R "$APP" Payload/
-          ditto -c -k --sequesterRsrc --keepParent Payload WallpaperSetter-unsigned.ipa
+          ditto -c -k --sequesterRsrc --keepParent Payload Nime-unsigned.ipa
 
       - uses: actions/upload-artifact@v4
         with:
-          name: WallpaperSetter-unsigned-ipa
-          path: WallpaperSetter-unsigned.ipa
+          name: Nime-unsigned-ipa
+          path: Nime-unsigned.ipa
           if-no-files-found: error
 
       - name: Run unit tests and background UI check
@@ -75,6 +75,27 @@ jobs:
           set +e
           xcodebuild test -project WallpaperSetter.xcodeproj -scheme WallpaperSetter -destination "platform=iOS Simulator,id=$SIMULATOR_UDID" -derivedDataPath build -resultBundlePath build/BackdropTests.xcresult -only-testing:WallpaperSetterTests -only-testing:WallpaperSetterUITests CODE_SIGNING_ALLOWED=NO 2>&1 | tee build/test.log
           test_status=${PIPESTATUS[0]}
+          if [ "$test_status" -ne 0 ]; then
+            python3 - <<'PY'
+          from pathlib import Path
+          log = Path("build/test.log").read_text(errors="replace").splitlines()
+          def is_failure(line):
+              text = line.lower()
+              if "failed to send ca event" in text:
+                  return False
+              return any(marker in text for marker in (
+                  " error: ", "testing failed", "assertion failed", "xctassert", "timed out",
+                  "test case '" if " failed " in text else "__never_match__",
+                  "test case \"" if " failed " in text else "__never_match__",
+                  "test case failed", "test runner crashed", "test runner failed", "failed - ",
+                  "unable to launch", "could not launch", "fatal error:"
+              ))
+          relevant = [line for line in log if is_failure(line)]
+          for line in relevant[-40:]:
+              escaped = line.replace("%", "%25").replace("\\r", "%0D").replace("\\n", "%0A")
+              print(f"::error title=Test diagnostics::{escaped[:1500]}")
+          PY
+          fi
           if [ -d build/BackdropTests.xcresult ]; then
             xcrun xcresulttool get test-results summary --path build/BackdropTests.xcresult --format json > build/test-summary.json || true
             xcrun xcresulttool get test-results tests --path build/BackdropTests.xcresult --format json > build/test-details.json || true

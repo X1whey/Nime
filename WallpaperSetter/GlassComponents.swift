@@ -1,8 +1,24 @@
 import SwiftUI
 import UIKit
 
+/// Shared motion scaling: 0 is restrained, 1 is deliberately slow and soft.
+enum NIMEAnimation {
+    static func spring(smoothness: Double, reduceMotion: Bool) -> Animation? {
+        guard !reduceMotion else { return nil }
+        let value = min(max(smoothness, 0), 1)
+        return .spring(response: 0.22 + value * 0.42, dampingFraction: 0.78 + value * 0.18)
+    }
+
+    static func ease(smoothness: Double, reduceMotion: Bool, baseDuration: Double = 0.2) -> Animation? {
+        guard !reduceMotion else { return nil }
+        let value = min(max(smoothness, 0), 1)
+        return .easeInOut(duration: baseDuration * (0.7 + value * 1.3))
+    }
+}
+
 private struct NIMEScaledFont: ViewModifier {
     @ScaledMetric private var scaledSize: CGFloat
+    @AppStorage("appTextScale") private var appTextScale = 1.0
     let weight: Font.Weight
     let design: Font.Design
 
@@ -13,7 +29,7 @@ private struct NIMEScaledFont: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        content.font(.system(size: scaledSize, weight: weight, design: design))
+        content.font(.system(size: scaledSize * CGFloat(appTextScale), weight: weight, design: design))
     }
 }
 
@@ -49,6 +65,23 @@ struct AdaptiveGlassContainer<Content: View>: View {
     }
 }
 
+/// Native SF Symbol activity animation when available; respects Reduce Motion and degrades cleanly on older iOS.
+struct NIMEActivityRotation: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let isActive: Bool
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.symbolEffect(.rotate, options: .repeating, isActive: isActive && !reduceMotion)
+        } else if #available(iOS 17.0, *) {
+            content.symbolEffect(.pulse, options: .repeating, isActive: isActive && !reduceMotion)
+        } else {
+            content
+        }
+    }
+}
+
 enum CardSurface {
     case quiet
     case standard
@@ -78,6 +111,7 @@ struct GlassCard<Content: View>: View {
     let content: Content
     @Environment(\.colorScheme) private var colorScheme
     @EnvironmentObject private var themeManager: ThemeManager
+    @AppStorage("glassTransparency") private var glassTransparency = 0.72
 
     init(cornerRadius: CGFloat = 24, inset: CGFloat = 16, surface: CardSurface = .standard, @ViewBuilder content: () -> Content) {
         self.cornerRadius = cornerRadius
@@ -95,18 +129,21 @@ struct GlassCard<Content: View>: View {
         if #available(iOS 26.0, *) {
             content
                 .padding(inset)
-                .glassEffect(.clear.tint(themeManager.theme.color.opacity(surface.themeTintOpacity)), in: shape)
+                .glassEffect(
+                    .clear.tint(themeManager.accentColor.opacity(surface.themeTintOpacity * (1 - glassTransparency * 0.75))),
+                    in: shape
+                )
         } else {
             content
                 .padding(inset)
-                .background(surface.material, in: shape)
+                .background(surface.material.opacity(1 - glassTransparency * 0.58), in: shape)
                 .overlay {
-                    shape.fill(themeManager.theme.color.opacity(colorScheme == .dark ? 0.045 : 0.03))
+                    shape.fill(themeManager.accentColor.opacity(colorScheme == .dark ? 0.045 : 0.03))
                         .allowsHitTesting(false)
                 }
                 .overlay {
                     shape.strokeBorder(
-                        themeManager.theme.color.opacity(colorScheme == .dark ? 0.24 : 0.18),
+                        themeManager.accentColor.opacity(colorScheme == .dark ? 0.24 : 0.18),
                         lineWidth: 0.65
                     )
                     .allowsHitTesting(false)
@@ -121,6 +158,8 @@ struct GlassToggleRow: View {
     let icon: String
     @Binding var isOn: Bool
     let tint: Color
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage("animationSmoothness") private var animationSmoothness = 0.72
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
@@ -134,16 +173,20 @@ struct GlassToggleRow: View {
                     .nimeFont(size: 15, weight: .semibold)
                     .foregroundStyle(.primary)
                     .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityHidden(true)
                 Text(subtitle)
                     .nimeFont(size: 12)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityHidden(true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Toggle(title, isOn: $isOn)
                 .labelsHidden()
                 .tint(tint)
+                .accessibilityHint(Text(subtitle))
                 .fixedSize()
+                .animation(NIMEAnimation.spring(smoothness: animationSmoothness, reduceMotion: reduceMotion), value: isOn)
         }
         .padding(.vertical, 12)
         .frame(minHeight: 70, alignment: .leading)
@@ -238,11 +281,12 @@ extension View {
 
 struct GlassButtonStyle: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage("animationSmoothness") private var animationSmoothness = 0.72
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(!reduceMotion && configuration.isPressed ? 0.97 : 1)
-            .opacity(configuration.isPressed ? 0.86 : 1)
-            .animation(reduceMotion ? nil : .spring(response: 0.24, dampingFraction: 0.78), value: configuration.isPressed)
+            .scaleEffect(!reduceMotion && configuration.isPressed ? 0.985 : 1)
+            .opacity(configuration.isPressed ? 0.94 : 1)
+            .animation(NIMEAnimation.spring(smoothness: animationSmoothness, reduceMotion: reduceMotion), value: configuration.isPressed)
     }
 }

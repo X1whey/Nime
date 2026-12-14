@@ -11,13 +11,13 @@ enum ZipExtractor {
     enum ZipError: LocalizedError {
         case broken(String)
         case unsupported(String)
-        case unsupportedType
+        case unsupportedType(String)
 
         var errorDescription: String? {
             switch self {
             case .broken(let m): return "архив повреждён: \(m)"
             case .unsupported(let m): return "не поддержано: \(m)"
-            case .unsupportedType: return "нужен файл с расширением .tendies"
+            case .unsupportedType(let extensions): return "нужен архив с расширением: \(extensions)"
             }
         }
     }
@@ -101,7 +101,9 @@ enum ZipExtractor {
     }
 
     private static func checkedArchive(_ archive: URL) throws -> (Data, [Entry]) {
-        guard archive.pathExtension.lowercased() == "tendies" else { throw ZipError.unsupportedType }
+        guard archive.pathExtension.lowercased() == "tendies" else {
+            throw ZipError.unsupportedType(".tendies")
+        }
         let data = try Data(contentsOf: archive, options: .mappedIfSafe)
         guard data.count <= maximumExpandedBytes else {
             throw ZipError.unsupported("сжатый архив превышает лимит 512 МБ")

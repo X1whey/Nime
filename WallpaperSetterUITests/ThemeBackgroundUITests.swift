@@ -3,6 +3,136 @@ import UIKit
 
 final class ThemeBackgroundUITests: XCTestCase {
     @MainActor
+    func testEmptyCollectionOffersAccessibleWallpaperPickerAction() throws {
+        let app = XCUIApplication()
+        app.launchArguments += ["-lastImportedArchiveFileName", "", "-lastImportedArchiveDisplayName", ""]
+        app.launch()
+
+        let chooseWallpapers = app.buttons["empty-state-import-button"]
+        XCTAssertTrue(chooseWallpapers.waitForExistence(timeout: 10))
+        XCTAssertTrue(chooseWallpapers.isEnabled)
+        XCTAssertTrue(chooseWallpapers.label.contains("Выбрать обои"))
+        XCTAssertTrue(app.staticTexts["Здесь пока пусто"].exists)
+    }
+
+    @MainActor
+    func testResetControlAndConfirmationPreferenceAreAvailable() throws {
+        let app = XCUIApplication()
+        app.launchArguments += ["-lastImportedArchiveFileName", "", "-lastImportedArchiveDisplayName", "", "-confirmReset", "YES"]
+        app.launch()
+        let tabBar = app.tabBars.firstMatch
+        XCTAssertTrue(tabBar.waitForExistence(timeout: 10))
+        tapTab(2, in: tabBar)
+        let customizationTab = app.segmentedControls.buttons["Кастомизация"]
+        XCTAssertTrue(customizationTab.waitForExistence(timeout: 5))
+        customizationTab.tap()
+        let smoothnessSlider = app.sliders["animation-smoothness-slider"]
+        XCTAssertTrue(smoothnessSlider.waitForExistence(timeout: 5), "Users should be able to tune motion smoothness in Customization")
+        let generalTab = app.segmentedControls.buttons["Основные"]
+        generalTab.tap()
+
+        let confirmationSwitch = app.switches["Подтверждать очистку"]
+        for _ in 0..<5 where !confirmationSwitch.isHittable {
+            app.scrollViews["settings-scroll-view"].swipeUp()
+        }
+        XCTAssertTrue(confirmationSwitch.waitForExistence(timeout: 5))
+        XCTAssertEqual(confirmationSwitch.value as? String, "1", "Reset confirmation should default to enabled")
+
+        tapTab(0, in: tabBar)
+        let reset = app.buttons["home-reset-button"]
+        XCTAssertTrue(reset.waitForExistence(timeout: 5))
+        XCTAssertTrue(reset.isEnabled)
+        XCTAssertTrue(reset.label.contains("Очистить"))
+    }
+
+    @MainActor
+    func testLogCanBeCopiedAndEngineStatusIsAccessible() throws {
+        let app = XCUIApplication()
+        app.launchArguments += ["-saveLogs", "YES"]
+        app.launch()
+        let tabBar = app.tabBars.firstMatch
+        XCTAssertTrue(tabBar.waitForExistence(timeout: 10))
+
+        tapTab(3, in: tabBar)
+        let copyButton = app.buttons["copy-log-button"]
+        XCTAssertTrue(copyButton.waitForExistence(timeout: 5))
+        for _ in 0..<20 where !copyButton.isEnabled {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+        XCTAssertTrue(copyButton.isEnabled, "Startup diagnostics should be copyable")
+        copyButton.tap()
+        let copiedMessage = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "журнал скопирован")).firstMatch
+        XCTAssertTrue(copiedMessage.waitForExistence(timeout: 5), "Copying logs should append a visible confirmation")
+
+        tapTab(1, in: tabBar)
+        let status = app.descendants(matching: .any).matching(identifier: "engine-connection-status").firstMatch
+        XCTAssertTrue(status.waitForExistence(timeout: 5))
+        XCTAssertEqual(status.label, "Движок не подключён")
+    }
+
+    @MainActor
+    func testSettingsRemainReachableAtAccessibilityTextSize() throws {
+        let app = XCUIApplication()
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityM"]
+        app.launch()
+
+        let tabBar = app.tabBars.firstMatch
+        XCTAssertTrue(tabBar.waitForExistence(timeout: 10), "The app tab bar should appear with accessibility text enabled")
+        XCTAssertTrue(app.staticTexts["NIME"].exists, "The brand title should remain visible in the adaptive header")
+
+        tapTab(2, in: tabBar)
+        let customizationTab = app.segmentedControls.buttons["Кастомизация"]
+        for _ in 0..<5 where !customizationTab.isHittable {
+            app.scrollViews["settings-scroll-view"].swipeUp()
+        }
+        XCTAssertTrue(customizationTab.isHittable, "Customization section should remain reachable with accessibility text")
+        customizationTab.tap()
+
+        let textScaleSlider = app.sliders["app-text-scale-slider"]
+        for _ in 0..<5 where !textScaleSlider.isHittable {
+            app.scrollViews["settings-scroll-view"].swipeUp()
+        }
+        XCTAssertTrue(textScaleSlider.isHittable, "The text scale slider should remain reachable with accessibility text")
+    }
+
+    @MainActor
+    func testCustomAccentPickerAndBrightnessControlAreAvailable() throws {
+        let app = XCUIApplication()
+        app.launch()
+        let tabBar = app.tabBars.firstMatch
+        XCTAssertTrue(tabBar.waitForExistence(timeout: 10))
+        tapTab(2, in: tabBar)
+
+        let customizationTab = app.segmentedControls.buttons["Кастомизация"]
+        XCTAssertTrue(customizationTab.waitForExistence(timeout: 5))
+        customizationTab.tap()
+
+        let ownColor = app.segmentedControls.buttons["Свой"]
+        for _ in 0..<10 where !ownColor.isHittable {
+            app.scrollViews["settings-scroll-view"].swipeUp()
+        }
+        XCTAssertTrue(ownColor.isHittable)
+        ownColor.tap()
+
+        let picker = app.descendants(matching: .any)
+            .matching(identifier: "custom-accent-color-picker").firstMatch
+        XCTAssertTrue(picker.waitForExistence(timeout: 5), "The native custom color picker should appear")
+        let brightness = app.sliders["custom-accent-brightness-slider"]
+        XCTAssertTrue(brightness.waitForExistence(timeout: 5), "Custom accent should expose its brightness slider")
+        for _ in 0..<6 where !brightness.isHittable {
+            app.scrollViews["settings-scroll-view"].swipeUp()
+        }
+        XCTAssertTrue(brightness.isHittable, "Custom accent brightness should be reachable")
+        let oldValue = brightness.value as? String
+        brightness.adjust(toNormalizedSliderPosition: 0.45)
+        XCTAssertNotEqual(brightness.value as? String, oldValue, "Brightness slider should update custom accent tone")
+
+        // Keep the shared simulator's persisted app preferences isolated for subsequent UI tests.
+        let icePreset = app.segmentedControls.buttons["Лёд"]
+        if icePreset.isHittable { icePreset.tap() }
+    }
+
+    @MainActor
     func testSelectedThemeUpdatesEveryTabImmediately() throws {
         let app = XCUIApplication()
         app.launchArguments += ["-accentPalette", "Лёд"]
@@ -14,10 +144,57 @@ final class ThemeBackgroundUITests: XCTestCase {
         tapTab(0, in: tabBar)
         tapTab(2, in: tabBar)
 
+        let settingsSections = app.segmentedControls.buttons
+        let generalTab = settingsSections["Основные"]
+        let customizationTab = settingsSections["Кастомизация"]
+        XCTAssertTrue(generalTab.waitForExistence(timeout: 5), "General settings should be listed first")
+        XCTAssertTrue(generalTab.isSelected, "Settings should open on the General section by default")
+        customizationTab.tap()
+
+        let textScaleSlider = app.sliders["app-text-scale-slider"]
+        XCTAssertTrue(textScaleSlider.waitForExistence(timeout: 5), "Text scale control should be visible in customization")
+        for _ in 0..<5 where !textScaleSlider.isHittable {
+            app.scrollViews["settings-scroll-view"].swipeUp()
+        }
+        XCTAssertTrue(textScaleSlider.isHittable, "Text scale should be reachable in customization")
+        textScaleSlider.adjust(toNormalizedSliderPosition: 0.30)
+        let normalTextScale = textScaleSlider.value as? String
+        textScaleSlider.adjust(toNormalizedSliderPosition: 0.62)
+        XCTAssertNotEqual(textScaleSlider.value as? String, normalTextScale, "Text scale slider should update the app font scale")
+        textScaleSlider.adjust(toNormalizedSliderPosition: 0.30)
+
+        let glassSlider = app.sliders["glass-transparency-slider"]
+        XCTAssertTrue(glassSlider.waitForExistence(timeout: 5), "Glass transparency control should be visible")
+        for _ in 0..<8 where !glassSlider.isHittable {
+            app.scrollViews["settings-scroll-view"].swipeUp()
+        }
+        XCTAssertTrue(glassSlider.isHittable, "Glass transparency should be reachable")
+        let initialTransparency = glassSlider.value as? String
+        glassSlider.adjust(toNormalizedSliderPosition: 0.88)
+        XCTAssertNotEqual(glassSlider.value as? String, initialTransparency, "Transparency slider should update its stored value")
+
+        let waveSlider = app.sliders["background-wave-intensity-slider"]
+        for _ in 0..<8 where !waveSlider.isHittable {
+            app.scrollViews["settings-scroll-view"].swipeUp()
+        }
+        XCTAssertTrue(waveSlider.isHittable, "Wave intensity control should be reachable")
+        let initialWaveIntensity = waveSlider.value as? String
+        waveSlider.adjust(toNormalizedSliderPosition: 0.68)
+        XCTAssertNotEqual(waveSlider.value as? String, initialWaveIntensity, "Wave intensity slider should update the background")
+
+        XCTAssertTrue(generalTab.exists, "General settings subtab should be available")
+        for _ in 0..<4 where !generalTab.isHittable {
+            app.scrollViews["settings-scroll-view"].swipeDown()
+        }
+        generalTab.tap()
+        XCTAssertTrue(app.staticTexts["ДВИЖОК УСТАНОВКИ"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.switches["Тактильный отклик"].exists, "Settings toggles should expose their visible labels to assistive technology")
+        customizationTab.tap()
+
         let sunset = app.segmentedControls.buttons["Закат"]
         XCTAssertTrue(sunset.waitForExistence(timeout: 5), "Theme picker should be available in Settings")
-        for _ in 0..<5 where !sunset.isHittable {
-            app.scrollViews.firstMatch.swipeUp()
+        for _ in 0..<10 where !sunset.isHittable {
+            app.scrollViews["settings-scroll-view"].swipeUp()
         }
         XCTAssertTrue(sunset.isHittable, "Theme picker should be reachable in Settings")
         sunset.tap()
@@ -44,7 +221,7 @@ final class ThemeBackgroundUITests: XCTestCase {
 
     @MainActor
     private func waitForSunsetTheme(in app: XCUIApplication) -> Int? {
-        let deadline = Date().addingTimeInterval(3)
+        let deadline = Date().addingTimeInterval(0.55)
         var latest: Int?
         while Date() < deadline {
             latest = redThemePixelExcess(in: app.screenshot().image)
@@ -71,8 +248,8 @@ final class ThemeBackgroundUITests: XCTestCase {
                                           bytesPerRow: 4,
                                           space: colorSpace,
                                           bitmapInfo: bitmapInfo) else { return false }
-            // Sample a safe edge outside cards and controls, centered vertically.
-            context.draw(cgImage, in: CGRect(x: 0.485, y: 0, width: 1, height: 1))
+            // Sample the far edge in a safe-area corner, away from cards and wide wave ribbons.
+            context.draw(cgImage, in: CGRect(x: 0.485, y: -0.48, width: 1, height: 1))
             return true
         }
         guard rendered else { return nil }

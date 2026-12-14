@@ -5,6 +5,8 @@ struct GlassButton<Label: View>: View {
     let prominent: Bool
     let action: () -> Void
     let label: Label
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage("animationSmoothness") private var animationSmoothness = 0.72
 
     init(prominent: Bool = false, action: @escaping () -> Void, @ViewBuilder label: () -> Label) {
         self.prominent = prominent
@@ -15,9 +17,13 @@ struct GlassButton<Label: View>: View {
     var body: some View {
         if #available(iOS 26.0, *) {
             if prominent {
-                Button(action: action, label: { label }).buttonStyle(.glassProminent)
+                Button(action: action, label: { label })
+                    .buttonStyle(.glassProminent)
+                    .transaction { $0.animation = NIMEAnimation.spring(smoothness: animationSmoothness, reduceMotion: reduceMotion) }
             } else {
-                Button(action: action, label: { label }).buttonStyle(.glass)
+                Button(action: action, label: { label })
+                    .buttonStyle(.glass)
+                    .transaction { $0.animation = NIMEAnimation.spring(smoothness: animationSmoothness, reduceMotion: reduceMotion) }
             }
         } else {
             Button(action: action, label: { label })

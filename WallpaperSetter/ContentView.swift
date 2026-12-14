@@ -2,13 +2,61 @@ import SwiftUI
 import UniformTypeIdentifiers
 import UIKit
 
+struct ImportedArchiveReference: Equatable {
+    let fileURL: URL
+    let displayName: String
+}
+
+enum ImportedArchivePersistence {
+    static let fileNameKey = "lastImportedArchiveFileName"
+    static let displayNameKey = "lastImportedArchiveDisplayName"
+
+    static func restore(
+        from defaults: UserDefaults = .standard,
+        documentsDirectory: URL,
+        fileManager: FileManager = .default
+    ) -> ImportedArchiveReference? {
+        guard let name = defaults.string(forKey: fileNameKey), isSafeLeaf(name) else { return nil }
+        let root = documentsDirectory.standardizedFileURL.resolvingSymlinksInPath()
+        let candidate = documentsDirectory.appendingPathComponent(name, isDirectory: false)
+            .standardizedFileURL.resolvingSymlinksInPath()
+        guard candidate.deletingLastPathComponent() == root else { return nil }
+        var isDirectory: ObjCBool = false
+        guard fileManager.fileExists(atPath: candidate.path, isDirectory: &isDirectory), !isDirectory.boolValue,
+              let displayName = defaults.string(forKey: displayNameKey), !displayName.isEmpty else { return nil }
+        return ImportedArchiveReference(fileURL: candidate, displayName: displayName)
+    }
+
+    static func remember(_ fileURL: URL, displayName: String, in defaults: UserDefaults = .standard) {
+        let name = fileURL.lastPathComponent
+        guard isSafeLeaf(name), !displayName.isEmpty else { return }
+        defaults.set(name, forKey: fileNameKey)
+        defaults.set(displayName, forKey: displayNameKey)
+    }
+
+    static func clear(from defaults: UserDefaults = .standard) {
+        defaults.removeObject(forKey: fileNameKey)
+        defaults.removeObject(forKey: displayNameKey)
+    }
+
+    private static func isSafeLeaf(_ name: String) -> Bool {
+        !name.isEmpty && name != "." && name != ".." && !name.contains("/") && !name.contains("\\")
+    }
+}
+
 final class AppModel: ObservableObject {
     @Published var logText = ""
     @Published var busy = false
+    @Published var engineConnected = Engine.connected
     @Published var status = "движок не подключён"
     @Published var importedName: String?
+    @Published var currentArchiveInstalled = false
     @Published var summary = ""
     @Published var showRefreshHelp = false
+
+    var statusIsError: Bool {
+        ["движок недоступен", "файл не поддерживается", "не вышло"].contains(status)
+    }
 
     private var importedURL: URL?
     private lazy var installer = Installer { [weak self] line in self?.append(line) }
@@ -16,11 +64,19 @@ final class AppModel: ObservableObject {
     init() {
         UserDefaults.standard.register(defaults: ["saveLogs": true])
         Engine.setLogHandler { [weak self] line in self?.append(line) }
+        let defaults = UserDefaults.standard
+        let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        if let restored = ImportedArchivePersistence.restore(from: defaults, documentsDirectory: documents) {
+            importedURL = restored.fileURL
+            importedName = restored.displayName
+        } else if defaults.string(forKey: ImportedArchivePersistence.fileNameKey) != nil {
+            ImportedArchivePersistence.clear(from: defaults)
+        }
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
         if UserDefaults.standard.bool(forKey: "saveLogs") {
             logText = UserDefaults.standard.string(forKey: "savedLogs") ?? ""
         }
-        append("WallpaperSetter build \(build)")
+        append("Nime build \(build)")
     }
 
     func append(_ line: String) {
@@ -49,6 +105,7 @@ final class AppModel: ObservableObject {
             let result = Engine.connect()
             DispatchQueue.main.async {
                 self.busy = false
+                self.engineConnected = result.ok
                 self.status = result.ok ? "движок подключён" : "движок недоступен"
                 self.append(result.detail)
             }
@@ -59,6 +116,7 @@ final class AppModel: ObservableObject {
         guard !busy else { return }
         busy = true
         status = "читаю выбранный файл…"
+        let previousArchive = importedURL
 
         DispatchQueue.global(qos: .userInitiated).async {
             let scoped = url.startAccessingSecurityScopedResource()
@@ -66,8 +124,8 @@ final class AppModel: ObservableObject {
 
             let fm = FileManager.default
             let documents = fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
-            let destination = documents.appendingPathComponent(url.lastPathComponent)
-            let staging = documents.appendingPathComponent(".import-\(UUID().uuidString)")
+            let destination = documents.appendingPathComponent(".nime-import-\(UUID().uuidString).tendies")
+            let staging = documents.appendingPathComponent(".nime-stage-\(UUID().uuidString)")
             var coordinationError: NSError?
             var copyError: Error?
 
@@ -93,19 +151,29 @@ final class AppModel: ObservableObject {
                     self.busy = false
                     self.status = "файл выбран"
                     self.importedURL = destination
-                    self.importedName = destination.lastPathComponent
+                    self.importedName = url.lastPathComponent
+                    self.currentArchiveInstalled = false
+                    ImportedArchivePersistence.remember(destination, displayName: url.lastPathComponent)
                     self.summary = ""
-                    self.append("файл принят: \(destination.lastPathComponent)")
+                    self.append("файл принят: \(url.lastPathComponent)")
+                    if let previousArchive,
+                       previousArchive.lastPathComponent.hasPrefix(".nime-import-"),
+                       previousArchive.deletingLastPathComponent().standardizedFileURL == documents.standardizedFileURL {
+                        DispatchQueue.global(qos: .utility).async { try? fm.removeItem(at: previousArchive) }
+                    }
                 }
             } catch {
                 try? fm.removeItem(at: staging)
                 DispatchQueue.main.async {
                     self.busy = false
                     self.status = "файл не поддерживается"
-                    if error is ZipExtractor.ZipError {
-                        self.summary = "Формат не подходит. Нужен архив tendies/ZIP с дескрипторами обоев."
+                    let importError = error is ZipExtractor.ZipError
+                        ? "Формат не подходит. Нужен архив .tendies с дескрипторами обоев."
+                        : "Не удалось прочитать файл: \(error.localizedDescription)"
+                    if let previousName = self.importedName {
+                        self.summary = "\(importError) Предыдущий выбор сохранён: \(previousName)."
                     } else {
-                        self.summary = "Не удалось прочитать файл: \(error.localizedDescription)"
+                        self.summary = importError
                     }
                     self.append("файл не принят: \(error.localizedDescription)")
                 }
@@ -123,6 +191,8 @@ final class AppModel: ObservableObject {
                 let report = try self.installer.install(archive: archive, engine: engine)
                 DispatchQueue.main.async {
                     self.busy = false
+                    self.engineConnected = Engine.connected
+                    self.currentArchiveInstalled = true
                     self.status = "готово"
                     self.summary = "Установлено: \(report.installed) · В хранилище: \(report.descriptorsTotal)"
                     self.showRefreshHelp = openPosterBoardAfterward
@@ -147,11 +217,15 @@ final class AppModel: ObservableObject {
         status = "очищаю галерею…"
         DispatchQueue.global(qos: .userInitiated).async {
             do {
-                try self.installer.reset(engine: engine)
+                let removed = try self.installer.reset(engine: engine)
                 DispatchQueue.main.async {
                     self.busy = false
+                    self.engineConnected = Engine.connected
+                    self.currentArchiveInstalled = false
                     self.status = "галерея очищена"
-                    self.summary = "Дескрипторы удалены. Открой галерею обоев заново; полная перезагрузка не нужна."
+                    self.summary = removed > 0
+                        ? "Удалено дескрипторов, установленных этим приложением: \(removed). Чужие и системные обои не затронуты. Открой PosterBoard заново."
+                        : "Нет записанных этим приложением дескрипторов для удаления. Чужие и системные обои не затронуты."
                 }
             } catch {
                 DispatchQueue.main.async {
@@ -172,13 +246,26 @@ enum MainTab: Hashable {
     case logs
 }
 
+enum SettingsSection: String, CaseIterable, Identifiable {
+    case general = "Основные"
+    case customization = "Кастомизация"
+
+    var id: String { rawValue }
+}
+
 struct ContentView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
     @StateObject private var model = AppModel()
     @StateObject private var themeManager = ThemeManager()
     @State private var showImporter = false
     @State private var selectedTab: MainTab = .home
+    @State private var settingsSection: SettingsSection = .general
     @State private var showResetConfirmation = false
+    @AppStorage("glassTransparency") private var glassTransparency = 0.72
+    @AppStorage("backgroundWaveIntensity") private var backgroundWaveIntensity = 0.82
+    @AppStorage("animationSmoothness") private var animationSmoothness = 0.72
+    @AppStorage("appTextScale") private var appTextScale = 1.0
     @AppStorage("hapticsEnabled") private var hapticsEnabled = true
     @AppStorage("autoOpenPosterBoard") private var autoOpenPosterBoard = true
     @AppStorage("confirmReset") private var confirmReset = true
@@ -187,18 +274,36 @@ struct ContentView: View {
 
     private var installEngine: InstallEngine { InstallEngine(rawValue: installEngineRaw) ?? .automatic }
     private var palette: NIMETheme { themeManager.theme }
-    private let bottomScrollClearance: CGFloat = 104
+    private var accentColor: Color { themeManager.accentColor }
+    private var customAccentBinding: Binding<Color> {
+        Binding(
+            get: { themeManager.accentColor },
+            set: { color in
+                var transaction = Transaction()
+                transaction.animation = nil
+                withTransaction(transaction) { themeManager.setCustomAccent(color) }
+            }
+        )
+    }
+    private var customBrightnessBinding: Binding<Double> {
+        Binding(
+            get: { themeManager.customAccentBrightness },
+            set: { brightness in
+                var transaction = Transaction()
+                transaction.animation = nil
+                withTransaction(transaction) { themeManager.setCustomAccentBrightness(brightness) }
+            }
+        )
+    }
+    /// Accent-colored labels use a softer neutral foreground for reliable contrast and lower OLED luminance.
+    private var readableAccentText: Color {
+        NIMEReadableTextColor.foreground(for: colorScheme)
+    }
+    private let bottomScrollClearance: CGFloat = 20
 
     var body: some View {
         ZStack {
-            ThemeBackground(theme: palette)
-                .ignoresSafeArea()
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-                .accessibilityIdentifier("theme-background-layer")
-                .zIndex(0)
-
-            VStack(spacing: 0) {
+            VStack(spacing: 10) {
                 header
                     .padding(.horizontal, 20)
                     .padding(.top, 8)
@@ -239,14 +344,23 @@ struct ContentView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color.clear)
                 .modifier(TransparentTabBarBackground())
-                .tint(palette.color)
-                .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.88), value: selectedTab)
+                .tint(accentColor)
+                // Theme changes must not inherit a tab-transition animation: the tint is shared by every tab.
+                .transaction { transaction in transaction.animation = nil }
+                .animation(NIMEAnimation.spring(smoothness: animationSmoothness, reduceMotion: reduceMotion), value: selectedTab)
             }
         }
+        .background {
+            ThemeBackground(theme: palette, accent: accentColor)
+                .ignoresSafeArea(.all)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+                .accessibilityIdentifier("theme-background-layer")
+        }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .tint(palette.color)
-        .animation(reduceMotion ? nil : .spring(response: 0.36, dampingFraction: 0.84), value: model.busy)
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.28), value: model.importedName)
+        .tint(accentColor)
+        .animation(NIMEAnimation.spring(smoothness: animationSmoothness, reduceMotion: reduceMotion), value: model.busy)
+        .animation(NIMEAnimation.ease(smoothness: animationSmoothness, reduceMotion: reduceMotion, baseDuration: 0.28), value: model.importedName)
         .environmentObject(themeManager)
         .sheet(isPresented: $showImporter) {
             TendiesDocumentPicker { selection in
@@ -263,7 +377,7 @@ struct ContentView: View {
             }
             .ignoresSafeArea()
         }
-        .alert("Открыть Wallpaper Studio", isPresented: $model.showRefreshHelp) {
+        .alert("Открыть PosterBoard", isPresented: $model.showRefreshHelp) {
             Button("Открыть PosterBoard") {
                 haptic(.light)
                 let opened = Engine.openPosterBoard()
@@ -273,22 +387,34 @@ struct ContentView: View {
         } message: {
             Text("После запуска закрой PosterBoard через переключатель приложений и открой галерею обоев на экране блокировки. Перезагрузка всего устройства не требуется")
         }
-        .confirmationDialog("Удалить все сторонние дескрипторы?", isPresented: $showResetConfirmation, titleVisibility: .visible) {
+        .confirmationDialog("Удалить обои, установленные приложением?", isPresented: $showResetConfirmation, titleVisibility: .visible) {
             Button("Очистить галерею", role: .destructive) {
                 haptic(.heavy)
                 model.reset(engine: installEngine)
             }
+            .accessibilityIdentifier("reset-confirm-button")
             Button("Отмена", role: .cancel) { }
+                .accessibilityIdentifier("reset-cancel-button")
         } message: {
-            Text("Это удалит сторонние дескрипторы обоев из поддерживаемых разделов PosterBoard")
+            Text("Будут удалены только дескрипторы, записанные этим приложением и сохранённые в его manifest. Системные и сторонние записи не из manifest останутся нетронутыми.")
+        }
+        .onChange(of: selectedTab) { _ in
+            selectionHaptic()
+        }
+        .onChange(of: settingsSection) { _ in
+            selectionHaptic()
         }
         .onChange(of: saveLogs) { enabled in
             if !enabled { UserDefaults.standard.removeObject(forKey: "savedLogs") }
         }
+        .onChange(of: model.summary) { summary in
+            guard !summary.isEmpty else { return }
+            UIAccessibility.post(notification: .announcement, argument: summary)
+        }
     }
 
     private var header: some View {
-        GlassNavigation(title: "AETHER", subtitle: "Wallpaper Studio", isBusy: model.busy, tint: palette.color)
+        GlassNavigation(title: "NIME", subtitle: "Студия обоев", isBusy: model.busy, isReady: model.engineConnected, tint: accentColor)
     }
 
     private var homeScreen: some View {
@@ -297,7 +423,7 @@ struct ContentView: View {
                 VStack(alignment: .leading, spacing: 5) {
                     Text("КОЛЛЕКЦИЯ")
                         .nimeFont(size: 10, weight: .bold, design: .rounded)
-                        .foregroundStyle(palette.color)
+                        .foregroundStyle(readableAccentText)
                     Text("Твои обои")
                         .nimeFont(size: 35, weight: .heavy, design: .rounded)
                         .foregroundStyle(.primary)
@@ -309,34 +435,9 @@ struct ContentView: View {
                 }
                 .padding(.top, 10)
 
-                GlassButton(prominent: true) {
-                    haptic(.light)
-                    showImporter = true
-                } label: {
-                    HStack(spacing: 15) {
-                        Image(systemName: "plus")
-                            .nimeFont(size: 20, weight: .semibold)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(model.importedName == nil ? "Импортировать .tendies" : "Выбрать другой файл")
-                                .nimeFont(size: 15, weight: .semibold)
-                            Text(model.importedName ?? "Выбрать файл из «Файлов»")
-                                .nimeFont(size: 11, weight: .medium)
-                                .lineLimit(1)
-                                .opacity(0.8)
-                        }
-                        Spacer(minLength: 0)
-                        Image(systemName: "arrow.up.right")
-                            .nimeFont(size: 15, weight: .semibold)
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 66)
-                    .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                }
-                .disabled(model.busy)
-                .opacity(model.busy ? 0.60 : 1)
-
                 HStack(alignment: .firstTextBaseline) {
                     Text("Мои обои")
-                        .font(.title2.weight(.bold))
+                        .nimeFont(size: 29, weight: .bold)
                         .foregroundStyle(.primary)
                     Spacer()
                     Text(model.importedName == nil ? "0 ФАЙЛОВ" : "1 ФАЙЛ")
@@ -347,51 +448,80 @@ struct ContentView: View {
 
                 if let name = model.importedName {
                     GlassCard {
-                        HStack(spacing: 13) {
-                            Image(systemName: "doc.zipper")
-                                .nimeFont(size: 20, weight: .semibold)
-                                .foregroundStyle(palette.color)
-                                .frame(width: 48, height: 48)
-                                .background(palette.color.opacity(0.14), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(name)
-                                    .nimeFont(size: 13, weight: .semibold, design: .rounded)
-                                    .foregroundStyle(.primary)
-                                    .lineLimit(1)
-                                Text(model.status == "готово" ? "Установка подтверждена" : "Импортировано · не установлено")
-                                    .nimeFont(size: 10, weight: .medium, design: .rounded)
-                                    .foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: 12) {
+                            HStack(spacing: 13) {
+                                Image(systemName: "doc.zipper")
+                                    .nimeFont(size: 20, weight: .semibold)
+                                    .foregroundStyle(accentColor)
+                                    .frame(width: 48, height: 48)
+                                    .background(accentColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(name)
+                                        .nimeFont(size: 13, weight: .semibold, design: .rounded)
+                                        .foregroundStyle(.primary)
+                                        .lineLimit(2)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                    Text(model.currentArchiveInstalled ? "Установка подтверждена" : "Импортировано · не установлено")
+                                        .nimeFont(size: 10, weight: .medium, design: .rounded)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer(minLength: 0)
+                                Image(systemName: model.currentArchiveInstalled ? "checkmark.circle.fill" : "arrow.down.circle.fill")
+                                    .nimeFont(size: 18)
+                                    .foregroundStyle(model.currentArchiveInstalled ? Color.green : accentColor)
                             }
-                            Spacer(minLength: 0)
-                            Image(systemName: model.status == "готово" ? "checkmark.circle.fill" : "arrow.down.circle.fill")
-                                .nimeFont(size: 18)
-                                .foregroundStyle(model.status == "готово" ? Color.green : palette.color)
+                            GlassButton {
+                                haptic(.light)
+                                showImporter = true
+                            } label: {
+                                Label("Выбрать другие обои", systemImage: "arrow.triangle.2.circlepath")
+                                    .nimeFont(size: 11, weight: .semibold, design: .rounded)
+                                    .foregroundStyle(readableAccentText)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 7)
+                            }
+                            .accessibilityIdentifier("replace-wallpaper-button")
                         }
                     }
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
                 } else {
                     GlassCard(surface: .featured) {
                         VStack(spacing: 12) {
                             Image(systemName: "photo.on.rectangle")
                                 .nimeFont(size: 32, weight: .light)
-                                .foregroundStyle(palette.color)
+                                .foregroundStyle(accentColor)
                             Text("Здесь пока пусто")
                                 .nimeFont(size: 16, weight: .semibold)
                                 .foregroundStyle(.primary)
                             Text("Добавь первый набор обоев")
                                 .nimeFont(size: 12, weight: .regular)
                                 .foregroundStyle(.secondary)
+                            GlassButton {
+                                haptic(.light)
+                                showImporter = true
+                            } label: {
+                                Label("Выбрать обои", systemImage: "folder.badge.plus")
+                                    .nimeFont(size: 12, weight: .semibold, design: .rounded)
+                                    .foregroundStyle(readableAccentText)
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 9)
+                                    .background(accentColor.opacity(0.12), in: Capsule())
+                            }
+                            .accessibilityIdentifier("empty-state-import-button")
                         }
                         .frame(maxWidth: .infinity)
                         .frame(minHeight: 150)
                     }
+                    .transition(.opacity.combined(with: .scale(scale: 0.97)))
                 }
 
                 if !model.summary.isEmpty {
                     Text(model.summary)
                         .nimeFont(size: 11, weight: .medium, design: .rounded)
-                        .foregroundStyle(model.status == "не вышло" ? Color(red: 1, green: 0.42, blue: 0.44) : .secondary)
+                        .foregroundStyle(model.statusIsError ? Color(red: 1, green: 0.42, blue: 0.44) : .secondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 3)
+                        .transition(.move(edge: .top).combined(with: .opacity))
                 }
 
                 if model.importedName != nil {
@@ -407,20 +537,23 @@ struct ContentView: View {
                             Spacer()
                             Image(systemName: "arrow.right")
                                 .nimeFont(size: 13, weight: .semibold)
+                                .accessibilityHidden(true)
                         }
                         .frame(maxWidth: .infinity, minHeight: 54)
                         .contentShape(Capsule())
                     }
                     .disabled(model.busy)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
+
 
                 AdaptiveGlassContainer(spacing: 10) {
                     HStack(spacing: 10) {
-                        smallAction(title: "Очистить", icon: "trash", tint: Color(red: 1, green: 0.45, blue: 0.48)) {
+                        smallAction(title: "Очистить", icon: "trash", tint: Color(red: 1, green: 0.45, blue: 0.48), accessibilityID: "home-reset-button") {
                             haptic(.light)
                             if confirmReset { showResetConfirmation = true } else { model.reset(engine: installEngine) }
                         }
-                        smallAction(title: "PosterBoard", icon: "rectangle.stack.fill", tint: palette.color) {
+                        smallAction(title: "PosterBoard", icon: "rectangle.stack.fill", tint: accentColor) {
                             haptic(.light)
                             let opened = Engine.openPosterBoard()
                             model.append(opened ? "PosterBoard открыт через LaunchServices" : "LaunchServices не смог открыть PosterBoard")
@@ -431,7 +564,7 @@ struct ContentView: View {
                 if !model.busy && model.status != "готово" {
                     HStack(spacing: 8) {
                         Circle()
-                            .fill(model.status == "движок подключён" ? Color.green : palette.color)
+                            .fill(model.status == "движок подключён" ? Color.green : accentColor)
                             .frame(width: 7, height: 7)
                         Text(model.status)
                             .nimeFont(size: 10, weight: .medium, design: .rounded)
@@ -442,7 +575,7 @@ struct ContentView: View {
                             selectedTab = .engine
                         }
                         .nimeFont(size: 10, weight: .semibold, design: .rounded)
-                        .foregroundStyle(palette.color)
+                        .foregroundStyle(readableAccentText)
                     }
                     .padding(.horizontal, 3)
                 }
@@ -469,17 +602,18 @@ struct ContentView: View {
                         settingHeading("СОСТОЯНИЕ", symbol: "bolt.horizontal.circle.fill")
                         HStack(spacing: 12) {
                             Image(systemName: model.busy ? "arrow.triangle.2.circlepath" : (model.status == "движок подключён" ? "checkmark.shield.fill" : "exclamationmark.shield.fill"))
+                                .modifier(NIMEActivityRotation(isActive: model.busy))
                                 .nimeFont(size: 20, weight: .semibold)
-                                .foregroundStyle(palette.color)
+                                .foregroundStyle(accentColor)
                                 .frame(width: 44, height: 44)
-                                .background(palette.color.opacity(0.14), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                                .background(accentColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(model.status)
                                     .nimeFont(size: 14, weight: .semibold, design: .rounded)
                                     .foregroundStyle(.primary)
                                 Text("App Group: \(Engine.hasKamuiAppGroup ? "доступна" : "не обнаружена")")
                                     .nimeFont(size: 10, weight: .medium, design: .rounded)
-                                    .foregroundStyle(Engine.hasKamuiAppGroup ? palette.color : .secondary)
+                                    .foregroundStyle(Engine.hasKamuiAppGroup ? readableAccentText : .secondary)
                             }
                             Spacer()
                         }
@@ -494,10 +628,21 @@ struct ContentView: View {
                     haptic(.light)
                     model.connect()
                 } label: {
-                    Label(model.busy ? "Проверяю…" : "Проверить подключение", systemImage: "bolt.fill")
-                        .nimeFont(size: 14, weight: .semibold)
-                        .frame(maxWidth: .infinity, minHeight: 50)
-                        .contentShape(Capsule())
+                    HStack(spacing: 9) {
+                        if model.busy {
+                            ProgressView()
+                                .tint(accentColor)
+                                .transition(.opacity.combined(with: .scale))
+                        } else {
+                            Image(systemName: "bolt.fill")
+                                .transition(.opacity.combined(with: .scale))
+                        }
+                        Text(model.busy ? "Проверяю…" : "Проверить подключение")
+                            .nimeFont(size: 14, weight: .semibold)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 50)
+                    .contentShape(Capsule())
+                    .animation(NIMEAnimation.spring(smoothness: animationSmoothness, reduceMotion: reduceMotion), value: model.busy)
                 }
                 .disabled(model.busy)
 
@@ -513,21 +658,32 @@ struct ContentView: View {
                             let opened = Engine.openPosterBoard()
                             model.append(opened ? "PosterBoard открыт через LaunchServices" : "LaunchServices не смог открыть PosterBoard")
                         } label: {
-                            Label("Открыть PosterBoard", systemImage: "arrow.up.right.square")
-                                .nimeFont(size: 12, weight: .semibold, design: .rounded)
-                                .foregroundStyle(palette.color)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 8)
+                            HStack(spacing: 8) {
+                                Image(systemName: "arrow.up.right.square")
+                                    .foregroundStyle(accentColor)
+                                    .accessibilityHidden(true)
+                                Text("Открыть PosterBoard")
+                                    .foregroundStyle(readableAccentText)
+                            }
+                            .nimeFont(size: 12, weight: .semibold, design: .rounded)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
                         }
                     }
                 }
 
                 if !model.logText.isEmpty {
-                    Text("Последняя диагностика: \(model.logText.components(separatedBy: .newlines).last ?? "—")")
-                        .nimeFont(size: 10, weight: .regular, design: .monospaced)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(3)
-                        .textSelection(.enabled)
+                    GlassCard(surface: .quiet) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            settingHeading("ПОСЛЕДНЯЯ ДИАГНОСТИКА", symbol: "waveform.path.ecg")
+                            Text(model.logText.components(separatedBy: .newlines).last(where: { !$0.isEmpty }) ?? "—")
+                                .nimeFont(size: 10, weight: .regular, design: .monospaced)
+                                .foregroundStyle(.primary.opacity(0.86))
+                                .lineLimit(3)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .textSelection(.enabled)
+                        }
+                    }
                 }
             }
             .frame(maxWidth: 720, alignment: .leading)
@@ -545,80 +701,227 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 17) {
                 pageTitle("Настройки", subtitle: "Подстрой приложение под себя")
 
-                GlassCard(surface: .quiet) {
-                    VStack(alignment: .leading, spacing: 11) {
-                        settingHeading("ДВИЖОК УСТАНОВКИ", symbol: "cpu.fill")
-                        Picker("Движок", selection: $installEngineRaw) {
-                            ForEach(InstallEngine.allCases) { engine in
-                                Text(engine.title).tag(engine.rawValue)
-                            }
-                        }
-                        .pickerStyle(.menu)
-                        .tint(palette.color)
-
-                        Text(installEngine.detail)
-                            .nimeFont(size: 11, weight: .medium, design: .rounded)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                Picker("Раздел настроек", selection: $settingsSection) {
+                    ForEach(SettingsSection.allCases) { section in
+                        Text(section.rawValue)
+                            .nimeFont(size: 12, weight: .semibold, design: .rounded)
+                            .tag(section)
+                            .accessibilityIdentifier("settings-section-\(section.id)")
                     }
                 }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("settings-section-picker")
+                .animation(NIMEAnimation.ease(smoothness: animationSmoothness, reduceMotion: reduceMotion), value: settingsSection)
 
-                GlassCard(surface: .featured) {
-                    VStack(alignment: .leading, spacing: 15) {
-                        settingHeading("ЦВЕТ ИНТЕРФЕЙСА", symbol: "paintpalette.fill")
-                        Picker("Цвет интерфейса", selection: selectedThemeBinding) {
-                            ForEach(NIMETheme.allCases) { theme in
-                                Text(theme.rawValue)
-                                    .tag(theme)
-                                    .accessibilityIdentifier("theme-\(theme.id)")
-                            }
-                        }
-                        .labelsHidden()
-                        .pickerStyle(.segmented)
-                        .accessibilityIdentifier("theme-picker")
+                Group {
+                    if settingsSection == .customization {
+                        customizationSettings.transition(.opacity)
+                    } else {
+                        generalSettings.transition(.opacity)
                     }
                 }
-
-                GlassCard {
-                    VStack(spacing: 0) {
-                        settingToggle("Тактильный отклик", subtitle: "Лёгкая вибрация кнопок", icon: "waveform", isOn: $hapticsEnabled)
-                        settingsDivider
-                        settingToggle("Открыть PosterBoard после установки", subtitle: "Предложить перейти к системным обоям", icon: "rectangle.stack.fill", isOn: $autoOpenPosterBoard)
-                        settingsDivider
-                        settingToggle("Подтверждать очистку", subtitle: "Защита от случайного удаления", icon: "exclamationmark.shield.fill", isOn: $confirmReset)
-                        settingsDivider
-                        settingToggle("Сохранять журнал", subtitle: "Хранить диагностику между запусками", icon: "doc.text.fill", isOn: $saveLogs)
-                    }
-                }
-
-                GlassCard(surface: .quiet) {
-                    VStack(alignment: .leading, spacing: 13) {
-                        settingHeading("УТИЛИТЫ", symbol: "wrench.and.screwdriver.fill")
-                        utilityRow(title: "Подключить движок", detail: "Проверить системный канал", icon: "bolt.horizontal.circle.fill") {
-                            haptic(.light)
-                            model.connect()
-                        }
-                        settingsDivider
-                        utilityRow(title: "Очистить журнал", detail: "Удалить сохранённую диагностику", icon: "trash.slash.fill", tint: Color(red: 1, green: 0.48, blue: 0.50)) {
-                            haptic(.light)
-                            model.clearLogs()
-                        }
-                    }
-                }
-
-                Text("AETHER WALLPAPER STUDIO  ·  BUILD \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—")")
-                    .nimeFont(size: 9, weight: .bold, design: .rounded)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 10)
+                .animation(NIMEAnimation.ease(smoothness: animationSmoothness, reduceMotion: reduceMotion), value: settingsSection)
             }
             .frame(maxWidth: 720, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .center)
             .padding(.horizontal, 20)
         }
         .nimeTransparentScrollSurface()
+        .accessibilityIdentifier("settings-scroll-view")
         .safeAreaInset(edge: .bottom, spacing: 0) {
             Color.clear.frame(height: bottomScrollClearance).accessibilityHidden(true)
+        }
+    }
+
+    private var customizationSettings: some View {
+        VStack(alignment: .leading, spacing: 17) {
+            GlassCard(surface: .featured) {
+                VStack(alignment: .leading, spacing: 15) {
+                    settingHeading("РАЗМЕР ТЕКСТА", symbol: "textformat.size")
+                    customizationSlider(
+                        title: "Масштаб текста",
+                        subtitle: "Меняет подписи и элементы приложения; размер iOS тоже учитывается",
+                        symbol: "textformat.size",
+                        value: $appTextScale,
+                        range: 0.85...1.35,
+                        identifier: "app-text-scale-slider"
+                    )
+                }
+            }
+
+            GlassCard(surface: .featured) {
+                VStack(alignment: .leading, spacing: 15) {
+                    settingHeading("ЦВЕТ ИНТЕРФЕЙСА", symbol: "paintpalette.fill")
+                    Picker("Цвет интерфейса", selection: selectedThemeBinding) {
+                        ForEach(NIMETheme.allCases) { theme in
+                            Text(theme.rawValue == NIMETheme.custom.rawValue ? "Свой" : theme.rawValue)
+                                .nimeFont(size: 10, weight: .semibold, design: .rounded)
+                                .minimumScaleFactor(0.78)
+                                .lineLimit(1)
+                                .tag(theme)
+                                .accessibilityIdentifier("theme-\(theme.id)")
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityLabel("Готовая палитра или собственный цвет")
+                    .accessibilityIdentifier("theme-picker")
+
+                    ColorPicker("Свой оттенок", selection: customAccentBinding, supportsOpacity: false)
+                        .nimeFont(size: 13, weight: .semibold, design: .rounded)
+                        .accessibilityIdentifier("custom-accent-color-picker")
+
+                    if themeManager.hasCustomAccent {
+                        Text("\(themeManager.customAccentHex ?? "") · цвет сразу применяется ко всему интерфейсу")
+                            .nimeFont(size: 10, weight: .medium, design: .monospaced)
+                            .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("custom-accent-hex")
+                        customizationSlider(
+                            title: "Яркость оттенка",
+                            subtitle: "Настрой светлоту, не меняя выбранный тон",
+                            symbol: "sun.max.fill",
+                            value: customBrightnessBinding,
+                            range: 0.35...1.0,
+                            identifier: "custom-accent-brightness-slider"
+                        )
+                        Button("Сбросить свой цвет") { selectTheme(.ice) }
+                            .nimeFont(size: 12, weight: .semibold, design: .rounded)
+                            .foregroundStyle(readableAccentText)
+                            .tint(accentColor)
+                            .accessibilityIdentifier("reset-custom-accent-button")
+                    }
+                }
+            }
+
+            GlassCard(surface: .quiet) {
+                VStack(alignment: .leading, spacing: 17) {
+                    settingHeading("СТЕКЛЯННЫЕ ПОВЕРХНОСТИ", symbol: "square.on.square")
+                    customizationSlider(
+                        title: "Прозрачность карточек",
+                        subtitle: "Чем выше значение, тем сильнее виден фон",
+                        symbol: "circle.lefthalf.filled",
+                        value: $glassTransparency,
+                        range: 0.2...0.95,
+                        identifier: "glass-transparency-slider"
+                    )
+                    settingsDivider
+                    customizationSlider(
+                        title: "Интенсивность волн",
+                        subtitle: "Яркость цветных световых лент фона",
+                        symbol: "water.waves",
+                        value: $backgroundWaveIntensity,
+                        range: 0.0...1.0,
+                        identifier: "background-wave-intensity-slider"
+                    )
+                }
+            }
+
+            GlassCard(surface: .quiet) {
+                VStack(alignment: .leading, spacing: 12) {
+                    settingHeading("АНИМАЦИИ", symbol: "slowmo")
+                    customizationSlider(
+                        title: "Плавность анимаций",
+                        subtitle: "Медленнее и мягче при значении ближе к 100%",
+                        symbol: "waveform.path",
+                        value: $animationSmoothness,
+                        range: 0.0...1.0,
+                        identifier: "animation-smoothness-slider"
+                    )
+                }
+            }
+        }
+    }
+
+    private var generalSettings: some View {
+        VStack(alignment: .leading, spacing: 17) {
+            GlassCard(surface: .quiet) {
+                VStack(alignment: .leading, spacing: 11) {
+                    settingHeading("ДВИЖОК УСТАНОВКИ", symbol: "cpu.fill")
+                    Picker("Движок", selection: $installEngineRaw) {
+                        ForEach(InstallEngine.allCases) { engine in
+                            Text(engine.title)
+                                .nimeFont(size: 13, weight: .medium)
+                                .tag(engine.rawValue)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .tint(accentColor)
+
+                    Text(installEngine.detail)
+                        .nimeFont(size: 11, weight: .medium, design: .rounded)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            GlassCard {
+                VStack(spacing: 0) {
+                    settingToggle("Тактильный отклик", subtitle: "Лёгкая вибрация кнопок", icon: "waveform", isOn: $hapticsEnabled)
+                    settingsDivider
+                    settingToggle("Открыть PosterBoard после установки", subtitle: "Предложить перейти к системным обоям", icon: "rectangle.stack.fill", isOn: $autoOpenPosterBoard)
+                    settingsDivider
+                    settingToggle("Подтверждать очистку", subtitle: "Защита от случайного удаления", icon: "exclamationmark.shield.fill", isOn: $confirmReset)
+                    settingsDivider
+                    settingToggle("Сохранять журнал", subtitle: "Хранить диагностику между запусками", icon: "doc.text.fill", isOn: $saveLogs)
+                }
+            }
+
+            GlassCard(surface: .quiet) {
+                VStack(alignment: .leading, spacing: 13) {
+                    settingHeading("УТИЛИТЫ", symbol: "wrench.and.screwdriver.fill")
+                    utilityRow(title: "Подключить движок", detail: "Проверить системный канал", icon: "bolt.horizontal.circle.fill") {
+                        haptic(.light)
+                        model.connect()
+                    }
+                    settingsDivider
+                    utilityRow(title: "Очистить журнал", detail: "Удалить сохранённую диагностику", icon: "trash.slash.fill", tint: Color(red: 1, green: 0.48, blue: 0.50)) {
+                        haptic(.light)
+                        model.clearLogs()
+                    }
+                }
+            }
+
+            Text("NIME  ·  PosterBoard Studio  ·  BUILD \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—")")
+                .nimeFont(size: 9, weight: .bold, design: .rounded)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+        }
+    }
+
+    private func customizationSlider(
+        title: String,
+        subtitle: String,
+        symbol: String,
+        value: Binding<Double>,
+        range: ClosedRange<Double>,
+        identifier: String
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 9) {
+                Image(systemName: symbol)
+                    .nimeFont(size: 14, weight: .semibold)
+                    .foregroundStyle(accentColor)
+                    .frame(width: 20)
+                Text(title)
+                    .nimeFont(size: 13, weight: .semibold, design: .rounded)
+                    .foregroundStyle(readableAccentText)
+                Spacer(minLength: 6)
+                Text("\(Int(value.wrappedValue * 100))%")
+                    .nimeFont(size: 11, weight: .semibold, design: .monospaced)
+                    .foregroundStyle(readableAccentText.opacity(0.88))
+                    .accessibilityHidden(true)
+                    .accessibilityIdentifier("\(identifier)-value")
+            }
+            Text(subtitle)
+                .nimeFont(size: 11, weight: .medium, design: .rounded)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Slider(value: value, in: range)
+                .tint(accentColor)
+                .accessibilityLabel(Text(title))
+                .accessibilityValue(Text("\(Int(value.wrappedValue * 100)) процентов"))
+                .accessibilityHint(Text(subtitle))
+                .accessibilityIdentifier(identifier)
         }
     }
 
@@ -643,13 +946,19 @@ struct ContentView: View {
                 UIPasteboard.general.string = model.logText
                 model.append("журнал скопирован в буфер обмена")
             } label: {
-                Label("Скопировать журнал", systemImage: "doc.on.doc.fill")
-                    .nimeFont(size: 13, weight: .semibold, design: .rounded)
-                    .foregroundStyle(palette.color)
-                    .frame(maxWidth: .infinity)
-                    .frame(minHeight: 48)
+                HStack(spacing: 8) {
+                    Image(systemName: "doc.on.doc.fill")
+                        .foregroundStyle(accentColor)
+                        .accessibilityHidden(true)
+                    Text("Скопировать журнал")
+                        .foregroundStyle(readableAccentText)
+                }
+                .nimeFont(size: 13, weight: .semibold, design: .rounded)
+                .frame(maxWidth: .infinity)
+                .frame(minHeight: 48)
             }
             .disabled(model.logText.isEmpty)
+            .accessibilityIdentifier("copy-log-button")
         }
         .frame(maxWidth: 720, alignment: .leading)
         .frame(maxWidth: .infinity, alignment: .center)
@@ -660,11 +969,11 @@ struct ContentView: View {
     private func pageTitle(_ title: String, subtitle: String) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(title)
-                .font(.largeTitle.weight(.bold))
+                .nimeFont(size: 34, weight: .bold)
                 .foregroundStyle(.primary)
                 .fixedSize(horizontal: false, vertical: true)
             Text(subtitle)
-                .font(.subheadline)
+                .nimeFont(size: 15)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -683,24 +992,26 @@ struct ContentView: View {
     private func selectTheme(_ theme: NIMETheme) {
         haptic(.light)
         guard palette != theme else { return }
-        let changes = {
+        // Publish theme changes without animation so TabView never displays a stale tint while switching tabs.
+        var transaction = Transaction()
+        transaction.animation = nil
+        withTransaction(transaction) {
             themeManager.select(theme)
-        }
-        if reduceMotion {
-            changes()
-        } else {
-            withAnimation(.spring(response: 0.38, dampingFraction: 0.86), changes)
         }
     }
 
     private func settingHeading(_ title: String, symbol: String) -> some View {
-        Label(title, systemImage: symbol)
-            .nimeFont(size: 10, weight: .bold, design: .rounded)
-            .foregroundStyle(palette.color)
+        HStack(spacing: 7) {
+            Image(systemName: symbol)
+                .foregroundStyle(accentColor)
+            Text(title)
+                .foregroundStyle(readableAccentText)
+        }
+        .nimeFont(size: 10, weight: .bold, design: .rounded)
     }
 
     private func settingToggle(_ title: String, subtitle: String, icon: String, isOn: Binding<Bool>) -> some View {
-        GlassToggleRow(title: title, subtitle: subtitle, icon: icon, isOn: isOn, tint: palette.color)
+        GlassToggleRow(title: title, subtitle: subtitle, icon: icon, isOn: isOn, tint: accentColor)
     }
 
     private var settingsDivider: some View {
@@ -715,8 +1026,9 @@ struct ContentView: View {
             HStack(spacing: 12) {
                 Image(systemName: icon)
                     .nimeFont(size: 16, weight: .semibold)
-                    .foregroundStyle(tint ?? palette.color)
+                    .foregroundStyle(tint ?? accentColor)
                     .frame(width: 23)
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title)
                         .nimeFont(size: 13, weight: .semibold, design: .rounded)
@@ -729,26 +1041,35 @@ struct ContentView: View {
                 Image(systemName: "chevron.right")
                     .nimeFont(size: 10, weight: .bold)
                     .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(GlassButtonStyle())
     }
 
-    private func smallAction(title: String, icon: String, tint: Color, action: @escaping () -> Void) -> some View {
+    private func smallAction(title: String, icon: String, tint: Color, accessibilityID: String? = nil, action: @escaping () -> Void) -> some View {
         GlassButton(action: action) {
             HStack(spacing: 8) {
                 Image(systemName: icon)
                     .nimeFont(size: 12, weight: .semibold)
+                    .foregroundStyle(tint)
+                    .accessibilityHidden(true)
                 Text(title)
                     .nimeFont(size: 11, weight: .semibold, design: .rounded)
+                    .foregroundStyle(readableAccentText)
                     .lineLimit(1)
             }
-            .foregroundStyle(tint)
             .frame(maxWidth: .infinity)
             .frame(minHeight: 46)
         }
         .disabled(model.busy)
+        .accessibilityIdentifier(accessibilityID ?? "small-action-\(title)")
+    }
+
+    private func selectionHaptic() {
+        guard hapticsEnabled else { return }
+        UISelectionFeedbackGenerator().selectionChanged()
     }
 
     private func haptic(_ style: UIImpactFeedbackGenerator.FeedbackStyle) {

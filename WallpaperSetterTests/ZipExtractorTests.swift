@@ -15,6 +15,26 @@ final class ZipExtractorTests: XCTestCase {
                        Data("wallpaper descriptor".utf8))
     }
 
+    func testRawDeflateZipEntryValidatesAndExtracts() throws {
+        let expected = Data("valid compressed wallpaper descriptor payload used for ZIP method eight test".utf8)
+        let rawDeflate = Data([
+            21, 202, 49, 14, 128, 48, 8, 5, 208, 171, 252, 235, 184, 57, 187, 145,
+            130, 182, 9, 13, 4, 80, 227, 237, 213, 245, 229, 93, 164, 131, 209, 108,
+            122, 72, 166, 48, 110, 82, 117, 114, 9, 176, 100, 139, 225, 101, 1, 167,
+            71, 141, 24, 231, 63, 246, 15, 182, 101, 197, 148, 234, 198, 144, 113,
+            244, 66, 73, 214, 11
+        ])
+        let archive = try makeArchive(payload: expected, compressionMethod: 8, compressedPayload: rawDeflate)
+        defer { try? FileManager.default.removeItem(at: archive) }
+
+        XCTAssertNoThrow(try ZipExtractor.validate(archive: archive))
+        let destination = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: destination) }
+        let result = try ZipExtractor.extract(archive: archive, to: destination)
+        XCTAssertEqual(result.extractedCount, 1)
+        XCTAssertEqual(try Data(contentsOf: destination.appendingPathComponent("descriptor.txt")), expected)
+    }
+
     func testCorruptPayloadFailsCRCValidation() throws {
         let archive = try makeArchive(payload: Data("wallpaper descriptor".utf8))
         defer { try? FileManager.default.removeItem(at: archive) }
@@ -43,27 +63,33 @@ final class ZipExtractorTests: XCTestCase {
         XCTAssertThrowsError(try ZipExtractor.validate(archive: wrongType))
     }
 
-    private func makeArchive(payload: Data) throws -> URL {
-        let name = Data("descriptor.txt".utf8)
+    private func makeArchive(
+        payload: Data,
+        fileName: String = "descriptor.txt",
+        compressionMethod: UInt16 = 0,
+        compressedPayload: Data? = nil
+    ) throws -> URL {
+        let name = Data(fileName.utf8)
         let checksum = crc32(payload)
+        let archivePayload = compressedPayload ?? payload
         var zip = Data()
 
-        // Local file header, followed by its stored payload.
+        // Local file header, followed by the stored or raw-deflate payload.
         append32(0x0403_4b50, to: &zip)
-        append16(20, to: &zip); append16(0, to: &zip); append16(0, to: &zip)
+        append16(20, to: &zip); append16(0, to: &zip); append16(compressionMethod, to: &zip)
         append16(0, to: &zip); append16(0, to: &zip)
         append32(checksum, to: &zip)
-        append32(UInt32(payload.count), to: &zip); append32(UInt32(payload.count), to: &zip)
+        append32(UInt32(archivePayload.count), to: &zip); append32(UInt32(payload.count), to: &zip)
         append16(UInt16(name.count), to: &zip); append16(0, to: &zip)
-        zip.append(name); zip.append(payload)
+        zip.append(name); zip.append(archivePayload)
 
         let directoryOffset = UInt32(zip.count)
         append32(0x0201_4b50, to: &zip)
         append16(20, to: &zip); append16(20, to: &zip)
-        append16(0, to: &zip); append16(0, to: &zip)
+        append16(0, to: &zip); append16(compressionMethod, to: &zip)
         append16(0, to: &zip); append16(0, to: &zip)
         append32(checksum, to: &zip)
-        append32(UInt32(payload.count), to: &zip); append32(UInt32(payload.count), to: &zip)
+        append32(UInt32(archivePayload.count), to: &zip); append32(UInt32(payload.count), to: &zip)
         append16(UInt16(name.count), to: &zip)
         append16(0, to: &zip); append16(0, to: &zip); append16(0, to: &zip)
         append16(0, to: &zip); append32(0, to: &zip); append32(0, to: &zip)

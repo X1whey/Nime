@@ -5,49 +5,34 @@ struct GlassNavigation: View {
     let title: String
     let subtitle: String
     let isBusy: Bool
+    var isReady = false
     var tint: Color = .accentColor
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.colorScheme) private var colorScheme
     private let shape = Capsule()
 
+    private var readableStatusColor: Color {
+        colorScheme == .dark
+            ? Color(red: 0.87, green: 0.88, blue: 0.91)
+            : Color(red: 0.20, green: 0.21, blue: 0.24)
+    }
+
     var body: some View {
-        HStack(spacing: 11) {
-            Image("Mascot")
-                .resizable()
-                .scaledToFill()
-                .frame(width: 42, height: 42)
-                .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 15, style: .continuous)
-                        .strokeBorder(.white.opacity(0.44), lineWidth: 0.8)
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 8) {
+                    brandLockup
+                    statusIndicator
+                        .padding(.leading, 53)
                 }
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .nimeFont(size: 14, weight: .bold, design: .rounded)
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                Text(subtitle)
-                    .nimeFont(size: 11, weight: .medium, design: .rounded)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+            } else {
+                HStack(spacing: 11) {
+                    brandLockup
+                    Spacer(minLength: 4)
+                    statusIndicator
+                }
             }
-
-            Spacer(minLength: 4)
-
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(isBusy ? Color.orange : Color.green)
-                    .frame(width: 7, height: 7)
-                Text(isBusy ? "В РАБОТЕ" : "ГОТОВО")
-                    .nimeFont(size: 9, weight: .bold, design: .rounded)
-                    .foregroundStyle(isBusy ? Color.orange : tint)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-            }
-            .padding(.horizontal, 4)
-            .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.8), value: isBusy)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
@@ -58,5 +43,55 @@ struct GlassNavigation: View {
                 shape.fill(.ultraThinMaterial)
             }
         }
+    }
+
+    private var brandLockup: some View {
+        HStack(spacing: 11) {
+            Image("Mascot")
+                .resizable()
+                .scaledToFill()
+                .frame(width: 42, height: 42)
+                .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+                .accessibilityHidden(true)
+                .overlay {
+                    RoundedRectangle(cornerRadius: 15, style: .continuous)
+                        .strokeBorder(.white.opacity(0.44), lineWidth: 0.8)
+                }
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .nimeFont(size: 14, weight: .bold, design: .rounded)
+                    .foregroundStyle(.primary)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .minimumScaleFactor(0.8)
+                Text(subtitle)
+                    .nimeFont(size: 11, weight: .medium, design: .rounded)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .minimumScaleFactor(0.8)
+            }
+        }
+    }
+
+    private var statusIndicator: some View {
+        HStack(spacing: 6) {
+            Circle()
+                .fill(isBusy ? Color.orange : (isReady ? Color.green : Color.red.opacity(0.85)))
+                .frame(width: 7, height: 7)
+                .accessibilityHidden(true)
+            Text(isBusy ? "В РАБОТЕ" : (isReady ? "ПОДКЛЮЧЁН" : "НЕ ПОДКЛЮЧЁН"))
+                .nimeFont(size: 9, weight: .bold, design: .rounded)
+                .foregroundStyle(isBusy ? Color.orange : (isReady ? readableStatusColor : Color.red.opacity(0.88)))
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+        }
+        .padding(.horizontal, 4)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(isBusy ? "Выполняется операция" : (isReady ? "Движок подключён" : "Движок не подключён"))
+        .accessibilityIdentifier("engine-connection-status")
+        .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.8), value: isBusy)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: isReady)
     }
 }

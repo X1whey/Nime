@@ -4,6 +4,18 @@ options:
   deploymentTarget:
     iOS: "15.0"
   createIntermediateGroups: true
+schemes:
+  WallpaperSetter:
+    build:
+      targets:
+        WallpaperSetter: all
+        WallpaperSetterTests: [test]
+        WallpaperSetterUITests: [test]
+    test:
+      config: Debug
+      targets:
+        - WallpaperSetterTests
+        - WallpaperSetterUITests
 settings:
   base:
     ENABLE_BITCODE: NO
