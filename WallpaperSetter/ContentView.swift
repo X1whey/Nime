@@ -333,8 +333,8 @@ struct ContentView: View {
     private let pageSectionSpacing: CGFloat = 16
     /// Keeps the first heading below the floating capsule while letting later content scroll behind it.
     private var floatingHeaderClearance: CGFloat {
-        if dynamicTypeSize.isAccessibilitySize { return verticalSizeClass == .compact ? 30 : 38 }
-        return verticalSizeClass == .compact ? 10 : 12
+        if dynamicTypeSize.isAccessibilitySize { return verticalSizeClass == .compact ? 54 : 62 }
+        return verticalSizeClass == .compact ? 34 : 40
     }
 
     var body: some View {
@@ -731,7 +731,9 @@ struct ContentView: View {
             .frame(maxWidth: 720, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .center)
             .padding(.horizontal, 20)
-            .padding(.top, verticalSizeClass == .compact ? 48 : 60)
+            .padding(.top, dynamicTypeSize.isAccessibilitySize
+                ? (verticalSizeClass == .compact ? 128 : 150)
+                : (verticalSizeClass == .compact ? 48 : 60))
         }
         .nimeTransparentScrollSurface()
         .safeAreaInset(edge: .bottom, spacing: 0) {
