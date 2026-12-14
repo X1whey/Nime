@@ -329,13 +329,8 @@ struct ContentView: View {
     private let bottomScrollClearance: CGFloat = 20
 
     var body: some View {
-        ZStack {
-            VStack(spacing: 10) {
-                header
-                    .padding(.horizontal, 20)
-                    .padding(.top, 8)
-
-                TabView(selection: $selectedTab) {
+        ZStack(alignment: .top) {
+            TabView(selection: $selectedTab) {
                     homeScreen
                         .modifier(TransparentTabPage())
                         .tabItem {
@@ -375,7 +370,11 @@ struct ContentView: View {
                 // Theme changes must not inherit a tab-transition animation: the tint is shared by every tab.
                 .transaction { transaction in transaction.animation = nil }
                 .animation(NIMEAnimation.spring(smoothness: animationSmoothness, reduceMotion: reduceMotion), value: selectedTab)
-            }
+
+                header
+                    .padding(.horizontal, 20)
+                    .padding(.top, 8)
+                    .zIndex(2)
         }
         .background {
             ThemeBackground(theme: palette, accent: accentColor)
