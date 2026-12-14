@@ -620,7 +620,7 @@ struct ContentView: View {
             .frame(maxWidth: 720, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .center)
             .padding(.horizontal, 20)
-            .padding(.top, floatingHeaderClearance)
+            .padding(.top, floatingHeaderClearance + 10)
         }
         .nimeTransparentScrollSurface()
         .safeAreaInset(edge: .bottom, spacing: 0) {
