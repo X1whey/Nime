@@ -862,7 +862,7 @@ struct ContentView: View {
                                 }
                             }
                             .pickerStyle(.menu)
-                            Text("Выбор сохраняется. PhotosFileProvider — экспериментальный маршрут и может быть неприменим к Library/Caches. Установка подтверждается только после проверки содержимого и записи.")
+                            Text("Выбор сохраняется. В этой сборке PhotosFileProvider поддерживает только Media и Containers, поэтому для Library/Caches он завершится на stage=path-rejected до обращения к provider. Установка подтверждается только после проверки содержимого и записи.")
                                 .nimeFont(size: 10, weight: .medium, design: .rounded)
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)

@@ -19,7 +19,7 @@ enum PasscodeGrantStrategy: String, CaseIterable, Identifiable {
         case .bookmark: return "Bookmark"
         case .fidTarget: return "LocalStorage fid · папка темы"
         case .fidParent: return "LocalStorage fid · Caches"
-        case .photos: return "PhotosFileProvider (эксперимент)"
+        case .photos: return "PhotosFileProvider (не для Library/Caches)"
         }
     }
 }
@@ -68,6 +68,7 @@ final class PasscodeThemeInstaller {
 
     func apply(archive: URL) throws -> Report {
         let payload = try loadPayload(archive: archive)
+        Engine.diagnostic("passcode operation=apply stage=payload-verified variant=TelephonyUI-\(payload.version) files=\(payload.files.count)")
         // The XPC diagnostic may time out even while Hotd0g can still grant a scoped path.
         // Warm the connection, but judge access by the actual grant and filesystem checks.
         if !Engine.connected { _ = Engine.connect() }
@@ -139,26 +140,44 @@ final class PasscodeThemeInstaller {
                 let target = cache.appendingPathComponent(name, isDirectory: false)
                 try targets[name]!.write(to: target, options: .atomic)
                 guard try Data(contentsOf: target) == targets[name] else {
+                    Engine.diagnostic("passcode operation=apply stage=write-verify file=\(name) result=mismatch")
                     throw ThemeError.failed("проверка записи не прошла для \(name)")
                 }
+                Engine.diagnostic("passcode operation=apply stage=write-verify file=\(name) bytes=\(targets[name]!.count) result=content-match")
             }
 
             manifest = BackupManifest(touchedNames: newNames.sorted(), originalNames: originalNames.sorted())
             let encoded = try JSONEncoder().encode(manifest)
             try encoded.write(to: manifestURL, options: .atomic)
         } catch {
-            // Roll back only this operation to the exact pre-operation state.
+            // Roll back only this operation to the exact pre-operation state and verify it.
+            var rollbackFailures: [String] = []
+            Engine.diagnostic("passcode operation=apply stage=rollback-start files=\(affectedNames.count)")
             for name in affectedNames {
                 let target = cache.appendingPathComponent(name, isDirectory: false)
-                if let data = preOperation[name] {
-                    try? data.write(to: target, options: .atomic)
-                } else if fileManager.fileExists(atPath: target.path) {
-                    try? fileManager.removeItem(at: target)
+                do {
+                    if let data = preOperation[name] {
+                        try data.write(to: target, options: .atomic)
+                        guard try Data(contentsOf: target) == data else {
+                            throw ThemeError.failed("rollback content mismatch")
+                        }
+                    } else if fileManager.fileExists(atPath: target.path) {
+                        try fileManager.removeItem(at: target)
+                        var rollbackStat = stat()
+                        guard lstat(target.path, &rollbackStat) != 0, errno == ENOENT else {
+                            throw ThemeError.failed("rollback removal was not verified")
+                        }
+                    }
+                } catch {
+                    rollbackFailures.append(name)
                 }
             }
-            throw error
+            Engine.diagnostic("passcode operation=apply stage=rollback-finish result=\(rollbackFailures.isEmpty ? "verified" : "failed") failedFiles=\(rollbackFailures.count)")
+            if rollbackFailures.isEmpty { throw error }
+            throw ThemeError.failed("\(error.localizedDescription). Откат не подтверждён для: \(rollbackFailures.joined(separator: ", ")). Сохранённые оригиналы не удалялись.")
         }
 
+        Engine.diagnostic("passcode operation=apply stage=verified path=\(cache.path) files=\(payload.files.count) result=all-content-match")
         return Report(variant: "TelephonyUI-\(payload.version)",
                       installedFiles: payload.files.count,
                       detail: "Доступ и запись проверены; оригиналы сохранены в NIME для восстановления.")
@@ -320,11 +339,29 @@ final class PasscodeThemeInstaller {
         guard supportedVersions.contains(version) else { throw ThemeError.noCompatibleCache }
         let candidate = root.appendingPathComponent("TelephonyUI-\(version)", isDirectory: true)
         let selected = PasscodeGrantStrategy(rawValue: UserDefaults.standard.string(forKey: "passcodeGrantStrategy") ?? "automatic") ?? .automatic
+        Engine.diagnostic("passcode operation=access stage=route-selected route=\(selected.rawValue) path=\(candidate.path)")
+
         let grant: GrantOutcome
         let accessiblePath: String
         func pathFor(_ outcome: GrantOutcome, fallback: String) -> String {
             outcome.resolvedPath.isEmpty ? fallback : outcome.resolvedPath
         }
+        func childPath(parentGrant: GrantOutcome) throws -> String {
+            let resolvedParent = pathFor(parentGrant, fallback: root.path)
+            let listing = Engine.inspectDirectory(at: resolvedParent)
+            guard listing.listOK, listing.complete else {
+                Engine.releaseGrant(handle: parentGrant.handle)
+                throw ThemeError.accessDenied("LocalStorage/fid Caches parent: не удалось полностью прочитать каталог (listOK=\(listing.listOK), complete=\(listing.complete), errno \(listing.listErrno))")
+            }
+            guard listing.entries.contains(candidate.lastPathComponent) else {
+                Engine.releaseGrant(handle: parentGrant.handle)
+                throw ThemeError.noCompatibleCache
+            }
+            Engine.diagnostic("passcode operation=access stage=parent-verified path=\(resolvedParent) child=\(candidate.lastPathComponent) result=present")
+            return URL(fileURLWithPath: resolvedParent, isDirectory: true)
+                .appendingPathComponent(candidate.lastPathComponent, isDirectory: true).path
+        }
+
         switch selected {
         case .bookmark:
             grant = Engine.grant(path: candidate.path)
@@ -333,22 +370,17 @@ final class PasscodeThemeInstaller {
             grant = Engine.grantByInode(path: candidate.path)
             accessiblePath = pathFor(grant, fallback: candidate.path)
         case .photos:
+            // The C shim rejects Library/Caches before any carrier or provider call.
             grant = Engine.grantByPhotos(path: candidate.path)
             accessiblePath = pathFor(grant, fallback: candidate.path)
         case .fidParent:
             let parentGrant = Engine.grantByInode(path: root.path)
             guard parentGrant.ok else {
                 Engine.releaseGrant(handle: parentGrant.handle)
-                throw ThemeError.accessDenied("LocalStorage/fid Caches parent: \(parentGrant.detail)")
-            }
-            let resolvedParent = pathFor(parentGrant, fallback: root.path)
-            guard Engine.entries(at: resolvedParent).contains(candidate.lastPathComponent) else {
-                Engine.releaseGrant(handle: parentGrant.handle)
-                throw ThemeError.noCompatibleCache
+                throw ThemeError.accessDenied("LocalStorage/fid Caches parent [\(parentGrant.stage)]: \(parentGrant.detail)")
             }
             grant = parentGrant
-            accessiblePath = URL(fileURLWithPath: resolvedParent, isDirectory: true)
-                .appendingPathComponent(candidate.lastPathComponent, isDirectory: true).path
+            accessiblePath = try childPath(parentGrant: parentGrant)
         case .automatic:
             let bookmarkGrant = Engine.grant(path: candidate.path)
             if bookmarkGrant.ok {
@@ -364,22 +396,17 @@ final class PasscodeThemeInstaller {
                     Engine.releaseGrant(handle: inodeGrant.handle)
                     let parentGrant = Engine.grantByInode(path: root.path)
                     guard parentGrant.ok else {
-                        throw ThemeError.accessDenied("bookmark: \(bookmarkGrant.detail); LocalStorage/fid target: \(inodeGrant.detail); LocalStorage/fid Caches parent: \(parentGrant.detail)")
-                    }
-                    let resolvedParent = pathFor(parentGrant, fallback: root.path)
-                    guard Engine.entries(at: resolvedParent).contains(candidate.lastPathComponent) else {
                         Engine.releaseGrant(handle: parentGrant.handle)
-                        throw ThemeError.noCompatibleCache
+                        throw ThemeError.accessDenied("bookmark [\(bookmarkGrant.stage)]: \(bookmarkGrant.detail); LocalStorage/fid target [\(inodeGrant.stage)]: \(inodeGrant.detail); LocalStorage/fid Caches parent [\(parentGrant.stage)]: \(parentGrant.detail)")
                     }
                     grant = parentGrant
-                    accessiblePath = URL(fileURLWithPath: resolvedParent, isDirectory: true)
-                        .appendingPathComponent(candidate.lastPathComponent, isDirectory: true).path
+                    accessiblePath = try childPath(parentGrant: parentGrant)
                 }
             }
         }
         guard grant.ok else {
             Engine.releaseGrant(handle: grant.handle)
-            throw ThemeError.accessDenied("Способ «\(selected.title)» отказал: \(grant.detail)")
+            throw ThemeError.accessDenied("Способ «\(selected.title)» отказал на стадии \(grant.stage): \(grant.detail)")
         }
         // Target check: whichever route granted access, the path we are about to write to must
         // be exactly the TelephonyUI-<version> directory that was requested. A parent grant
@@ -389,10 +416,26 @@ final class PasscodeThemeInstaller {
             Engine.releaseGrant(handle: grant.handle)
             throw ThemeError.accessDenied("система вернула путь \(accessiblePath), а не \(candidate.path); запись остановлена")
         }
-        guard !Engine.entries(at: accessiblePath).isEmpty else {
+
+        let target = Engine.inspectDirectory(at: accessiblePath)
+        guard target.exists, target.isDirectory else {
+            Engine.releaseGrant(handle: grant.handle)
+            if target.statusErrno == ENOENT { throw ThemeError.noCompatibleCache }
+            throw ThemeError.accessDenied("TelephonyUI-\(version): каталог не подтверждён (errno \(target.statusErrno))")
+        }
+        guard target.listOK, target.complete else {
+            Engine.releaseGrant(handle: grant.handle)
+            throw ThemeError.accessDenied("TelephonyUI-\(version): содержимое каталога не подтверждено (listOK=\(target.listOK), complete=\(target.complete), errno \(target.listErrno))")
+        }
+        guard target.writable else {
+            Engine.releaseGrant(handle: grant.handle)
+            throw ThemeError.accessDenied("TelephonyUI-\(version): каталог доступен для чтения, но право записи не подтверждено")
+        }
+        guard target.entryCount > 0 else {
             Engine.releaseGrant(handle: grant.handle)
             throw ThemeError.noCompatibleCache
         }
+        Engine.diagnostic("passcode operation=access stage=target-verified route=\(selected.rawValue) path=\(accessiblePath) entries=\(target.entryCount) writable=true")
         return (URL(fileURLWithPath: accessiblePath, isDirectory: true), grant)
     }
 

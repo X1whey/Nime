@@ -7,15 +7,39 @@ struct GrantOutcome {
     var tokenClass: String
     var handle: Int64
     var detail: String
+    var stage: String
+    var provider: String
+}
+
+/// Результат read-only проверки каталога. Ошибка listing не смешивается с пустым каталогом.
+struct DirectoryInspection {
+    var entries: [String]
+    var listOK: Bool
+    var complete: Bool
+    var listErrno: Int
+    var statusErrno: Int
+    var exists: Bool
+    var isDirectory: Bool
+    var readable: Bool
+    var writable: Bool
+
+    var entryCount: Int { listOK ? entries.count : -1 }
 }
 
 /// Тонкая обёртка над C-шимом hotd0g (Hotd0gShim.m).
 enum Engine {
 
     private(set) static var connected = false
+    private static var logHandler: ((String) -> Void)?
 
     static func setLogHandler(_ handler: @escaping (String) -> Void) {
+        logHandler = handler
         hd_set_logger { line in handler(line ?? "") }
+    }
+
+    /// Structured operational diagnostics. Never pass bookmark bytes or extension tokens here.
+    static func diagnostic(_ message: String) {
+        logHandler?(singleLine(message))
     }
 
     @discardableResult
@@ -32,46 +56,51 @@ enum Engine {
 
     /// Прямой маршрут: bookmarked path -> sandbox extension.
     static func grant(path: String) -> GrantOutcome {
-        let d = asDict(hd_grant(path))
-        return GrantOutcome(
-            ok: bool(d["ok"]),
-            resolvedPath: d["resolvedPath"] as? String ?? path,
-            tokenClass: d["tokenClass"] as? String ?? "none",
-            handle: (d["handle"] as? NSNumber)?.int64Value ?? -1,
-            detail: d["error"] as? String ?? (d["stage"] as? String ?? "")
-        )
+        outcome(asDict(hd_grant(path)), requestedPath: path, route: "bookmark",
+                resolvedKeys: ["resolvedPath"], detailKeys: ["error", "detail"])
     }
 
     /// Маршрут через LocalStorage + inode: работает там, где путь нельзя даже stat-нуть.
     static func grantByInode(path: String) -> GrantOutcome {
-        let d = asDict(hd_fid_grant(path))
-        return GrantOutcome(
-            ok: bool(d["ok"]),
-            resolvedPath: d["resolved"] as? String ?? path,
-            tokenClass: d["tokenClass"] as? String ?? "none",
-            handle: (d["handle"] as? NSNumber)?.int64Value ?? -1,
-            detail: d["detail"] as? String ?? (d["stage"] as? String ?? "")
-        )
+        outcome(asDict(hd_fid_grant(path)), requestedPath: path, route: "LocalStorage/fid",
+                resolvedKeys: ["resolved", "path"], detailKeys: ["detail", "error"])
     }
 
-    /// Experimental PhotosFileProvider traversal; Hotd0g may reject paths outside its supported tree.
+    /// Experimental PhotosFileProvider traversal; this shim supports only Media and Containers.
     static func grantByPhotos(path: String) -> GrantOutcome {
-        let d = asDict(hd_photos_grant(path))
-        return GrantOutcome(
+        outcome(asDict(hd_photos_grant(path)), requestedPath: path, route: "PhotosFileProvider",
+                resolvedKeys: ["standardizedResolvedPath", "url", "resolved"],
+                detailKeys: ["error", "detail"])
+    }
+
+    private static func outcome(_ d: [String: Any], requestedPath: String, route: String,
+                                resolvedKeys: [String], detailKeys: [String]) -> GrantOutcome {
+        let stage = firstString(d, keys: ["stage", "state"], fallback: "unknown")
+        var detail = firstString(d, keys: detailKeys, fallback: "")
+        if detail.isEmpty { detail = stage }
+        let result = GrantOutcome(
             ok: bool(d["ok"]),
-            resolvedPath: d["resolved"] as? String ?? path,
+            resolvedPath: firstString(d, keys: resolvedKeys, fallback: requestedPath),
             tokenClass: d["tokenClass"] as? String ?? "none",
             handle: (d["handle"] as? NSNumber)?.int64Value ?? -1,
-            detail: d["detail"] as? String ?? (d["stage"] as? String ?? "")
+            detail: detail,
+            stage: stage,
+            provider: firstString(d, keys: ["provider"], fallback: "unspecified")
         )
+        diagnostic("hotd0g grant route=\(route) stage=\(result.stage) path=\(requestedPath) resolved=\(result.resolvedPath) provider=\(result.provider) tokenClass=\(result.tokenClass) grant=\(result.handle >= 0 ? "held" : "none") result=\(result.ok ? "ok" : "error") detail=\(result.detail)")
+        return result
     }
 
     static func openPosterBoard() -> Bool {
         hd_open_posterboard()
     }
 
-    static func releaseGrant(handle: Int64) {
-        hd_release_grant(handle)
+    @discardableResult
+    static func releaseGrant(handle: Int64) -> Bool {
+        guard handle >= 0 else { return true }
+        let status = hd_release_grant(handle)
+        diagnostic("hotd0g grant stage=release result=\(status == 0 ? "ok" : "error") status=\(status)")
+        return status == 0
     }
 
     static func inodeSweep(maxInodes: UInt64 = 1_200_000, seconds: Double = 10) -> [[String: Any]] {
@@ -79,10 +108,47 @@ enum Engine {
         return result["paths"] as? [[String: Any]] ?? []
     }
 
+    /// Performs only lstat/access/opendir/readdir operations; it never creates or changes files.
+    static func inspectDirectory(at path: String) -> DirectoryInspection {
+        let status = asDict(hd_status(path))
+        let list = asDict(hd_list(path))
+        var names: [String] = []
+        for case let row as [AnyHashable: Any] in (list["entries"] as? [Any] ?? []) {
+            if let name = row["name"] as? String { names.append(name) }
+        }
+        let result = DirectoryInspection(
+            entries: names,
+            listOK: bool(list["ok"]),
+            complete: bool(list["complete"]),
+            listErrno: (list["errnoValue"] as? NSNumber)?.intValue ?? 0,
+            statusErrno: (status["errnoValue"] as? NSNumber)?.intValue ?? 0,
+            exists: bool(status["exists"]),
+            isDirectory: bool(status["isDir"]),
+            readable: bool(status["readable"]),
+            writable: bool(status["writable"])
+        )
+        diagnostic("hotd0g directory stage=inspect path=\(path) exists=\(result.exists) isDir=\(result.isDirectory) readable=\(result.readable) writable=\(result.writable) listOK=\(result.listOK) complete=\(result.complete) entries=\(result.entryCount) listErrno=\(result.listErrno) statusErrno=\(result.statusErrno)")
+        return result
+    }
+
     static func entries(at path: String) -> [String] {
         let d = asDict(hd_list(path))
         let list = d["entries"] as? [[AnyHashable: Any]] ?? []
         return list.compactMap { $0["name"] as? String }
+    }
+
+    private static func firstString(_ d: [String: Any], keys: [String], fallback: String) -> String {
+        for key in keys {
+            if let value = d[key] as? String, !value.isEmpty { return value }
+        }
+        return fallback
+    }
+
+    private static func singleLine(_ value: String) -> String {
+        let flattened = value
+            .replacingOccurrences(of: "\r", with: " ")
+            .replacingOccurrences(of: "\n", with: " ")
+        return String(flattened.prefix(1_200))
     }
 }
 

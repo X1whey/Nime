@@ -32,7 +32,7 @@ void hd_set_logger(void (^log)(NSString *line));
 
 NSDictionary *hd_connect(void);
 NSDictionary *hd_grant(NSString *path);         // resolve a user-space bookmark and consume its scope
-void hd_release_grant(int64_t handle);
+int hd_release_grant(int64_t handle);            // 0 on success or when there is no handle
 
 NSDictionary *hd_status(NSString *path);
 NSDictionary *hd_list(NSString *path);

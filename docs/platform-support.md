@@ -9,3 +9,5 @@ Hotd0g relies on private system services and sandbox-extension behavior, not pub
 The `.passthm` importer accepts PNG key assets in `CustomPasscodeTheme/TelephonyUI-8`, `-9`, or `-10`, as present in the supplied sample archive. Static strings in the SwissKnife IPA contain the `PasscodeKey-%s.png` pattern and messages explicitly describing deletion of known-key cache entries so iOS can recreate stock images. NIME limits reset to existing regular `PasscodeKey-*.png` files in the discovered TelephonyUI cache and rolls back a partial deletion. This is evidence for the reset approach, not proof that iOS will regenerate the files on every build/device; runtime validation remains required. Theme application separately snapshots originals for transactional rollback.
 
 The included upstream Hotd0g source is distributed under GPL-3.0-or-later; see [`../Hotd0g/LICENSE.upstream.txt`](../Hotd0g/LICENSE.upstream.txt).
+
+For route boundaries, stage meanings, required device-log lines, and the distinction between verified writes and visual theme refresh, see [`passcode-diagnostics.md`](passcode-diagnostics.md).

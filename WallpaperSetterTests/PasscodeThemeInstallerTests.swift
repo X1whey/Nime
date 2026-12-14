@@ -1,4 +1,5 @@
 import XCTest
+import Darwin
 @testable import WallpaperSetter
 
 final class PasscodeThemeInstallerTests: XCTestCase {
@@ -37,5 +38,19 @@ final class PasscodeThemeInstallerTests: XCTestCase {
         XCTAssertFalse(PasscodeThemeInstaller.samePath("/private/var/mobile/Library/Caches", requested))
         XCTAssertFalse(PasscodeThemeInstaller.samePath("/private/var/mobile/Library/Caches/TelephonyUI-9", requested))
         XCTAssertFalse(PasscodeThemeInstaller.samePath("/private/var/mobile/Media/TelephonyUI-10", requested))
+    }
+
+    func testFailedDirectoryInspectionIsNotTreatedAsAnEmptyCache() {
+        let denied = DirectoryInspection(
+            entries: [], listOK: false, complete: false, listErrno: EPERM, statusErrno: EPERM,
+            exists: false, isDirectory: false, readable: false, writable: false
+        )
+        let empty = DirectoryInspection(
+            entries: [], listOK: true, complete: true, listErrno: 0, statusErrno: 0,
+            exists: true, isDirectory: true, readable: true, writable: true
+        )
+        XCTAssertEqual(denied.entryCount, -1)
+        XCTAssertEqual(empty.entryCount, 0)
+        XCTAssertNotEqual(denied.entryCount, empty.entryCount)
     }
 }
