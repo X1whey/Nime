@@ -1,12 +1,11 @@
 import SwiftUI
 
-/// Small reusable action that uses system glass button styles when available.
+/// Reusable action button with a shared, user-tunable press animation on every supported iOS version.
 struct GlassButton<Label: View>: View {
     let prominent: Bool
     let action: () -> Void
     let label: Label
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @AppStorage("animationSmoothness") private var animationSmoothness = 0.72
+    @EnvironmentObject private var themeManager: ThemeManager
 
     init(prominent: Bool = false, action: @escaping () -> Void, @ViewBuilder label: () -> Label) {
         self.prominent = prominent
@@ -15,20 +14,23 @@ struct GlassButton<Label: View>: View {
     }
 
     var body: some View {
-        if #available(iOS 26.0, *) {
-            if prominent {
-                Button(action: action, label: { label })
-                    .buttonStyle(.glassProminent)
-                    .transaction { $0.animation = NIMEAnimation.spring(smoothness: animationSmoothness, reduceMotion: reduceMotion) }
-            } else {
-                Button(action: action, label: { label })
-                    .buttonStyle(.glass)
-                    .transaction { $0.animation = NIMEAnimation.spring(smoothness: animationSmoothness, reduceMotion: reduceMotion) }
+        Button(action: action, label: { label })
+            .buttonStyle(GlassButtonStyle())
+            .background {
+                if #available(iOS 26.0, *) {
+                    Capsule()
+                        .fill(.clear)
+                        .glassEffect(
+                            .regular.tint(prominent ? themeManager.accentColor : .clear).interactive(),
+                            in: Capsule()
+                        )
+                } else if prominent {
+                    Capsule()
+                        .fill(themeManager.accentColor.opacity(0.78))
+                        .background(.ultraThinMaterial, in: Capsule())
+                } else {
+                    Capsule().fill(.ultraThinMaterial)
+                }
             }
-        } else {
-            Button(action: action, label: { label })
-                .buttonStyle(GlassButtonStyle())
-                .background(.ultraThinMaterial, in: Capsule())
-        }
     }
 }

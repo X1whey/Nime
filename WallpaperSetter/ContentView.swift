@@ -588,7 +588,7 @@ struct ContentView: View {
                             haptic(.light)
                             if confirmReset { showResetConfirmation = true } else { model.reset(engine: installEngine) }
                         }
-                        smallAction(title: "PosterBoard", icon: "rectangle.stack.fill", tint: accentColor) {
+                        smallAction(title: "PosterBoard", icon: "rectangle.stack.fill", tint: accentColor, accessibilityID: "home-posterboard-button") {
                             haptic(.light)
                             let opened = Engine.openPosterBoard()
                             model.append(opened ? "PosterBoard открыт через LaunchServices" : "LaunchServices не смог открыть PosterBoard")
@@ -611,6 +611,7 @@ struct ContentView: View {
                         }
                         .nimeFont(size: 10, weight: .semibold, design: .rounded)
                         .foregroundStyle(readableAccentText)
+                        .buttonStyle(GlassButtonStyle())
                     }
                     .padding(.horizontal, 3)
                 }
@@ -817,6 +818,7 @@ struct ContentView: View {
                             .nimeFont(size: 12, weight: .semibold, design: .rounded)
                             .foregroundStyle(readableAccentText)
                             .tint(accentColor)
+                            .buttonStyle(GlassButtonStyle())
                             .accessibilityIdentifier("reset-custom-accent-button")
                     }
                 }

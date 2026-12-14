@@ -28,6 +28,11 @@ final class ThemeBackgroundUITests: XCTestCase {
         customizationTab.tap()
         let smoothnessSlider = app.sliders["animation-smoothness-slider"]
         XCTAssertTrue(smoothnessSlider.waitForExistence(timeout: 5), "Users should be able to tune motion smoothness in Customization")
+        smoothnessSlider.adjust(toNormalizedSliderPosition: 0.1)
+        let restrainedSmoothness = smoothnessSlider.value as? String
+        smoothnessSlider.adjust(toNormalizedSliderPosition: 0.9)
+        XCTAssertNotEqual(smoothnessSlider.value as? String, restrainedSmoothness,
+                          "The smoothness control must update the value read by shared button and transition animations")
         let generalTab = app.segmentedControls.buttons["Основные"]
         generalTab.tap()
 
@@ -43,6 +48,10 @@ final class ThemeBackgroundUITests: XCTestCase {
         XCTAssertTrue(reset.waitForExistence(timeout: 5))
         XCTAssertTrue(reset.isEnabled)
         XCTAssertTrue(reset.label.contains("Очистить"))
+        let posterBoard = app.buttons["home-posterboard-button"]
+        XCTAssertTrue(posterBoard.waitForExistence(timeout: 5))
+        XCTAssertTrue(posterBoard.isEnabled)
+        XCTAssertTrue(posterBoard.label.contains("PosterBoard"))
     }
 
     @MainActor

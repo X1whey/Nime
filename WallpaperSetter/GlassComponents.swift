@@ -81,6 +81,16 @@ struct NIMEActivityRotation: ViewModifier {
     }
 }
 
+enum CardTransparency {
+    static func opacity(for transparency: Double, maximumOpacity: Double) -> Double {
+        (1 - min(max(transparency, 0), 1)) * maximumOpacity
+    }
+
+    static func legacyMaterialOpacity(for transparency: Double) -> Double {
+        1 - min(max(transparency, 0), 1) * 0.58
+    }
+}
+
 enum CardSurface {
     case quiet
     case standard
@@ -128,14 +138,18 @@ struct GlassCard<Content: View>: View {
         if #available(iOS 26.0, *) {
             content
                 .padding(inset)
+                .background {
+                    let cardTint = colorScheme == .dark ? Color.white : themeManager.accentColor
+                    shape.fill(cardTint.opacity(CardTransparency.opacity(for: glassTransparency, maximumOpacity: 0.42)))
+                }
                 .glassEffect(
-                    .clear.tint(themeManager.accentColor.opacity(surface.themeTintOpacity * (1 - glassTransparency * 0.75))),
+                    .clear.tint(themeManager.accentColor.opacity(CardTransparency.opacity(for: glassTransparency, maximumOpacity: surface.themeTintOpacity))),
                     in: shape
                 )
         } else {
             content
                 .padding(inset)
-                .background(surface.material.opacity(1 - glassTransparency * 0.58), in: shape)
+                .background(surface.material.opacity(CardTransparency.legacyMaterialOpacity(for: glassTransparency)), in: shape)
                 .overlay {
                     shape.fill(themeManager.accentColor.opacity(colorScheme == .dark ? 0.045 : 0.03))
                         .allowsHitTesting(false)
@@ -288,8 +302,8 @@ struct GlassButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(!reduceMotion && configuration.isPressed ? 0.985 : 1)
-            .opacity(configuration.isPressed ? 0.94 : 1)
+            .scaleEffect(!reduceMotion && configuration.isPressed ? 0.975 : 1)
+            .opacity(configuration.isPressed ? 0.90 : 1)
             .animation(NIMEAnimation.spring(smoothness: animationSmoothness, reduceMotion: reduceMotion), value: configuration.isPressed)
     }
 }
