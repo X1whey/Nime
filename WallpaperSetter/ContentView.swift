@@ -1020,6 +1020,19 @@ struct ContentView: View {
             }
 
             GlassCard(surface: .quiet) {
+                VStack(alignment: .leading, spacing: 11) {
+                    settingHeading("ДВИЖОК", symbol: "cpu.fill")
+                    Text("Для диагностики и управления открой внутреннюю вкладку Hotd0g.")
+                        .nimeFont(size: 11, weight: .medium, design: .rounded)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    utilityRow(title: "Настройки Hotd0g", detail: "Статус подключения и диагностика", icon: "gearshape.fill", accessibilityID: "open-hotd0g-settings-button") {
+                        settingsSection = .engine
+                    }
+                }
+            }
+
+            GlassCard(surface: .quiet) {
                 VStack(alignment: .leading, spacing: 13) {
                     settingHeading("УТИЛИТЫ", symbol: "wrench.and.screwdriver.fill")
                     utilityRow(title: "Подключить Hotd0g", detail: "Проверить системный канал", icon: "bolt.horizontal.circle.fill") {

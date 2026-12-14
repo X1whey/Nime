@@ -332,6 +332,7 @@ final class PasscodeThemeInstaller {
 
     static func targetFileName(forArchiveImage name: String) -> String? {
         guard name.lowercased().hasSuffix(".png"),
+              !name.lowercased().hasPrefix("passcodekey-"),
               name.range(of: "^[A-Za-z0-9 _+()-]+\\.png$", options: .regularExpression) != nil else { return nil }
         let target = "PasscodeKey-\(name)"
         return isSafeTargetName(target) ? target : nil
