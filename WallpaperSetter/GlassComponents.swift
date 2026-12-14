@@ -106,7 +106,7 @@ struct GlassCard<Content: View>: View {
     var surface: CardSurface = .standard
     let content: Content
     @Environment(\.colorScheme) private var colorScheme
-    @EnvironmentObject private var themeManager
+    @EnvironmentObject private var themeManager: ThemeManager
 
     init(cornerRadius: CGFloat = 24, inset: CGFloat = 16, surface: CardSurface = .standard, @ViewBuilder content: () -> Content) {
         self.cornerRadius = cornerRadius
