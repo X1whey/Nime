@@ -281,13 +281,6 @@ enum SettingsSection: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
-private struct FloatingHeaderHeightPreferenceKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = max(value, nextValue())
-    }
-}
-
 struct ContentView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
@@ -298,7 +291,7 @@ struct ContentView: View {
     @State private var settingsSection: SettingsSection = .general
     @State private var showResetConfirmation = false
     @State private var showClearAllWallpapersConfirmation = false
-    @State private var measuredFloatingHeaderHeight: CGFloat = 58
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @AppStorage("glassTransparency") private var glassTransparency = 0.72
     @AppStorage("backgroundWaveIntensity") private var backgroundWaveIntensity = 0.82
     @AppStorage("animationSmoothness") private var animationSmoothness = 0.72
@@ -338,7 +331,7 @@ struct ContentView: View {
     }
     private let bottomScrollClearance: CGFloat = 20
     /// Keeps the first heading below the floating capsule while letting later content scroll behind it.
-    private var floatingHeaderClearance: CGFloat { max(82, measuredFloatingHeaderHeight + 32) }
+    private var floatingHeaderClearance: CGFloat { dynamicTypeSize.isAccessibilitySize ? 150 : 82 }
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -394,10 +387,6 @@ struct ContentView: View {
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
                 .accessibilityIdentifier("theme-background-layer")
-        }
-        .onPreferenceChange(FloatingHeaderHeightPreferenceKey.self) { height in
-            guard height > 0, abs(measuredFloatingHeaderHeight - height) > 0.5 else { return }
-            measuredFloatingHeaderHeight = height
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .tint(accentColor)
@@ -457,12 +446,6 @@ struct ContentView: View {
 
     private var header: some View {
         GlassNavigation(title: "NIME", subtitle: "Студия обоев", isBusy: model.busy, isReady: model.engineConnected, tint: accentColor)
-            .background {
-                GeometryReader { proxy in
-                    Color.clear.preference(key: FloatingHeaderHeightPreferenceKey.self, value: proxy.size.height)
-                }
-            }
-
     }
 
     private var homeScreen: some View {
