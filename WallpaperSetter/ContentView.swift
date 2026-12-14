@@ -395,6 +395,7 @@ struct ContentView: View {
     @AppStorage("autoOpenPosterBoard") private var autoOpenPosterBoard = true
     @AppStorage("confirmReset") private var confirmReset = true
     @AppStorage("saveLogs") private var saveLogs = true
+    @AppStorage("passcodeGrantStrategy") private var passcodeGrantStrategy = PasscodeGrantStrategy.automatic.rawValue
     private var installEngine: InstallEngine { .hotd0g }
     private var palette: NIMETheme { themeManager.theme }
     private var accentColor: Color { themeManager.accentColor }
@@ -851,6 +852,21 @@ struct ContentView: View {
                             .nimeFont(size: 11, weight: .medium, design: .rounded)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("СПОСОБ ДОСТУПА HOTD0G")
+                                .font(.system(size: 10, weight: .bold, design: .rounded))
+                                .foregroundStyle(.secondary)
+                            Picker("Способ доступа", selection: $passcodeGrantStrategy) {
+                                ForEach(PasscodeGrantStrategy.allCases) { strategy in
+                                    Text(strategy.title).tag(strategy.rawValue)
+                                }
+                            }
+                            .pickerStyle(.menu)
+                            Text("Выбор сохраняется. PhotosFileProvider — экспериментальный маршрут и может быть неприменим к Library/Caches. Установка подтверждается только после проверки содержимого и записи.")
+                                .nimeFont(size: 10, weight: .medium, design: .rounded)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                         GlassButton(prominent: true) {
                             haptic(.light)
                             showPasscodeImporter = true

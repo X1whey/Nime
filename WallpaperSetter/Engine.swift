@@ -54,6 +54,18 @@ enum Engine {
         )
     }
 
+    /// Experimental PhotosFileProvider traversal; Hotd0g may reject paths outside its supported tree.
+    static func grantByPhotos(path: String) -> GrantOutcome {
+        let d = asDict(hd_photos_grant(path))
+        return GrantOutcome(
+            ok: bool(d["ok"]),
+            resolvedPath: d["resolved"] as? String ?? path,
+            tokenClass: d["tokenClass"] as? String ?? "none",
+            handle: (d["handle"] as? NSNumber)?.int64Value ?? -1,
+            detail: d["detail"] as? String ?? (d["stage"] as? String ?? "")
+        )
+    }
+
     static func openPosterBoard() -> Bool {
         hd_open_posterboard()
     }

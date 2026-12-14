@@ -5,6 +5,25 @@ import Darwin
 /// Installs only the passcode-key PNG files covered by the sample .passthm layout.
 /// The Hotd0g grant is restricted to an existing TelephonyUI cache directory; it never
 /// accepts arbitrary user-provided paths.
+enum PasscodeGrantStrategy: String, CaseIterable, Identifiable {
+    case automatic = "automatic"
+    case bookmark = "bookmark"
+    case fidTarget = "fidTarget"
+    case fidParent = "fidParent"
+    case photos = "photos"
+
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .automatic: return "Авто (bookmark → fid)"
+        case .bookmark: return "Bookmark"
+        case .fidTarget: return "LocalStorage fid · папка темы"
+        case .fidParent: return "LocalStorage fid · Caches"
+        case .photos: return "PhotosFileProvider (эксперимент)"
+        }
+    }
+}
+
 final class PasscodeThemeInstaller {
     struct Report {
         let variant: String
@@ -300,39 +319,67 @@ final class PasscodeThemeInstaller {
         let root = URL(fileURLWithPath: "/private/var/mobile/Library/Caches", isDirectory: true)
         guard supportedVersions.contains(version) else { throw ThemeError.noCompatibleCache }
         let candidate = root.appendingPathComponent("TelephonyUI-\(version)", isDirectory: true)
-        let bookmarkGrant = Engine.grant(path: candidate.path)
+        let selected = PasscodeGrantStrategy(rawValue: UserDefaults.standard.string(forKey: "passcodeGrantStrategy") ?? "automatic") ?? .automatic
         let grant: GrantOutcome
         let accessiblePath: String
-        if bookmarkGrant.ok {
-            grant = bookmarkGrant
-            accessiblePath = bookmarkGrant.resolvedPath.isEmpty ? candidate.path : bookmarkGrant.resolvedPath
-        } else {
-            Engine.releaseGrant(handle: bookmarkGrant.handle)
-            // Some iOS builds refuse a grant for TelephonyUI-10 itself but allow
-            // LocalStorage/fid access to its parent Caches directory. Use that
-            // narrower-than-Library grant only after confirming the exact cache
-            // folder is an immediate child of the resolved parent.
-            let inodeGrant = Engine.grantByInode(path: candidate.path)
-            if inodeGrant.ok {
-                grant = inodeGrant
-                accessiblePath = inodeGrant.resolvedPath.isEmpty ? candidate.path : inodeGrant.resolvedPath
-            } else {
-                Engine.releaseGrant(handle: inodeGrant.handle)
-                let parentPath = root.path
-                let parentGrant = Engine.grantByInode(path: parentPath)
-                guard parentGrant.ok else {
-                    throw ThemeError.accessDenied("bookmark: \(bookmarkGrant.detail); LocalStorage/fid target: \(inodeGrant.detail); LocalStorage/fid Caches parent: \(parentGrant.detail)")
-                }
-                let resolvedParent = parentGrant.resolvedPath.isEmpty ? parentPath : parentGrant.resolvedPath
-                let expectedFolder = candidate.lastPathComponent
-                guard Engine.entries(at: resolvedParent).contains(expectedFolder) else {
-                    Engine.releaseGrant(handle: parentGrant.handle)
-                    throw ThemeError.noCompatibleCache
-                }
-                grant = parentGrant
-                accessiblePath = URL(fileURLWithPath: resolvedParent, isDirectory: true)
-                    .appendingPathComponent(expectedFolder, isDirectory: true).path
+        func pathFor(_ outcome: GrantOutcome, fallback: String) -> String {
+            outcome.resolvedPath.isEmpty ? fallback : outcome.resolvedPath
+        }
+        switch selected {
+        case .bookmark:
+            grant = Engine.grant(path: candidate.path)
+            accessiblePath = pathFor(grant, fallback: candidate.path)
+        case .fidTarget:
+            grant = Engine.grantByInode(path: candidate.path)
+            accessiblePath = pathFor(grant, fallback: candidate.path)
+        case .photos:
+            grant = Engine.grantByPhotos(path: candidate.path)
+            accessiblePath = pathFor(grant, fallback: candidate.path)
+        case .fidParent:
+            let parentGrant = Engine.grantByInode(path: root.path)
+            guard parentGrant.ok else {
+                Engine.releaseGrant(handle: parentGrant.handle)
+                throw ThemeError.accessDenied("LocalStorage/fid Caches parent: \(parentGrant.detail)")
             }
+            let resolvedParent = pathFor(parentGrant, fallback: root.path)
+            guard Engine.entries(at: resolvedParent).contains(candidate.lastPathComponent) else {
+                Engine.releaseGrant(handle: parentGrant.handle)
+                throw ThemeError.noCompatibleCache
+            }
+            grant = parentGrant
+            accessiblePath = URL(fileURLWithPath: resolvedParent, isDirectory: true)
+                .appendingPathComponent(candidate.lastPathComponent, isDirectory: true).path
+        case .automatic:
+            let bookmarkGrant = Engine.grant(path: candidate.path)
+            if bookmarkGrant.ok {
+                grant = bookmarkGrant
+                accessiblePath = pathFor(bookmarkGrant, fallback: candidate.path)
+            } else {
+                Engine.releaseGrant(handle: bookmarkGrant.handle)
+                let inodeGrant = Engine.grantByInode(path: candidate.path)
+                if inodeGrant.ok {
+                    grant = inodeGrant
+                    accessiblePath = pathFor(inodeGrant, fallback: candidate.path)
+                } else {
+                    Engine.releaseGrant(handle: inodeGrant.handle)
+                    let parentGrant = Engine.grantByInode(path: root.path)
+                    guard parentGrant.ok else {
+                        throw ThemeError.accessDenied("bookmark: \(bookmarkGrant.detail); LocalStorage/fid target: \(inodeGrant.detail); LocalStorage/fid Caches parent: \(parentGrant.detail)")
+                    }
+                    let resolvedParent = pathFor(parentGrant, fallback: root.path)
+                    guard Engine.entries(at: resolvedParent).contains(candidate.lastPathComponent) else {
+                        Engine.releaseGrant(handle: parentGrant.handle)
+                        throw ThemeError.noCompatibleCache
+                    }
+                    grant = parentGrant
+                    accessiblePath = URL(fileURLWithPath: resolvedParent, isDirectory: true)
+                        .appendingPathComponent(candidate.lastPathComponent, isDirectory: true).path
+                }
+            }
+        }
+        guard grant.ok else {
+            Engine.releaseGrant(handle: grant.handle)
+            throw ThemeError.accessDenied("Способ «\(selected.title)» отказал: \(grant.detail)")
         }
         guard !Engine.entries(at: accessiblePath).isEmpty else {
             Engine.releaseGrant(handle: grant.handle)
