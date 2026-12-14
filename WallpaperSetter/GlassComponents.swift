@@ -243,8 +243,11 @@ extension View {
             self
                 .scrollContentBackground(.hidden)
                 .background(Color.clear, ignoresSafeAreaEdges: .all)
+                .contentShape(Rectangle())
         } else {
-            self.background(Color.clear, ignoresSafeAreaEdges: .all)
+            self
+                .background(Color.clear, ignoresSafeAreaEdges: .all)
+                .contentShape(Rectangle())
         }
     }
 

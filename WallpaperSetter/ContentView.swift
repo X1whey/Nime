@@ -327,6 +327,8 @@ struct ContentView: View {
         NIMEReadableTextColor.foreground(for: colorScheme)
     }
     private let bottomScrollClearance: CGFloat = 20
+    /// Keeps the first heading below the floating capsule while letting later content scroll behind it.
+    private let floatingHeaderClearance: CGFloat = 82
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -441,6 +443,8 @@ struct ContentView: View {
 
     private var header: some View {
         GlassNavigation(title: "NIME", subtitle: "Студия обоев", isBusy: model.busy, isReady: model.engineConnected, tint: accentColor)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("floating-header")
     }
 
     private var homeScreen: some View {
@@ -611,6 +615,7 @@ struct ContentView: View {
             .frame(maxWidth: 720, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .center)
             .padding(.horizontal, 20)
+            .padding(.top, floatingHeaderClearance)
         }
         .nimeTransparentScrollSurface()
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -715,6 +720,7 @@ struct ContentView: View {
             .frame(maxWidth: 720, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .center)
             .padding(.horizontal, 20)
+            .padding(.top, floatingHeaderClearance)
         }
         .nimeTransparentScrollSurface()
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -751,6 +757,7 @@ struct ContentView: View {
             .frame(maxWidth: 720, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .center)
             .padding(.horizontal, 20)
+            .padding(.top, floatingHeaderClearance)
         }
         .nimeTransparentScrollSurface()
         .accessibilityIdentifier("settings-scroll-view")
@@ -967,44 +974,51 @@ struct ContentView: View {
     }
 
     private var logsScreen: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            pageTitle("Журнал", subtitle: "Диагностика установки и PosterBoard")
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 14) {
+                pageTitle("Журнал", subtitle: "Диагностика установки и PosterBoard")
 
-            GlassCard {
-                ScrollView {
-                    Text(model.logText.isEmpty ? "Пока пусто. После проверки или установки здесь появится журнал." : model.logText)
-                        .nimeFont(size: 11, weight: .regular, design: .monospaced)
-                        .foregroundStyle(.primary.opacity(0.86))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .textSelection(.enabled)
+                GlassCard {
+                    ScrollView {
+                        Text(model.logText.isEmpty ? "Пока пусто. После проверки или установки здесь появится журнал." : model.logText)
+                            .nimeFont(size: 11, weight: .regular, design: .monospaced)
+                            .foregroundStyle(.primary.opacity(0.86))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .textSelection(.enabled)
+                    }
+                    .nimeTransparentScrollSurface()
+                    .frame(height: 420)
                 }
-                .nimeTransparentScrollSurface()
-                .frame(maxHeight: .infinity)
-            }
 
-            GlassButton {
-                haptic(.light)
-                UIPasteboard.general.string = model.logText
-                model.append("журнал скопирован в буфер обмена")
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "doc.on.doc.fill")
-                        .foregroundStyle(accentColor)
-                        .accessibilityHidden(true)
-                    Text("Скопировать журнал")
-                        .foregroundStyle(readableAccentText)
+                GlassButton {
+                    haptic(.light)
+                    UIPasteboard.general.string = model.logText
+                    model.append("журнал скопирован в буфер обмена")
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "doc.on.doc.fill")
+                            .foregroundStyle(accentColor)
+                            .accessibilityHidden(true)
+                        Text("Скопировать журнал")
+                            .foregroundStyle(readableAccentText)
+                    }
+                    .nimeFont(size: 13, weight: .semibold, design: .rounded)
+                    .frame(maxWidth: .infinity)
+                    .frame(minHeight: 48)
                 }
-                .nimeFont(size: 13, weight: .semibold, design: .rounded)
-                .frame(maxWidth: .infinity)
-                .frame(minHeight: 48)
+                .disabled(model.logText.isEmpty)
+                .accessibilityIdentifier("copy-log-button")
             }
-            .disabled(model.logText.isEmpty)
-            .accessibilityIdentifier("copy-log-button")
+            .frame(maxWidth: 720, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .center)
+            .padding(.horizontal, 20)
+            .padding(.top, floatingHeaderClearance)
+            .padding(.bottom, 16)
         }
-        .frame(maxWidth: 720, alignment: .leading)
-        .frame(maxWidth: .infinity, alignment: .center)
-        .padding(.horizontal, 20)
-        .padding(.bottom, 16)
+        .nimeTransparentScrollSurface()
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            Color.clear.frame(height: bottomScrollClearance).accessibilityHidden(true)
+        }
     }
 
     private func pageTitle(_ title: String, subtitle: String) -> some View {

@@ -46,6 +46,30 @@ final class ThemeBackgroundUITests: XCTestCase {
     }
 
     @MainActor
+    func testSettingsTitleStartsBelowFloatingHeaderAndBackgroundDragScrolls() throws {
+        let app = XCUIApplication()
+        app.launch()
+        let tabBar = app.tabBars.firstMatch
+        XCTAssertTrue(tabBar.waitForExistence(timeout: 10))
+        tapTab(2, in: tabBar)
+
+        let header = app.descendants(matching: .any).matching(identifier: "floating-header").firstMatch
+        let title = app.staticTexts["Настройки"]
+        let scroll = app.scrollViews["settings-scroll-view"]
+        XCTAssertTrue(header.waitForExistence(timeout: 5))
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        XCTAssertGreaterThanOrEqual(title.frame.minY, header.frame.maxY - 2, "The heading must start below, not underneath, the floating capsule")
+
+        let globalClear = app.buttons["clear-all-wallpapers-button"]
+        XCTAssertFalse(globalClear.isHittable, "The lower settings action should begin below the fold")
+        let start = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.025, dy: 0.72))
+        let end = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.025, dy: 0.28))
+        start.press(forDuration: 0.05, thenDragTo: end)
+        XCTAssertTrue(globalClear.waitForExistence(timeout: 5))
+        XCTAssertTrue(globalClear.isHittable, "A drag starting on the empty background gutter should scroll the page")
+    }
+
+    @MainActor
     func testFullClearIsASeparateClearlyLabeledAction() throws {
         let app = XCUIApplication()
         app.launch()
