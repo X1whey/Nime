@@ -71,8 +71,10 @@ struct NIMEActivityRotation: ViewModifier {
     func body(content: Content) -> some View {
         if #available(iOS 18.0, *) {
             content.symbolEffect(.rotate, options: .repeating, isActive: isActive && !reduceMotion)
-        } else {
+        } else if #available(iOS 17.0, *) {
             content.symbolEffect(.pulse, options: .repeating, isActive: isActive && !reduceMotion)
+        } else {
+            content
         }
     }
 }
@@ -104,7 +106,7 @@ struct GlassCard<Content: View>: View {
     var surface: CardSurface = .standard
     let content: Content
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(ThemeManager.self) private var themeManager
+    @EnvironmentObject private var themeManager
 
     init(cornerRadius: CGFloat = 24, inset: CGFloat = 16, surface: CardSurface = .standard, @ViewBuilder content: () -> Content) {
         self.cornerRadius = cornerRadius
@@ -228,6 +230,26 @@ struct TransparentTabBarBackground: ViewModifier {
 }
 
 extension View {
+    @ViewBuilder
+    func nimeOpacityContentTransition() -> some View {
+        if #available(iOS 16.0, *) {
+            self.contentTransition(.opacity)
+        } else {
+            self
+        }
+    }
+
+    @ViewBuilder
+    func nimeSymbolContentTransition() -> some View {
+        if #available(iOS 17.0, *) {
+            self.contentTransition(.symbolEffect(.replace))
+        } else if #available(iOS 16.0, *) {
+            self.contentTransition(.opacity)
+        } else {
+            self
+        }
+    }
+
     /// Removes only SwiftUI's implicit scroll-content fill, allowing the root theme layer to show through.
     @ViewBuilder
     func nimeTransparentScrollSurface() -> some View {

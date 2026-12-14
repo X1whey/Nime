@@ -1,5 +1,5 @@
 import SwiftUI
-import Observation
+import Combine
 import UniformTypeIdentifiers
 import UIKit
 
@@ -45,24 +45,25 @@ enum ImportedArchivePersistence {
     }
 }
 
-@Observable
-final class AppModel {
-    var logText = ""
-    var busy = false
-    var engineConnected = Engine.connected
-    var status = "движок не подключён"
-    var connectionDetail = "Запусти проверку подключения, чтобы увидеть причину и доступный маршрут."
-    var importedName: String?
-    var currentArchiveInstalled = false
-    var summary = ""
-    var showRefreshHelp = false
+final class AppModel: ObservableObject {
+    @Published var logText = ""
+    @Published var busy = false
+    @Published var engineConnected = Engine.connected
+    @Published var status = "Hotd0g не подключён"
+    @Published var connectionDetail = "Запусти проверку подключения, чтобы увидеть причину и доступный маршрут."
+    @Published var importedName: String?
+    @Published var currentArchiveInstalled = false
+    @Published var summary = ""
+    @Published var showRefreshHelp = false
+    @Published var passcodeSummary = "Поддерживаются архивы .passthm с проверенными PNG клавиш."
 
     var statusIsError: Bool {
-        ["движок недоступен", "файл не поддерживается", "не вышло"].contains(status)
+        ["Hotd0g недоступен", "файл не поддерживается", "не вышло"].contains(status)
     }
 
-    @ObservationIgnored private var importedURL: URL?
-    @ObservationIgnored private lazy var installer = Installer { [weak self] line in self?.append(line) }
+    private var importedURL: URL?
+    private lazy var installer = Installer { [weak self] line in self?.append(line) }
+    private lazy var passcodeThemeInstaller = PasscodeThemeInstaller()
 
     init() {
         UserDefaults.standard.register(defaults: ["saveLogs": true])
@@ -109,7 +110,7 @@ final class AppModel {
             DispatchQueue.main.async {
                 self.busy = false
                 self.engineConnected = result.ok
-                self.status = result.ok ? "движок подключён" : "движок недоступен"
+                self.status = result.ok ? "Hotd0g подключён" : "Hotd0g недоступен"
                 self.connectionDetail = result.detail
                 self.append(result.detail)
             }
@@ -267,11 +268,57 @@ final class AppModel {
             }
         }
     }
+
+    func applyPasscodeTheme(archive: URL) {
+        guard !busy else { return }
+        busy = true
+        passcodeSummary = "Проверяю архив и доступ Hotd0g…"
+        DispatchQueue.global(qos: .userInitiated).async {
+            do {
+                let report = try self.passcodeThemeInstaller.apply(archive: archive)
+                DispatchQueue.main.async {
+                    self.busy = false
+                    self.engineConnected = Engine.connected
+                    self.passcodeSummary = "Применено файлов: \(report.installedFiles) · \(report.variant). \(report.detail)"
+                    self.append("Тема код-пароля применена: \(report.variant), файлов \(report.installedFiles)")
+                }
+            } catch {
+                DispatchQueue.main.async {
+                    self.busy = false
+                    self.passcodeSummary = error.localizedDescription
+                    self.append("Тема код-пароля не применена: \(error.localizedDescription)")
+                }
+            }
+        }
+    }
+
+    func restorePasscodeTheme() {
+        guard !busy else { return }
+        busy = true
+        passcodeSummary = "Восстанавливаю сохранённые оригиналы…"
+        DispatchQueue.global(qos: .userInitiated).async {
+            do {
+                let report = try self.passcodeThemeInstaller.restoreOriginals()
+                DispatchQueue.main.async {
+                    self.busy = false
+                    self.engineConnected = Engine.connected
+                    self.passcodeSummary = report.detail
+                    self.append("Оригинальные клавиши восстановлены: файлов \(report.installedFiles)")
+                }
+            } catch {
+                DispatchQueue.main.async {
+                    self.busy = false
+                    self.passcodeSummary = error.localizedDescription
+                    self.append("Восстановление клавиш не выполнено: \(error.localizedDescription)")
+                }
+            }
+        }
+    }
 }
 
 enum MainTab: Hashable {
     case home
-    case engine
+    case passwords
     case settings
     case logs
 }
@@ -282,6 +329,7 @@ private enum NIMEHapticEvent: Equatable {
     case heavy
     case selection
 
+    @available(iOS 17.0, *)
     var feedback: SensoryFeedback {
         switch self {
         case .light: .impact(weight: .light)
@@ -290,11 +338,39 @@ private enum NIMEHapticEvent: Equatable {
         case .selection: .selection
         }
     }
+
+    func playUIKitFeedback() {
+        switch self {
+        case .selection:
+            UISelectionFeedbackGenerator().selectionChanged()
+        case .light:
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        case .medium:
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        case .heavy:
+            UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
+        }
+    }
+}
+
+private struct NIMEHaptics: ViewModifier {
+    let event: NIMEHapticEvent
+    let trigger: Int
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(iOS 17.0, *) {
+            content.sensoryFeedback(event.feedback, trigger: trigger)
+        } else {
+            content.onChange(of: trigger) { _ in event.playUIKitFeedback() }
+        }
+    }
 }
 
 enum SettingsSection: String, CaseIterable, Identifiable {
     case general = "Основные"
     case customization = "Кастомизация"
+    case engine = "Движок"
 
     var id: String { rawValue }
 }
@@ -302,9 +378,10 @@ enum SettingsSection: String, CaseIterable, Identifiable {
 struct ContentView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
-    @State private var model = AppModel()
-    @State private var themeManager = ThemeManager()
+    @StateObject private var model = AppModel()
+    @StateObject private var themeManager = ThemeManager()
     @State private var showImporter = false
+    @State private var showPasscodeImporter = false
     @State private var selectedTab: MainTab = .home
     @State private var settingsSection: SettingsSection = .general
     @State private var showResetConfirmation = false
@@ -318,9 +395,7 @@ struct ContentView: View {
     @AppStorage("autoOpenPosterBoard") private var autoOpenPosterBoard = true
     @AppStorage("confirmReset") private var confirmReset = true
     @AppStorage("saveLogs") private var saveLogs = true
-    @AppStorage("installEngine") private var installEngineRaw = InstallEngine.automatic.rawValue
-
-    private var installEngine: InstallEngine { InstallEngine(rawValue: installEngineRaw) ?? .automatic }
+    private var installEngine: InstallEngine { .hotd0g }
     private var palette: NIMETheme { themeManager.theme }
     private var accentColor: Color { themeManager.accentColor }
     private var customAccentBinding: Binding<Color> {
@@ -366,13 +441,13 @@ struct ContentView: View {
                         }
                         .tag(MainTab.home)
 
-                    engineScreen
+                    passwordsScreen
                         .modifier(TransparentTabPage())
                         .tabItem {
-                            Label("Движок", systemImage: "bolt.fill")
-                                .accessibilityIdentifier("tab-engine")
+                            Label("Пароли", systemImage: "circle.grid.3x3.fill")
+                                .accessibilityIdentifier("tab-passwords")
                         }
-                        .tag(MainTab.engine)
+                        .tag(MainTab.passwords)
 
                     settingsScreen
                         .modifier(TransparentTabPage())
@@ -414,8 +489,8 @@ struct ContentView: View {
         .tint(accentColor)
         .animation(NIMEAnimation.spring(reduceMotion: reduceMotion), value: model.busy)
         .animation(NIMEAnimation.ease(reduceMotion: reduceMotion, baseDuration: 0.28), value: model.importedName)
-        .environment(themeManager)
-        .sensoryFeedback(hapticEvent.feedback, trigger: hapticTrigger)
+        .environmentObject(themeManager)
+        .modifier(NIMEHaptics(event: hapticEvent, trigger: hapticTrigger))
         .sheet(isPresented: $showImporter) {
             TendiesDocumentPicker { selection in
                 showImporter = false
@@ -425,6 +500,19 @@ struct ContentView: View {
                     case .failed(let error):
                         model.summary = "Не удалось открыть файл: \(error.localizedDescription)"
                         model.append("выбор файла: \(error.localizedDescription)")
+                    case .cancelled: break
+                    }
+                }
+            }
+            .ignoresSafeArea()
+        }
+        .sheet(isPresented: $showPasscodeImporter) {
+            TendiesDocumentPicker { selection in
+                showPasscodeImporter = false
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                    switch selection {
+                    case .selected(let url): model.applyPasscodeTheme(archive: url)
+                    case .failed(let error): model.passcodeSummary = "Не удалось открыть тему: \(error.localizedDescription)"
                     case .cancelled: break
                     }
                 }
@@ -518,13 +606,13 @@ struct ContentView: View {
                                     Text(model.currentArchiveInstalled ? "Установка подтверждена" : "Импортировано · не установлено")
                                         .nimeFont(size: 10, weight: .medium, design: .rounded)
                                         .foregroundStyle(.secondary)
-                                        .contentTransition(.opacity)
+                                        .nimeOpacityContentTransition()
                                 }
                                 Spacer(minLength: 0)
                                 Image(systemName: model.currentArchiveInstalled ? "checkmark.circle.fill" : "arrow.down.circle.fill")
                                     .nimeFont(size: 18)
                                     .foregroundStyle(model.currentArchiveInstalled ? Color.green : accentColor)
-                                    .contentTransition(.symbolEffect(.replace))
+                                    .nimeSymbolContentTransition()
                             }
                             GlassButton {
                                 haptic(.light)
@@ -590,7 +678,7 @@ struct ContentView: View {
                             else { Image(systemName: "sparkles.rectangle.stack.fill") }
                             Text(model.busy ? "Устанавливаю…" : "Применить обои")
                                 .nimeFont(size: 14, weight: .semibold)
-                                .contentTransition(.opacity)
+                                .nimeOpacityContentTransition()
                             Spacer()
                             Image(systemName: "arrow.right")
                                 .nimeFont(size: 13, weight: .semibold)
@@ -621,16 +709,17 @@ struct ContentView: View {
                 if !model.busy && model.status != "готово" {
                     HStack(spacing: 8) {
                         Circle()
-                            .fill(model.status == "движок подключён" ? Color.green : accentColor)
+                            .fill(model.status == "Hotd0g подключён" ? Color.green : accentColor)
                             .frame(width: 7, height: 7)
                         Text(model.status)
                             .nimeFont(size: 10, weight: .medium, design: .rounded)
                             .foregroundStyle(.secondary)
-                            .contentTransition(.opacity)
+                            .nimeOpacityContentTransition()
                         Spacer()
                         Button("Диагностика") {
                             haptic(.light)
-                            selectedTab = .engine
+                            selectedTab = .settings
+                            settingsSection = .engine
                         }
                         .nimeFont(size: 10, weight: .semibold, design: .rounded)
                         .foregroundStyle(readableAccentText)
@@ -651,106 +740,155 @@ struct ContentView: View {
         }
     }
 
-    private var engineScreen: some View {
+    private var engineSettings: some View {
+        VStack(alignment: .leading, spacing: pageSectionSpacing) {
+            GlassCard(surface: .featured) {
+                VStack(alignment: .leading, spacing: 14) {
+                    settingHeading("СОСТОЯНИЕ HOTD0G", symbol: "bolt.horizontal.circle.fill")
+                    HStack(spacing: 12) {
+                        Image(systemName: model.busy ? "arrow.triangle.2.circlepath" : (model.status == "Hotd0g подключён" ? "checkmark.shield.fill" : "exclamationmark.shield.fill"))
+                            .modifier(NIMEActivityRotation(isActive: model.busy))
+                            .nimeSymbolContentTransition()
+                            .nimeFont(size: 20, weight: .semibold)
+                            .foregroundStyle(accentColor)
+                            .frame(width: 44, height: 44)
+                            .background(accentColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(model.status)
+                                .nimeFont(size: 14, weight: .semibold, design: .rounded)
+                                .foregroundStyle(.primary)
+                                .nimeOpacityContentTransition()
+                            Text("Hotd0g · проверка фактического доступа")
+                                .nimeFont(size: 10, weight: .medium, design: .rounded)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                    }
+                    Text(model.connectionDetail)
+                        .nimeFont(size: 11, weight: .medium, design: .rounded)
+                        .foregroundStyle(model.engineConnected ? .secondary : readableAccentText)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("engine-connection-detail")
+                    Text("Поддержка зависит от версии iOS, состояния устройства и наличия системного кэша. NIME проверяет доступ перед операцией и не считает неподтверждённый ответ успешным.")
+                        .nimeFont(size: 11, weight: .medium, design: .rounded)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            GlassButton(prominent: true) {
+                haptic(.light)
+                model.connect()
+            } label: {
+                HStack(spacing: 9) {
+                    if model.busy {
+                        ProgressView().tint(accentColor).transition(.opacity.combined(with: .scale))
+                    } else {
+                        Image(systemName: "bolt.fill").transition(.opacity.combined(with: .scale))
+                    }
+                    Text(model.busy ? "Проверяю…" : "Проверить Hotd0g")
+                        .nimeFont(size: 14, weight: .semibold)
+                        .nimeOpacityContentTransition()
+                }
+                .frame(maxWidth: .infinity, minHeight: 50)
+                .contentShape(Capsule())
+                .animation(NIMEAnimation.spring(reduceMotion: reduceMotion), value: model.busy)
+            }
+            .disabled(model.busy)
+            .accessibilityIdentifier("engine-check-connection-button")
+
+            GlassCard(surface: .quiet) {
+                VStack(alignment: .leading, spacing: 11) {
+                    settingHeading("POSTERBOARD", symbol: "rectangle.stack.fill")
+                    Text("После установки обоев открой PosterBoard, закрой его через переключатель приложений и снова открой галерею обоев. Перезагрузка устройства обычно не требуется.")
+                        .nimeFont(size: 11, weight: .medium, design: .rounded)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    GlassButton {
+                        haptic(.light)
+                        let opened = Engine.openPosterBoard()
+                        model.append(opened ? "PosterBoard открыт через LaunchServices" : "LaunchServices не смог открыть PosterBoard")
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "arrow.up.right.square").foregroundStyle(accentColor).accessibilityHidden(true)
+                            Text("Открыть PosterBoard").foregroundStyle(readableAccentText)
+                        }
+                        .nimeFont(size: 12, weight: .semibold, design: .rounded)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                    }
+                }
+            }
+
+            if !model.logText.isEmpty {
+                GlassCard(surface: .quiet) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        settingHeading("ПОСЛЕДНЯЯ ДИАГНОСТИКА", symbol: "waveform.path.ecg")
+                        Text(model.logText.components(separatedBy: .newlines).last(where: { !$0.isEmpty }) ?? "—")
+                            .nimeFont(size: 10, weight: .regular, design: .monospaced)
+                            .foregroundStyle(.primary.opacity(0.86))
+                            .lineLimit(3)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .textSelection(.enabled)
+                    }
+                }
+            }
+        }
+    }
+
+    private var passwordsScreen: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: pageSectionSpacing) {
-                pageTitle("Системный доступ", subtitle: "Диагностика движка и PosterBoard")
-
+                pageTitle("Пароли", subtitle: "Темы экрана ввода код-пароля")
                 GlassCard(surface: .featured) {
-                    VStack(alignment: .leading, spacing: 14) {
-                        settingHeading("СОСТОЯНИЕ", symbol: "bolt.horizontal.circle.fill")
-                        HStack(spacing: 12) {
-                            Image(systemName: model.busy ? "arrow.triangle.2.circlepath" : (model.status == "движок подключён" ? "checkmark.shield.fill" : "exclamationmark.shield.fill"))
-                                .modifier(NIMEActivityRotation(isActive: model.busy))
-                                .contentTransition(.symbolEffect(.replace))
-                                .nimeFont(size: 20, weight: .semibold)
-                                .foregroundStyle(accentColor)
-                                .frame(width: 44, height: 44)
-                                .background(accentColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(model.status)
-                                    .nimeFont(size: 14, weight: .semibold, design: .rounded)
-                                    .foregroundStyle(.primary)
-                                    .contentTransition(.opacity)
-                                Text("App Group: \(Engine.hasKamuiAppGroup ? "доступна" : "не обнаружена")")
-                                    .nimeFont(size: 10, weight: .medium, design: .rounded)
-                                    .foregroundStyle(Engine.hasKamuiAppGroup ? readableAccentText : .secondary)
-                            }
-                            Spacer()
-                        }
-                        Text(model.connectionDetail)
-                            .nimeFont(size: 11, weight: .medium, design: .rounded)
-                            .foregroundStyle(model.engineConnected ? .secondary : readableAccentText)
+                    VStack(alignment: .leading, spacing: 13) {
+                        settingHeading("ТЕМА КОД-ПАРОЛЯ", symbol: "circle.grid.3x3.fill")
+                        Text("Импортируй совместимую тему .passthm. Перед установкой NIME проверит структуру ZIP и изображения, затем запросит доступ Hotd0g только к найденному кэшу TelephonyUI.")
+                            .nimeFont(size: 12, weight: .medium, design: .rounded)
+                            .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityIdentifier("engine-connection-detail")
-                        Text("На iOS 27.2–27.2.1 используется Class-7 с App Group. На iOS 27.3 выбирай Legacy — он работает без App Group entitlement.")
+                        Text("Сначала открой системный экран ввода код-пароля, чтобы iOS создала кэш клавиш, затем вернись сюда. Поддержка зависит от версии iOS и состояния устройства.")
                             .nimeFont(size: 11, weight: .medium, design: .rounded)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-
-                GlassButton(prominent: true) {
-                    haptic(.light)
-                    model.connect()
-                } label: {
-                    HStack(spacing: 9) {
-                        if model.busy {
-                            ProgressView()
-                                .tint(accentColor)
-                                .transition(.opacity.combined(with: .scale))
-                        } else {
-                            Image(systemName: "bolt.fill")
-                                .transition(.opacity.combined(with: .scale))
+                        GlassButton(prominent: true) {
+                            haptic(.light)
+                            showPasscodeImporter = true
+                        } label: {
+                            Label("Выбрать тему .passthm", systemImage: "square.and.arrow.down")
+                                .nimeFont(size: 13, weight: .semibold)
+                                .frame(maxWidth: .infinity, minHeight: 48)
                         }
-                        Text(model.busy ? "Проверяю…" : "Проверить подключение")
-                            .nimeFont(size: 14, weight: .semibold)
-                            .contentTransition(.opacity)
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 50)
-                    .contentShape(Capsule())
-                    .animation(NIMEAnimation.spring(reduceMotion: reduceMotion), value: model.busy)
-                }
-                .disabled(model.busy)
-                .accessibilityIdentifier("engine-check-connection-button")
+                        .disabled(model.busy)
+                        .accessibilityIdentifier("passcode-theme-import-button")
 
+                        if !model.passcodeSummary.isEmpty {
+                            Text(model.passcodeSummary)
+                                .nimeFont(size: 11, weight: .medium, design: .rounded)
+                                .foregroundStyle(readableAccentText)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityIdentifier("passcode-theme-status")
+                        }
+                    }
+                }
                 GlassCard(surface: .quiet) {
                     VStack(alignment: .leading, spacing: 11) {
-                        settingHeading("POSTERBOARD", symbol: "rectangle.stack.fill")
-                        Text("После установки открой PosterBoard, закрой его через переключатель приложений и открой галерею обоев на экране блокировки. Полная перезагрузка устройства не требуется.")
+                        settingHeading("ВОССТАНОВЛЕНИЕ", symbol: "arrow.uturn.backward.circle.fill")
+                        Text("NIME сохраняет оригиналы заменяемых файлов в собственном контейнере. Восстановление затрагивает только клавиши, которые меняло приложение.")
                             .nimeFont(size: 11, weight: .medium, design: .rounded)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                         GlassButton {
                             haptic(.light)
-                            let opened = Engine.openPosterBoard()
-                            model.append(opened ? "PosterBoard открыт через LaunchServices" : "LaunchServices не смог открыть PosterBoard")
+                            model.restorePasscodeTheme()
                         } label: {
-                            HStack(spacing: 8) {
-                                Image(systemName: "arrow.up.right.square")
-                                    .foregroundStyle(accentColor)
-                                    .accessibilityHidden(true)
-                                Text("Открыть PosterBoard")
-                                    .foregroundStyle(readableAccentText)
-                            }
-                            .nimeFont(size: 12, weight: .semibold, design: .rounded)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
+                            Label("Восстановить оригиналы", systemImage: "arrow.uturn.backward")
+                                .nimeFont(size: 12, weight: .semibold, design: .rounded)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 9)
                         }
-                    }
-                }
-
-                if !model.logText.isEmpty {
-                    GlassCard(surface: .quiet) {
-                        VStack(alignment: .leading, spacing: 8) {
-                            settingHeading("ПОСЛЕДНЯЯ ДИАГНОСТИКА", symbol: "waveform.path.ecg")
-                            Text(model.logText.components(separatedBy: .newlines).last(where: { !$0.isEmpty }) ?? "—")
-                                .nimeFont(size: 10, weight: .regular, design: .monospaced)
-                                .foregroundStyle(.primary.opacity(0.86))
-                                .lineLimit(3)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .textSelection(.enabled)
-                        }
+                        .disabled(model.busy)
+                        .accessibilityIdentifier("passcode-theme-restore-button")
                     }
                 }
             }
@@ -759,6 +897,7 @@ struct ContentView: View {
             .padding(.horizontal, 20)
             .padding(.top, floatingHeaderClearance)
         }
+        .accessibilityIdentifier("passwords-scroll-view")
         .nimeTransparentScrollSurface()
         .safeAreaInset(edge: .bottom, spacing: 0) {
             Color.clear.frame(height: bottomScrollClearance).accessibilityHidden(true)
@@ -768,7 +907,7 @@ struct ContentView: View {
     private var settingsScreen: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: pageSectionSpacing) {
-                pageTitle("Настройки", subtitle: "Подстрой приложение под себя")
+                pageTitle("Настройки", subtitle: settingsSection == .engine ? "Диагностика и управление Hotd0g" : "Подстрой приложение под себя")
 
                 Picker("Раздел настроек", selection: $settingsSection) {
                     ForEach(SettingsSection.allCases) { section in
@@ -785,6 +924,8 @@ struct ContentView: View {
                 Group {
                     if settingsSection == .customization {
                         customizationSettings.transition(.opacity)
+                    } else if settingsSection == .engine {
+                        engineSettings.transition(.opacity)
                     } else {
                         generalSettings.transition(.opacity)
                     }
@@ -866,26 +1007,6 @@ struct ContentView: View {
 
     private var generalSettings: some View {
         VStack(alignment: .leading, spacing: 17) {
-            GlassCard(surface: .quiet) {
-                VStack(alignment: .leading, spacing: 11) {
-                    settingHeading("ДВИЖОК УСТАНОВКИ", symbol: "cpu.fill")
-                    Picker("Движок", selection: $installEngineRaw) {
-                        ForEach(InstallEngine.allCases) { engine in
-                            Text(engine.title)
-                                .nimeFont(size: 13, weight: .medium)
-                                .tag(engine.rawValue)
-                        }
-                    }
-                    .pickerStyle(.menu)
-                    .tint(accentColor)
-
-                    Text(installEngine.detail)
-                        .nimeFont(size: 11, weight: .medium, design: .rounded)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-
             GlassCard {
                 VStack(spacing: 0) {
                     settingToggle("Тактильный отклик", subtitle: "Лёгкая вибрация кнопок", icon: "waveform", isOn: $hapticsEnabled)
@@ -901,7 +1022,7 @@ struct ContentView: View {
             GlassCard(surface: .quiet) {
                 VStack(alignment: .leading, spacing: 13) {
                     settingHeading("УТИЛИТЫ", symbol: "wrench.and.screwdriver.fill")
-                    utilityRow(title: "Подключить движок", detail: "Проверить системный канал", icon: "bolt.horizontal.circle.fill") {
+                    utilityRow(title: "Подключить Hotd0g", detail: "Проверить системный канал", icon: "bolt.horizontal.circle.fill") {
                         haptic(.light)
                         model.connect()
                     }

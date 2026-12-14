@@ -33,8 +33,8 @@ enum ZipExtractor {
 
     /// Fully validate type, ZIP bounds, safe relative paths, decompression, and every CRC
     /// before the picker result becomes an imported app-owned file.
-    static func validate(archive: URL) throws {
-        let (data, entries) = try checkedArchive(archive)
+    static func validate(archive: URL, expectedExtension: String = "tendies") throws {
+        let (data, entries) = try checkedArchive(archive, expectedExtension: expectedExtension)
         for entry in entries {
             let name = entry.name.replacingOccurrences(of: "\\", with: "/")
             if name.isEmpty || name.hasPrefix("__MACOSX/") || name.hasSuffix("/") { continue }
@@ -46,8 +46,8 @@ enum ZipExtractor {
         }
     }
 
-    static func extract(archive: URL, to destination: URL) throws -> (entryNames: [String], extractedCount: Int) {
-        let (data, entries) = try checkedArchive(archive)
+    static func extract(archive: URL, to destination: URL, expectedExtension: String = "tendies") throws -> (entryNames: [String], extractedCount: Int) {
+        let (data, entries) = try checkedArchive(archive, expectedExtension: expectedExtension)
         let fm = FileManager.default
         try fm.createDirectory(at: destination, withIntermediateDirectories: true)
         var extractedCount = 0
@@ -71,7 +71,7 @@ enum ZipExtractor {
             try output.write(to: target, options: .atomic)
             extractedCount += 1
         }
-        return (entries.map(\.name), extractedCount)
+        return (entries.map { $0.name.replacingOccurrences(of: "\\", with: "/") }, extractedCount)
     }
 
     private static func safeComponents(for name: String) throws -> [String] {
@@ -100,19 +100,28 @@ enum ZipExtractor {
         }
     }
 
-    private static func checkedArchive(_ archive: URL) throws -> (Data, [Entry]) {
-        guard archive.pathExtension.lowercased() == "tendies" else {
-            throw ZipError.unsupportedType(".tendies")
+    private static func checkedArchive(_ archive: URL, expectedExtension: String) throws -> (Data, [Entry]) {
+        guard archive.pathExtension.lowercased() == expectedExtension.lowercased() else {
+            throw ZipError.unsupportedType(".\(expectedExtension)")
         }
         let data = try Data(contentsOf: archive, options: .mappedIfSafe)
-        guard data.count <= maximumExpandedBytes else {
-            throw ZipError.unsupported("сжатый архив превышает лимит 512 МБ")
+        let isPasscodeTheme = expectedExtension.lowercased() == "passthm"
+        let byteLimit = isPasscodeTheme ? 32 * 1024 * 1024 : maximumExpandedBytes
+        guard data.count <= byteLimit else {
+            throw ZipError.unsupported("сжатый архив превышает лимит \(byteLimit / 1024 / 1024) МБ")
         }
         let entries = try centralDirectory(in: data)
         guard !entries.isEmpty else { throw ZipError.broken("пустой архив") }
+        let normalizedNames = entries.map { $0.name.replacingOccurrences(of: "\\", with: "/") }
+        guard Set(normalizedNames).count == normalizedNames.count else {
+            throw ZipError.broken("архив содержит повторяющиеся имена записей")
+        }
+        if isPasscodeTheme && entries.count > 256 {
+            throw ZipError.unsupported("тема код-пароля содержит слишком много файлов")
+        }
         let expandedSize = entries.reduce(Int64(0)) { $0 + Int64($1.uncompressedSize) }
-        guard expandedSize <= Int64(maximumExpandedBytes) else {
-            throw ZipError.unsupported("распакованный архив превышает лимит 512 МБ")
+        guard expandedSize <= Int64(byteLimit) else {
+            throw ZipError.unsupported("распакованный архив превышает лимит \(byteLimit / 1024 / 1024) МБ")
         }
         return (data, entries)
     }

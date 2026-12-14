@@ -15,6 +15,22 @@ final class ZipExtractorTests: XCTestCase {
                        Data("wallpaper descriptor".utf8))
     }
 
+    func testPasscodeThemeArchiveUsesDedicatedExtensionValidation() throws {
+        let original = try makeArchive(payload: Data("theme image placeholder".utf8))
+        defer { try? FileManager.default.removeItem(at: original) }
+        let archive = FileManager.default.temporaryDirectory.appendingPathComponent("theme-\(UUID().uuidString).passthm")
+        defer { try? FileManager.default.removeItem(at: archive) }
+        try FileManager.default.copyItem(at: original, to: archive)
+
+        XCTAssertThrowsError(try ZipExtractor.validate(archive: archive))
+        XCTAssertNoThrow(try ZipExtractor.validate(archive: archive, expectedExtension: "passthm"))
+        let destination = FileManager.default.temporaryDirectory.appendingPathComponent("theme-extract-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: destination) }
+        let result = try ZipExtractor.extract(archive: archive, to: destination, expectedExtension: "passthm")
+        XCTAssertEqual(result.extractedCount, 1)
+        XCTAssertEqual(result.entryNames, ["descriptor.txt"])
+    }
+
     func testRawDeflateZipEntryValidatesAndExtracts() throws {
         let expected = Data("valid compressed wallpaper descriptor payload used for ZIP method eight test".utf8)
         let rawDeflate = Data([

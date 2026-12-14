@@ -31,7 +31,8 @@
 void hd_set_logger(void (^log)(NSString *line));
 
 NSDictionary *hd_connect(void);
-NSDictionary *hd_grant(NSString *path);         // the bug: resolve a caller bookmark -> scope
+NSDictionary *hd_grant(NSString *path);         // resolve a user-space bookmark and consume its scope
+void hd_release_grant(int64_t handle);
 
 NSDictionary *hd_status(NSString *path);
 NSDictionary *hd_list(NSString *path);
@@ -40,9 +41,6 @@ NSDictionary *hd_read(NSString *path, unsigned long long offset, unsigned long l
 NSDictionary *hd_identity(void);
 NSDictionary *hd_inode_sweep(unsigned long long maxInodes, double seconds);
 BOOL hd_open_posterboard(void);
-BOOL hd_kamui_grant(NSString *target, NSString **pathOut, int64_t *handleOut, NSString **detailOut);
-void hd_kamui_end(int64_t handle);
-BOOL hd_kamui_has_app_group(void);
 
 NSDictionary *hd_fid_grant(NSString *path);     // LocalStorage route, fid=<inode>
 NSDictionary *hd_photos_grant(NSString *path);  // PhotosFileProvider route, relative traversal

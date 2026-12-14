@@ -474,6 +474,10 @@ NSDictionary *hd_grant(NSString *path) {
 
 
 
+void hd_release_grant(int64_t handle) {
+    if (handle > 0) sandbox_extension_release(handle);
+}
+
 NSDictionary *hd_identity(void) {
     struct utsname u;
     uname(&u);

@@ -11,39 +11,43 @@
 - Import a `.tendies` archive using the system document picker and validate it before installation.
 - Apply compatible wallpaper descriptors and optionally open PosterBoard afterward.
 - Check engine availability and review or copy diagnostic logs.
+- Install supported passcode-key themes from `.passthm` packages through a validated, narrowly scoped Hotd0g route; restore originals saved by NIME.
 - Choose from four built-in palettes or create a custom accent color and adjust its brightness.
-- Use system glass and material surfaces, haptic feedback, and Reduce Motion-aware transitions.
+- Use system glass and material surfaces, haptic feedback, and Reduce Motion-aware transitions; newer visual effects fall back on iOS 15–25.
 - Импорт `.tendies` через системный выбор файлов с проверкой архива перед установкой.
 - Применение совместимых дескрипторов обоев и возможность открыть PosterBoard после установки.
 - Проверка доступности движка, просмотр и копирование диагностического журнала.
+- Установка поддерживаемых тем клавиш код-пароля из `.passthm` через проверенный, ограниченный маршрут Hotd0g; NIME сохраняет и умеет восстанавливать оригиналы.
 - Четыре готовые палитры или собственный акцентный цвет с настройкой яркости.
-- Системные стеклянные и материальные поверхности, тактильный отклик и анимации с учётом Reduce Motion.
+- Системные стеклянные и материальные поверхности, тактильный отклик и анимации с учётом Reduce Motion; новые визуальные эффекты заменяются совместимыми вариантами на iOS 15–25.
 
 ## Requirements / Требования
 
-- iPhone or iPad running **iOS 17 or later**.
+- iPhone or iPad running **iOS 15 or later**. Passcode-theme access depends on Hotd0g working on that device; PosterBoard wallpaper installation requires iOS 16 or later.
 - macOS, Xcode, and XcodeGen to build from source.
-- A compatible PosterBoard access route and appropriate app signing for the selected engine.
+- Hotd0g access is device- and iOS-build-dependent; an app signature alone cannot guarantee that the system route is available.
 
-- iPhone или iPad с **iOS 17 или новее**.
+- iPhone или iPad с **iOS 15 или новее**. Доступ к темам код-пароля зависит от работы Hotd0g на устройстве; установка обоев PosterBoard требует iOS 16 или новее.
 - Для сборки из исходников нужны macOS, Xcode и XcodeGen.
 - Для выбранного движка требуется совместимый способ доступа к PosterBoard и соответствующая подпись приложения.
 
-The deployment target is iOS 17 so the app can use Swift Observation, SwiftUI `sensoryFeedback`, and `contentTransition`. PosterBoard support itself is more restrictive and depends on the device, iOS release, and signing configuration.
+The deployment target is iOS 15. On iOS 17 and later, NIME keeps its native SwiftUI haptics, content transitions, and system glass; older releases use compatible state, haptic, and material fallbacks. Passcode theme application checks the actual TelephonyUI cache and write access before changing files. PosterBoard wallpaper installation is guarded to iOS 16 and later.
 
-Минимальная версия iOS — 17: приложение использует Swift Observation, SwiftUI `sensoryFeedback` и `contentTransition`. Доступность PosterBoard зависит от устройства, версии iOS и конфигурации подписи.
+Минимальная версия iOS — 15. На iOS 17 и новее сохраняются системные SwiftUI-отклики, переходы и стеклянные эффекты; на старых версиях используются совместимые реализации состояния, тактильного отклика и материалов. Перед изменением файлов NIME проверяет фактический доступ к кэшу TelephonyUI. Установка обоев PosterBoard доступна только на iOS 16 и новее.
 
 ## Quick start / Быстрый старт
 
 1. Install and open NIME, then use **Engine** to check the connection and read the result in **Log**.
 2. Open **Wallpapers**, choose a compatible `.tendies` archive, and tap **Apply Wallpapers**.
 3. If needed, open PosterBoard and refresh the wallpaper gallery. The system may take a moment to show the new entry.
-4. Use **Settings → Customization** to choose a palette or set a custom accent color.
+4. To apply a passcode theme, first open the system passcode keypad once so iOS creates its TelephonyUI cache. Then open **Passwords**, choose a compatible `.passthm` package, and apply it. Use **Settings → Engine** for Hotd0g diagnostics.
+5. Use **Settings → Customization** to choose a palette or set a custom accent color.
 
-1. Установите и откройте NIME, затем во вкладке **Движок** проверьте подключение и изучите результат в **Журнале**.
+1. Установите и откройте NIME. Для диагностики Hotd0g откройте **Настройки → Движок**.
 2. Перейдите в **Обои**, выберите совместимый архив `.tendies` и нажмите **Применить обои**.
 3. Если нужно, откройте PosterBoard и обновите галерею. Новая запись может появиться не сразу.
-4. В разделе **Настройки → Кастомизация** выберите палитру или задайте собственный акцентный цвет.
+4. Для темы код-пароля сначала открой системную клавиатуру код-пароля, чтобы iOS создала кэш TelephonyUI. Затем открой **Пароли**, выбери совместимый `.passthm` и примени его.
+5. В разделе **Настройки → Кастомизация** выбери палитру или задай собственный акцентный цвет.
 
 ### Wallpaper removal / Удаление обоев
 
@@ -70,12 +74,14 @@ Bundle ID приложения — `com.zaka.wallpapersetter`; имя прило
 ## Compatibility and limitations / Совместимость и ограничения
 
 - NIME supports `.tendies` descriptor archives, not a full PosterBoard container or database dump.
-- Engine routes are version-specific. The Class-7 route requires the `group.com.zaka.wallpapersetter` entitlement; the Legacy route is intended for newer supported releases. The correct route depends on the device and iOS version.
+- The passcode importer accepts the `.passthm` layout observed in the provided sample: PNG assets under `CustomPasscodeTheme/TelephonyUI-8`, `-9`, or `-10`. Static strings in the examined SwissKnife IPA independently show the `PasscodeKey-%s.png` naming pattern and these cache version names; this is not a runtime compatibility guarantee. NIME replaces only matching key files already present in a compatible TelephonyUI cache; it refuses to create new system files. Original files are saved in its app container and can be restored. Other package layouts are rejected.
+- NIME uses Hotd0g as its single engine. The upstream author claims iOS 15.0–27.3 RC support, but access must be verified on the actual device and OS build; compatibility is not guaranteed.
 - Free Apple ID signing generally expires after seven days and may require reinstalling or re-signing the app.
 - Clearing NIME-tracked entries is different from the separate full-cleanup action. Neither operation should be treated as a guaranteed way to restore or modify every system wallpaper.
 
 - NIME работает с архивами дескрипторов `.tendies`, а не с полным дампом контейнера PosterBoard или его базы данных.
-- Маршруты движка зависят от версии системы. Для Class-7 требуется entitlement `group.com.zaka.wallpapersetter`; Legacy предназначен для некоторых более новых поддерживаемых версий. Подходящий маршрут зависит от устройства и версии iOS.
+- Импортёр код-пароля принимает структуру `.passthm` из предоставленного образца: PNG в `CustomPasscodeTheme/TelephonyUI-8`, `-9` или `-10`. Он заменяет только соответствующие `PasscodeKey-*.png`, уже существующие в подходящем кэше TelephonyUI, и отказывается создавать системные файлы. Оригиналы сохраняются в контейнер NIME и могут быть восстановлены. Другие структуры архива отклоняются. Строки SwissKnife IPA подтверждают сходство имён, но не гарантируют совместимость на устройстве.
+- NIME использует Hotd0g как единственный движок. Автор заявляет поддержку iOS 15.0–27.3 RC, но доступ нужно проверять на конкретном устройстве и сборке iOS; совместимость не гарантируется.
 - Подпись бесплатным Apple ID обычно действует семь дней; может потребоваться повторная подпись или установка приложения.
 - Очистка записей NIME и отдельная полная очистка — разные операции. Ни одна из них не гарантирует восстановление или изменение всех системных обоев.
 
@@ -92,6 +98,6 @@ NIME обрабатывает выбранный пользователем ар
 
 ## Third-party notices and license / Лицензии и сторонние компоненты
 
-The project includes the Hotd0g engine under GPLv3 and a KAMUI adaptation with an MIT notice. See [`Hotd0g/LICENSE.upstream.txt`](Hotd0g/LICENSE.upstream.txt) and [`Hotd0g/KAMUI-NOTICE.txt`](Hotd0g/KAMUI-NOTICE.txt). Follow the applicable license terms when redistributing the app or its source.
+The project includes the Hotd0g engine under GPLv3. See [`Hotd0g/LICENSE.upstream.txt`](Hotd0g/LICENSE.upstream.txt) and follow the license terms when redistributing the app or its source.
 
-В проект входят движок Hotd0g под GPLv3 и адаптация KAMUI с уведомлением MIT. См. [`Hotd0g/LICENSE.upstream.txt`](Hotd0g/LICENSE.upstream.txt) и [`Hotd0g/KAMUI-NOTICE.txt`](Hotd0g/KAMUI-NOTICE.txt). При распространении приложения или исходников соблюдайте применимые условия лицензий.
+В проект входит движок Hotd0g под GPLv3. См. [`Hotd0g/LICENSE.upstream.txt`](Hotd0g/LICENSE.upstream.txt) и соблюдайте условия лицензии при распространении приложения или исходников.

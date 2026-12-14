@@ -16,6 +16,26 @@ final class ThemeBackgroundUITests: XCTestCase {
     }
 
     @MainActor
+    func testPasswordsTabAndNestedHotd0gSettingsAreAvailable() throws {
+        let app = XCUIApplication()
+        app.launch()
+        let tabBar = app.tabBars.firstMatch
+        XCTAssertTrue(tabBar.waitForExistence(timeout: 10))
+
+        tapTab(1, in: tabBar)
+        XCTAssertTrue(app.staticTexts["Пароли"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["passcode-theme-import-button"].exists)
+        XCTAssertTrue(app.buttons["passcode-theme-restore-button"].exists)
+        XCTAssertTrue(app.tabBars.buttons["Движок"].exists == false, "The engine is no longer a main tab")
+
+        tapTab(2, in: tabBar)
+        let engineSection = app.segmentedControls.buttons["Движок"]
+        XCTAssertTrue(engineSection.waitForExistence(timeout: 5))
+        engineSection.tap()
+        XCTAssertTrue(app.buttons["engine-check-connection-button"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
     func testResetControlAndConfirmationPreferenceAreAvailable() throws {
         let app = XCUIApplication()
         app.launchArguments += ["-lastImportedArchiveFileName", "", "-lastImportedArchiveDisplayName", "", "-confirmReset", "YES"]
@@ -94,7 +114,7 @@ final class ThemeBackgroundUITests: XCTestCase {
 
         let pageMarkers: [(Int, XCUIElement)] = [
             (0, app.staticTexts["КОЛЛЕКЦИЯ"]),
-            (1, app.staticTexts["Системный доступ"]),
+            (1, app.staticTexts["Пароли"]),
             (2, app.segmentedControls["settings-section-picker"]),
             (3, app.staticTexts["Журнал"])
         ]
@@ -145,10 +165,11 @@ final class ThemeBackgroundUITests: XCTestCase {
         let copiedMessage = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "журнал скопирован")).firstMatch
         XCTAssertTrue(copiedMessage.waitForExistence(timeout: 5), "Copying logs should append a visible confirmation")
 
-        tapTab(1, in: tabBar)
+        tapTab(2, in: tabBar)
+        app.segmentedControls.buttons["Движок"].tap()
         let status = app.descendants(matching: .any).matching(identifier: "engine-connection-status").firstMatch
         XCTAssertTrue(status.waitForExistence(timeout: 5))
-        XCTAssertEqual(status.label, "Движок не подключён")
+        XCTAssertEqual(status.label, "Hotd0g не подключён")
         XCTAssertTrue(app.staticTexts["engine-connection-detail"].exists, "Engine diagnostics should show the last concrete response or a next step")
         XCTAssertTrue(app.buttons["engine-check-connection-button"].exists, "The engine page should expose an actionable retry")
     }
@@ -254,7 +275,6 @@ final class ThemeBackgroundUITests: XCTestCase {
             app.scrollViews["settings-scroll-view"].swipeDown()
         }
         generalTab.tap()
-        XCTAssertTrue(app.staticTexts["ДВИЖОК УСТАНОВКИ"].waitForExistence(timeout: 5))
         let hapticSwitch = app.switches["Тактильный отклик"]
         let settingsScroll = app.scrollViews["settings-scroll-view"]
         for _ in 0..<8 where !hapticSwitch.isHittable {
@@ -272,7 +292,7 @@ final class ThemeBackgroundUITests: XCTestCase {
         sunset.tap()
         XCTAssertTrue(sunset.isSelected, "Sunset theme should become active immediately")
 
-        let tabIDs = ["tab-home", "tab-engine", "tab-settings", "tab-logs"]
+        let tabIDs = ["tab-home", "tab-passwords", "tab-settings", "tab-logs"]
         for (index, identifier) in tabIDs.enumerated() {
             tapTab(index, in: tabBar)
             let screenshot = app.screenshot()

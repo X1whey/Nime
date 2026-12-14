@@ -3,7 +3,9 @@ import XCTest
 
 final class InstallerSafetyTests: XCTestCase {
     func testNamedEnginesAreAvailableAndDescribed() {
-        XCTAssertEqual(Set(InstallEngine.allCases.map(\.rawValue)), ["automatic", "class7", "legacy"])
+        XCTAssertEqual(Set(InstallEngine.allCases.map(\.rawValue)), ["hotd0g"])
+        XCTAssertEqual(InstallEngine(rawValue: "class7"), .hotd0g)
+        XCTAssertEqual(InstallEngine(rawValue: "legacy"), .hotd0g)
         for engine in InstallEngine.allCases {
             XCTAssertFalse(engine.title.isEmpty)
             XCTAssertFalse(engine.detail.isEmpty)
@@ -40,14 +42,14 @@ final class InstallerSafetyTests: XCTestCase {
         ))
     }
 
-    func testLegacyStoreCandidatesOnlyKeepKnownContainerStorePaths() {
+    func testHotd0gStoreCandidatesOnlyKeepKnownContainerStorePaths() {
         let appStore = "/private/var/mobile/Containers/Data/Application/ABC-123/Library/Application Support/PRBPosterExtensionDataStore"
         let paths = [
             appStore + "/61/Extensions/\(Posterboard.providers[0].id)",
             "/private/var/mobile/Library/Application Support/PRBPosterExtensionDataStore/61/Extensions/\(Posterboard.providers[0].id)",
             "/tmp/untrusted/Library/Application Support/PRBPosterExtensionDataStore/61"
         ]
-        XCTAssertEqual(Installer.legacyStoreCandidates(from: paths), [appStore])
+        XCTAssertEqual(Installer.hotd0gStoreCandidates(from: paths), [appStore])
     }
 
     func testFullClearRecognizesOnlyDirectNonSymlinkDescriptorChildren() throws {

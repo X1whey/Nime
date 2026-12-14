@@ -27,9 +27,6 @@ enum Engine {
             let control = d["control"] as? String ?? "?"
             return (true, "канал открыт (\(real ? "реальный протокол" : "локальный протокол")), контроль: \(control)")
         }
-        if hd_kamui_has_app_group() {
-            return (true, "legacy VoiceShortcuts helper не ответил; доступ к контейнеру будет пробоваться через KAMUI class-7 App Group")
-        }
         return (false, d["error"] as? String ?? "сервис не ответил")
     }
 
@@ -61,24 +58,8 @@ enum Engine {
         hd_open_posterboard()
     }
 
-    static var hasKamuiAppGroup: Bool {
-        hd_kamui_has_app_group()
-    }
-
-    static func kamuiGrant(path: String) -> GrantOutcome {
-        var resolved: NSString?
-        var detail: NSString?
-        var handle: Int64 = -1
-        let ok = hd_kamui_grant(path, &resolved, &handle, &detail)
-        return GrantOutcome(ok: ok,
-                            resolvedPath: resolved as String? ?? path,
-                            tokenClass: ok ? "MCM class-7 App Group" : "none",
-                            handle: handle,
-                            detail: detail as String? ?? "class-7 grant failed")
-    }
-
-    static func endKamuiGrant(handle: Int64) {
-        hd_kamui_end(handle)
+    static func releaseGrant(handle: Int64) {
+        hd_release_grant(handle)
     }
 
     static func inodeSweep(maxInodes: UInt64 = 1_200_000, seconds: Double = 10) -> [[String: Any]] {
