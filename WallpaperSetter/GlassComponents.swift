@@ -242,11 +242,12 @@ extension View {
         if #available(iOS 16.0, *) {
             self
                 .scrollContentBackground(.hidden)
-                .background(Color.clear, ignoresSafeAreaEdges: .all)
+                // Tiny non-zero alpha keeps the full viewport in the hit-test tree while remaining visually transparent.
+                .background(Color.black.opacity(0.001), ignoresSafeAreaEdges: .all)
                 .contentShape(Rectangle())
         } else {
             self
-                .background(Color.clear, ignoresSafeAreaEdges: .all)
+                .background(Color.black.opacity(0.001), ignoresSafeAreaEdges: .all)
                 .contentShape(Rectangle())
         }
     }
