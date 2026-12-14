@@ -292,10 +292,10 @@ struct ContentView: View {
     @State private var showResetConfirmation = false
     @State private var showClearAllWallpapersConfirmation = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @AppStorage("glassTransparency") private var glassTransparency = 0.72
     @AppStorage("backgroundWaveIntensity") private var backgroundWaveIntensity = 0.82
     @AppStorage("animationSmoothness") private var animationSmoothness = 0.72
-    @AppStorage("appTextScale") private var appTextScale = 1.0
     @AppStorage("hapticsEnabled") private var hapticsEnabled = true
     @AppStorage("autoOpenPosterBoard") private var autoOpenPosterBoard = true
     @AppStorage("confirmReset") private var confirmReset = true
@@ -330,8 +330,12 @@ struct ContentView: View {
         NIMEReadableTextColor.foreground(for: colorScheme)
     }
     private let bottomScrollClearance: CGFloat = 20
+    private let pageSectionSpacing: CGFloat = 16
     /// Keeps the first heading below the floating capsule while letting later content scroll behind it.
-    private var floatingHeaderClearance: CGFloat { dynamicTypeSize.isAccessibilitySize ? 150 : 82 }
+    private var floatingHeaderClearance: CGFloat {
+        if dynamicTypeSize.isAccessibilitySize { return verticalSizeClass == .compact ? 128 : 150 }
+        return verticalSizeClass == .compact ? 68 : 82
+    }
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -626,7 +630,7 @@ struct ContentView: View {
 
     private var engineScreen: some View {
         ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 17) {
+            VStack(alignment: .leading, spacing: pageSectionSpacing) {
                 pageTitle("Системный доступ", subtitle: "Диагностика движка и PosterBoard")
 
                 GlassCard(surface: .featured) {
@@ -737,7 +741,7 @@ struct ContentView: View {
 
     private var settingsScreen: some View {
         ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 17) {
+            VStack(alignment: .leading, spacing: pageSectionSpacing) {
                 pageTitle("Настройки", subtitle: "Подстрой приложение под себя")
 
                 Picker("Раздел настроек", selection: $settingsSection) {
@@ -775,20 +779,6 @@ struct ContentView: View {
 
     private var customizationSettings: some View {
         VStack(alignment: .leading, spacing: 17) {
-            GlassCard(surface: .featured) {
-                VStack(alignment: .leading, spacing: 15) {
-                    settingHeading("РАЗМЕР ТЕКСТА", symbol: "textformat.size")
-                    customizationSlider(
-                        title: "Масштаб текста",
-                        subtitle: "Меняет подписи и элементы приложения; размер iOS тоже учитывается",
-                        symbol: "textformat.size",
-                        value: $appTextScale,
-                        range: 0.85...1.35,
-                        identifier: "app-text-scale-slider"
-                    )
-                }
-            }
-
             GlassCard(surface: .featured) {
                 VStack(alignment: .leading, spacing: 15) {
                     settingHeading("ЦВЕТ ИНТЕРФЕЙСА", symbol: "paintpalette.fill")
@@ -982,13 +972,8 @@ struct ContentView: View {
 
     private var logsScreen: some View {
         ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: pageSectionSpacing) {
                 pageTitle("Журнал", subtitle: "Диагностика установки и PosterBoard")
-                Text("Листайте строки внутри карточки. Чтобы прокрутить страницу, начните жест вне карточки.")
-                    .nimeFont(size: 11, weight: .medium, design: .rounded)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("log-scroll-guidance")
 
                 GlassCard {
                     ScrollView {

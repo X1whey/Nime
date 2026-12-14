@@ -18,7 +18,6 @@ enum NIMEAnimation {
 
 private struct NIMEScaledFont: ViewModifier {
     @ScaledMetric private var scaledSize: CGFloat
-    @AppStorage("appTextScale") private var appTextScale = 1.0
     let weight: Font.Weight
     let design: Font.Design
 
@@ -29,7 +28,7 @@ private struct NIMEScaledFont: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        content.font(.system(size: scaledSize * CGFloat(appTextScale), weight: weight, design: design))
+        content.font(.system(size: scaledSize, weight: weight, design: design))
     }
 }
 

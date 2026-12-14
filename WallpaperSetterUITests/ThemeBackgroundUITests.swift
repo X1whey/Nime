@@ -70,6 +70,30 @@ final class ThemeBackgroundUITests: XCTestCase {
     }
 
     @MainActor
+    func testAllPagesKeepTheirFirstContentBelowTheFloatingHeader() throws {
+        let app = XCUIApplication()
+        app.launch()
+        let tabBar = app.tabBars.firstMatch
+        XCTAssertTrue(tabBar.waitForExistence(timeout: 10))
+
+        let pageMarkers: [(Int, XCUIElement)] = [
+            (0, app.staticTexts["КОЛЛЕКЦИЯ"]),
+            (1, app.staticTexts["Системный доступ"]),
+            (2, app.segmentedControls["settings-section-picker"]),
+            (3, app.staticTexts["Журнал"])
+        ]
+        let headerStatus = app.descendants(matching: .any).matching(identifier: "engine-connection-status").firstMatch
+        XCTAssertTrue(headerStatus.waitForExistence(timeout: 5))
+
+        for (index, marker) in pageMarkers {
+            tapTab(index, in: tabBar)
+            XCTAssertTrue(marker.waitForExistence(timeout: 5), "Page \(index) should expose its first content marker")
+            XCTAssertGreaterThanOrEqual(marker.frame.minY, headerStatus.frame.maxY,
+                                         "Page \(index) content should begin below the floating header")
+        }
+    }
+
+    @MainActor
     func testFullClearIsASeparateClearlyLabeledAction() throws {
         let app = XCUIApplication()
         app.launch()
@@ -96,7 +120,6 @@ final class ThemeBackgroundUITests: XCTestCase {
 
         tapTab(3, in: tabBar)
         let copyButton = app.buttons["copy-log-button"]
-        XCTAssertTrue(app.staticTexts["log-scroll-guidance"].waitForExistence(timeout: 5))
         XCTAssertTrue(copyButton.waitForExistence(timeout: 5))
         for _ in 0..<20 where !copyButton.isEnabled {
             RunLoop.current.run(until: Date().addingTimeInterval(0.1))
@@ -137,11 +160,12 @@ final class ThemeBackgroundUITests: XCTestCase {
         XCTAssertTrue(customizationTab.isHittable, "Customization section should remain reachable with accessibility text")
         customizationTab.tap()
 
-        let textScaleSlider = app.sliders["app-text-scale-slider"]
-        for _ in 0..<5 where !textScaleSlider.isHittable {
+        XCTAssertFalse(app.sliders["app-text-scale-slider"].exists, "App-specific font scaling has been removed; system Dynamic Type remains supported")
+        let themePicker = app.descendants(matching: .any).matching(identifier: "theme-picker").firstMatch
+        for _ in 0..<5 where !themePicker.isHittable {
             app.scrollViews["settings-scroll-view"].swipeUp()
         }
-        XCTAssertTrue(textScaleSlider.isHittable, "The text scale slider should remain reachable with accessibility text")
+        XCTAssertTrue(themePicker.isHittable, "Customization controls should remain reachable with accessibility text")
     }
 
     @MainActor
@@ -199,18 +223,6 @@ final class ThemeBackgroundUITests: XCTestCase {
         XCTAssertTrue(generalTab.waitForExistence(timeout: 5), "General settings should be listed first")
         XCTAssertTrue(generalTab.isSelected, "Settings should open on the General section by default")
         customizationTab.tap()
-
-        let textScaleSlider = app.sliders["app-text-scale-slider"]
-        XCTAssertTrue(textScaleSlider.waitForExistence(timeout: 5), "Text scale control should be visible in customization")
-        for _ in 0..<5 where !textScaleSlider.isHittable {
-            app.scrollViews["settings-scroll-view"].swipeUp()
-        }
-        XCTAssertTrue(textScaleSlider.isHittable, "Text scale should be reachable in customization")
-        textScaleSlider.adjust(toNormalizedSliderPosition: 0.30)
-        let normalTextScale = textScaleSlider.value as? String
-        textScaleSlider.adjust(toNormalizedSliderPosition: 0.62)
-        XCTAssertNotEqual(textScaleSlider.value as? String, normalTextScale, "Text scale slider should update the app font scale")
-        textScaleSlider.adjust(toNormalizedSliderPosition: 0.30)
 
         let glassSlider = app.sliders["glass-transparency-slider"]
         XCTAssertTrue(glassSlider.waitForExistence(timeout: 5), "Glass transparency control should be visible")
