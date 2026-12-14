@@ -1011,9 +1011,13 @@ NSDictionary *hd_fid_grant(NSString *path) {
     if (!ino)
         return @{ @"ok": @NO, @"path": path, @"stage": @"no-inode",
                   @"detail": @"the sweep never named this path, so its inode is unknown" };
+    L(@"LocalStorage/fid: path=%@ inode=%@", path, ino);
     NSDictionary *r = ProbeProviderDomain(@"com.apple.FileProvider.LocalStorage", @"",
                                           [NSString stringWithFormat:@"fid=%@", ino]);
     BOOL ok = [r[@"state"] isEqualToString:@"granted"];
+    L(@"LocalStorage/fid result: state=%@ resolved=%@ writable=%@ entries=%@ error=%@",
+      r[@"state"] ?: @"?", r[@"path"] ?: @"", r[@"writable"] ?: @NO,
+      r[@"entries"] ?: @(-1), r[@"error"] ?: @"");
     return @{ @"ok": @(ok), @"path": path, @"ino": ino,
               @"resolved": r[@"path"] ?: @"", @"tokenClass": r[@"tokenClass"] ?: @"none",
               @"tokenBytes": r[@"tokenBytes"] ?: @0, @"writable": r[@"writable"] ?: @NO,

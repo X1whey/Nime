@@ -302,19 +302,38 @@ final class PasscodeThemeInstaller {
         let candidate = root.appendingPathComponent("TelephonyUI-\(version)", isDirectory: true)
         let bookmarkGrant = Engine.grant(path: candidate.path)
         let grant: GrantOutcome
+        let accessiblePath: String
         if bookmarkGrant.ok {
             grant = bookmarkGrant
+            accessiblePath = bookmarkGrant.resolvedPath.isEmpty ? candidate.path : bookmarkGrant.resolvedPath
         } else {
             Engine.releaseGrant(handle: bookmarkGrant.handle)
-            // The VoiceShortcuts bookmark route can be denied even when Hotd0g's
-            // LocalStorage fid route can resolve the same already-existing directory.
+            // Some iOS builds refuse a grant for TelephonyUI-10 itself but allow
+            // LocalStorage/fid access to its parent Caches directory. Use that
+            // narrower-than-Library grant only after confirming the exact cache
+            // folder is an immediate child of the resolved parent.
             let inodeGrant = Engine.grantByInode(path: candidate.path)
-            guard inodeGrant.ok else {
-                throw ThemeError.accessDenied("bookmark: \(bookmarkGrant.detail); LocalStorage/fid: \(inodeGrant.detail)")
+            if inodeGrant.ok {
+                grant = inodeGrant
+                accessiblePath = inodeGrant.resolvedPath.isEmpty ? candidate.path : inodeGrant.resolvedPath
+            } else {
+                Engine.releaseGrant(handle: inodeGrant.handle)
+                let parentPath = root.path
+                let parentGrant = Engine.grantByInode(path: parentPath)
+                guard parentGrant.ok else {
+                    throw ThemeError.accessDenied("bookmark: \(bookmarkGrant.detail); LocalStorage/fid target: \(inodeGrant.detail); LocalStorage/fid Caches parent: \(parentGrant.detail)")
+                }
+                let resolvedParent = parentGrant.resolvedPath.isEmpty ? parentPath : parentGrant.resolvedPath
+                let expectedFolder = candidate.lastPathComponent
+                guard Engine.entries(at: resolvedParent).contains(expectedFolder) else {
+                    Engine.releaseGrant(handle: parentGrant.handle)
+                    throw ThemeError.noCompatibleCache
+                }
+                grant = parentGrant
+                accessiblePath = URL(fileURLWithPath: resolvedParent, isDirectory: true)
+                    .appendingPathComponent(expectedFolder, isDirectory: true).path
             }
-            grant = inodeGrant
         }
-        let accessiblePath = grant.resolvedPath.isEmpty ? candidate.path : grant.resolvedPath
         guard !Engine.entries(at: accessiblePath).isEmpty else {
             Engine.releaseGrant(handle: grant.handle)
             throw ThemeError.noCompatibleCache
