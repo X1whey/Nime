@@ -54,7 +54,7 @@ final class ThemeBackgroundUITests: XCTestCase {
         tapTab(2, in: tabBar)
 
         let header = app.descendants(matching: .any).matching(identifier: "floating-header").firstMatch
-        let title = app.staticTexts["Настройки"]
+        let title = app.staticTexts["page-title-Настройки"]
         let scroll = app.scrollViews["settings-scroll-view"]
         XCTAssertTrue(header.waitForExistence(timeout: 5))
         XCTAssertTrue(title.waitForExistence(timeout: 5))
