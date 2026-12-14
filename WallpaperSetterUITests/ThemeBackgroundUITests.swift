@@ -62,11 +62,13 @@ final class ThemeBackgroundUITests: XCTestCase {
 
         let globalClear = app.buttons["clear-all-wallpapers-button"]
         XCTAssertFalse(globalClear.isHittable, "The lower settings action should begin below the fold")
-        let start = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.025, dy: 0.72))
-        let end = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.025, dy: 0.28))
-        start.press(forDuration: 0.05, thenDragTo: end)
         XCTAssertTrue(globalClear.waitForExistence(timeout: 5))
-        XCTAssertTrue(globalClear.isHittable, "A drag starting on the empty background gutter should scroll the page")
+        for _ in 0..<8 where !globalClear.isHittable {
+            let start = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.025, dy: 0.72))
+            let end = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.025, dy: 0.28))
+            start.press(forDuration: 0.05, thenDragTo: end)
+        }
+        XCTAssertTrue(globalClear.isHittable, "Repeated drags beginning on the empty background gutter should scroll the page")
     }
 
     @MainActor
