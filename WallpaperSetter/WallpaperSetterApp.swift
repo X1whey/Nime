@@ -11,7 +11,7 @@ struct WallpaperSetterApp: App {
         appearance.backgroundColor = .clear
         appearance.shadowColor = .clear
         UITabBar.appearance().standardAppearance = appearance
-        if #available(iOS 15.0, *) {
+        if #available(iOS 17.0, *) {
             UITabBar.appearance().scrollEdgeAppearance = appearance
         }
     }

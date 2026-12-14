@@ -25,7 +25,7 @@
 ## Совместимость и ограничения / Compatibility & limitations
 
 - Требуется iPhone/iPad и версия iOS, на которой поддерживается используемый маршрут доступа PosterBoard. Доступность зависит от версии системы и подписи приложения; гарантии для всех версий нет.
-- Проект рассчитан на iOS 15.0+ на уровне deployment target, но это не означает, что эксплойт/маршрут PosterBoard работает на каждой версии.
+- Проект рассчитан на iOS 17.0+ на уровне deployment target, но это не означает, что эксплойт/маршрут PosterBoard работает на каждой версии.
 - Маршрут class-7 требует entitlement `group.com.zaka.wallpapersetter` и недоступен при бесплатной подписи, если entitlement не выдан. На iOS 27.3+ предусмотрен Legacy-маршрут.
 - Бесплатная подпись Apple ID обычно истекает через 7 дней и требует повторной установки/подписи. Nime не предоставляет подпись, сертификаты или установочный сервис.
 - Поддерживаются архивы дескрипторов `.tendies`, не полный дамп контейнера PosterBoard с базой данных.
@@ -33,7 +33,7 @@
 - Очистка не удаляет старые элементы, добавленные до manifest-функции.
 
 - Requires an iPhone/iPad and an iOS version where the selected PosterBoard access route is supported. Availability depends on the OS version and signing; universal compatibility is not promised.
-- The deployment target is iOS 15.0+, but that does not imply the PosterBoard access method works on every release.
+- The deployment target is iOS 17.0+, but that does not imply the PosterBoard access method works on every release.
 - The class-7 route requires the `group.com.zaka.wallpapersetter` entitlement, which is unavailable with free signing unless granted. A Legacy route is used on iOS 27.3+.
 - Free Apple ID signing typically expires after 7 days and must be renewed. Nime does not provide signing, certificates, or an installation service.
 - Supports `.tendies` descriptor archives, not a complete PosterBoard container dump with its database.

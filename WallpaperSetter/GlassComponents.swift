@@ -67,15 +67,8 @@ struct NIMEActivityRotation: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let isActive: Bool
 
-    @ViewBuilder
     func body(content: Content) -> some View {
-        if #available(iOS 18.0, *) {
-            content.symbolEffect(.rotate, options: .repeating, isActive: isActive && !reduceMotion)
-        } else if #available(iOS 17.0, *) {
-            content.symbolEffect(.pulse, options: .repeating, isActive: isActive && !reduceMotion)
-        } else {
-            content
-        }
+        content.symbolEffect(.rotate, options: .repeating, isActive: isActive && !reduceMotion)
     }
 }
 
@@ -106,7 +99,7 @@ struct GlassCard<Content: View>: View {
     var surface: CardSurface = .standard
     let content: Content
     @Environment(\.colorScheme) private var colorScheme
-    @EnvironmentObject private var themeManager: ThemeManager
+    @Environment(ThemeManager.self) private var themeManager
 
     init(cornerRadius: CGFloat = 24, inset: CGFloat = 16, surface: CardSurface = .standard, @ViewBuilder content: () -> Content) {
         self.cornerRadius = cornerRadius
@@ -246,7 +239,7 @@ extension View {
         }
     }
 
-    /// Native Liquid Glass on iOS 26+, with a system material fallback on iOS 15–25.
+    /// Native Liquid Glass on iOS 26+, with a system material fallback on iOS 17–25.
     @ViewBuilder
     func adaptiveGlass<S: Shape>(in shape: S = Capsule()) -> some View {
         if #available(iOS 26.0, *) {

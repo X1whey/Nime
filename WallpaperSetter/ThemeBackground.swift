@@ -1,4 +1,5 @@
 import SwiftUI
+import Observation
 import UIKit
 
 /// Persisted visual themes. The legacy `accentPalette` key and existing raw values remain stable.
@@ -85,10 +86,11 @@ enum NIMEReadableTextColor {
 
 /// Owns preset and custom accent preferences while preserving the legacy `accentPalette` key.
 @MainActor
-final class ThemeManager: ObservableObject {
-    @Published private(set) var theme: NIMETheme
-    @Published private(set) var customAccentHex: String?
-    @Published private(set) var customAccentBrightness: Double
+@Observable
+final class ThemeManager {
+    private(set) var theme: NIMETheme
+    private(set) var customAccentHex: String?
+    private(set) var customAccentBrightness: Double
 
     private let storageKey = "accentPalette"
     private let customColorKey = "customAccentHex"

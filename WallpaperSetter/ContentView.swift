@@ -1,4 +1,5 @@
 import SwiftUI
+import Observation
 import UniformTypeIdentifiers
 import UIKit
 
@@ -44,23 +45,24 @@ enum ImportedArchivePersistence {
     }
 }
 
-final class AppModel: ObservableObject {
-    @Published var logText = ""
-    @Published var busy = false
-    @Published var engineConnected = Engine.connected
-    @Published var status = "движок не подключён"
-    @Published var connectionDetail = "Запусти проверку подключения, чтобы увидеть причину и доступный маршрут."
-    @Published var importedName: String?
-    @Published var currentArchiveInstalled = false
-    @Published var summary = ""
-    @Published var showRefreshHelp = false
+@Observable
+final class AppModel {
+    var logText = ""
+    var busy = false
+    var engineConnected = Engine.connected
+    var status = "движок не подключён"
+    var connectionDetail = "Запусти проверку подключения, чтобы увидеть причину и доступный маршрут."
+    var importedName: String?
+    var currentArchiveInstalled = false
+    var summary = ""
+    var showRefreshHelp = false
 
     var statusIsError: Bool {
         ["движок недоступен", "файл не поддерживается", "не вышло"].contains(status)
     }
 
-    private var importedURL: URL?
-    private lazy var installer = Installer { [weak self] line in self?.append(line) }
+    @ObservationIgnored private var importedURL: URL?
+    @ObservationIgnored private lazy var installer = Installer { [weak self] line in self?.append(line) }
 
     init() {
         UserDefaults.standard.register(defaults: ["saveLogs": true])
@@ -274,6 +276,22 @@ enum MainTab: Hashable {
     case logs
 }
 
+private enum NIMEHapticEvent: Equatable {
+    case light
+    case medium
+    case heavy
+    case selection
+
+    var feedback: SensoryFeedback {
+        switch self {
+        case .light: .impact(weight: .light)
+        case .medium: .impact(weight: .medium)
+        case .heavy: .impact(weight: .heavy)
+        case .selection: .selection
+        }
+    }
+}
+
 enum SettingsSection: String, CaseIterable, Identifiable {
     case general = "Основные"
     case customization = "Кастомизация"
@@ -284,13 +302,15 @@ enum SettingsSection: String, CaseIterable, Identifiable {
 struct ContentView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
-    @StateObject private var model = AppModel()
-    @StateObject private var themeManager = ThemeManager()
+    @State private var model = AppModel()
+    @State private var themeManager = ThemeManager()
     @State private var showImporter = false
     @State private var selectedTab: MainTab = .home
     @State private var settingsSection: SettingsSection = .general
     @State private var showResetConfirmation = false
     @State private var showClearAllWallpapersConfirmation = false
+    @State private var hapticTrigger = 0
+    @State private var hapticEvent = NIMEHapticEvent.light
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @AppStorage("backgroundWaveIntensity") private var backgroundWaveIntensity = 0.82
@@ -394,7 +414,8 @@ struct ContentView: View {
         .tint(accentColor)
         .animation(NIMEAnimation.spring(reduceMotion: reduceMotion), value: model.busy)
         .animation(NIMEAnimation.ease(reduceMotion: reduceMotion, baseDuration: 0.28), value: model.importedName)
-        .environmentObject(themeManager)
+        .environment(themeManager)
+        .sensoryFeedback(hapticEvent.feedback, trigger: hapticTrigger)
         .sheet(isPresented: $showImporter) {
             TendiesDocumentPicker { selection in
                 showImporter = false
@@ -497,11 +518,13 @@ struct ContentView: View {
                                     Text(model.currentArchiveInstalled ? "Установка подтверждена" : "Импортировано · не установлено")
                                         .nimeFont(size: 10, weight: .medium, design: .rounded)
                                         .foregroundStyle(.secondary)
+                                        .contentTransition(.opacity)
                                 }
                                 Spacer(minLength: 0)
                                 Image(systemName: model.currentArchiveInstalled ? "checkmark.circle.fill" : "arrow.down.circle.fill")
                                     .nimeFont(size: 18)
                                     .foregroundStyle(model.currentArchiveInstalled ? Color.green : accentColor)
+                                    .contentTransition(.symbolEffect(.replace))
                             }
                             GlassButton {
                                 haptic(.light)
@@ -567,6 +590,7 @@ struct ContentView: View {
                             else { Image(systemName: "sparkles.rectangle.stack.fill") }
                             Text(model.busy ? "Устанавливаю…" : "Применить обои")
                                 .nimeFont(size: 14, weight: .semibold)
+                                .contentTransition(.opacity)
                             Spacer()
                             Image(systemName: "arrow.right")
                                 .nimeFont(size: 13, weight: .semibold)
@@ -602,6 +626,7 @@ struct ContentView: View {
                         Text(model.status)
                             .nimeFont(size: 10, weight: .medium, design: .rounded)
                             .foregroundStyle(.secondary)
+                            .contentTransition(.opacity)
                         Spacer()
                         Button("Диагностика") {
                             haptic(.light)
@@ -637,6 +662,7 @@ struct ContentView: View {
                         HStack(spacing: 12) {
                             Image(systemName: model.busy ? "arrow.triangle.2.circlepath" : (model.status == "движок подключён" ? "checkmark.shield.fill" : "exclamationmark.shield.fill"))
                                 .modifier(NIMEActivityRotation(isActive: model.busy))
+                                .contentTransition(.symbolEffect(.replace))
                                 .nimeFont(size: 20, weight: .semibold)
                                 .foregroundStyle(accentColor)
                                 .frame(width: 44, height: 44)
@@ -645,6 +671,7 @@ struct ContentView: View {
                                 Text(model.status)
                                     .nimeFont(size: 14, weight: .semibold, design: .rounded)
                                     .foregroundStyle(.primary)
+                                    .contentTransition(.opacity)
                                 Text("App Group: \(Engine.hasKamuiAppGroup ? "доступна" : "не обнаружена")")
                                     .nimeFont(size: 10, weight: .medium, design: .rounded)
                                     .foregroundStyle(Engine.hasKamuiAppGroup ? readableAccentText : .secondary)
@@ -678,6 +705,7 @@ struct ContentView: View {
                         }
                         Text(model.busy ? "Проверяю…" : "Проверить подключение")
                             .nimeFont(size: 14, weight: .semibold)
+                            .contentTransition(.opacity)
                     }
                     .frame(maxWidth: .infinity, minHeight: 50)
                     .contentShape(Capsule())
@@ -1097,11 +1125,17 @@ struct ContentView: View {
 
     private func selectionHaptic() {
         guard hapticsEnabled else { return }
-        UISelectionFeedbackGenerator().selectionChanged()
+        hapticEvent = .selection
+        hapticTrigger &+= 1
     }
 
     private func haptic(_ style: UIImpactFeedbackGenerator.FeedbackStyle) {
         guard hapticsEnabled else { return }
-        UIImpactFeedbackGenerator(style: style).impactOccurred()
+        switch style {
+        case .light: hapticEvent = .light
+        case .heavy: hapticEvent = .heavy
+        default: hapticEvent = .medium
+        }
+        hapticTrigger &+= 1
     }
 }
