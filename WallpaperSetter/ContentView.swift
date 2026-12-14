@@ -462,8 +462,7 @@ struct ContentView: View {
                     Color.clear.preference(key: FloatingHeaderHeightPreferenceKey.self, value: proxy.size.height)
                 }
             }
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("floating-header")
+
     }
 
     private var homeScreen: some View {
