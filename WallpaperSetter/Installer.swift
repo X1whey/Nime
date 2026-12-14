@@ -146,6 +146,9 @@ final class Installer {
 
         let foundLiveStore = selectPosterBoardStoreRoot(engine: engine)
         defer { releaseKamuiAccess() }
+        if !foundLiveStore && requiresLiveStoreDiscovery {
+            throw InstallError.failed("На iOS 27.3+ не найдено активное хранилище PosterBoard. Установка остановлена без записи в устаревший путь.")
+        }
         if !foundLiveStore && (engine == .class7 || (engine == .automatic && requiresModernAppGroupEscape)) {
             throw InstallError.failed("Для Class-7 на iOS 27.2–27.2.1 нужен App Group entitlement и доступ к контейнеру PosterBoard. На iOS 27.3 выбери Legacy.")
         }
@@ -242,7 +245,7 @@ final class Installer {
     /// Preserve unrelated preferences rather than replacing the entire plist.
     private func writePosterBoardRefreshPreferences() -> Bool {
         guard let containerAccessRoot = Posterboard.activeContainerAccessRoot else {
-            log("PosterBoard refresh prefs skipped: no active class-7 app-container access")
+            log("PosterBoard refresh prefs skipped: active PosterBoard app-container is not accessible")
             return false
         }
         let prefsDir = containerAccessRoot + "/Library/Preferences"
@@ -272,6 +275,9 @@ final class Installer {
         log("движок очистки: \(engine.title)")
         let foundLiveStore = selectPosterBoardStoreRoot(engine: engine)
         defer { releaseKamuiAccess() }
+        if !foundLiveStore && requiresLiveStoreDiscovery {
+            throw InstallError.failed("На iOS 27.3+ не найдено активное хранилище PosterBoard; очистка не выполнена.")
+        }
         if !foundLiveStore && (engine == .class7 || (engine == .automatic && requiresModernAppGroupEscape)) {
             throw InstallError.failed("Для Class-7 на iOS 27.2–27.2.1 нужен App Group entitlement и доступ к контейнеру PosterBoard; очистка не выполнена.")
         }
@@ -306,6 +312,73 @@ final class Installer {
         }
         log("сброс завершён: удалено управляемых дескрипторов \(removed); чужие и системные не затронуты")
         return removed
+    }
+
+    /// Explicit, separately-confirmed wipe of all recognized wallpaper descriptors
+    /// across every known PosterBoard provider, including Apple/system entries.
+    func resetAllWallpapers(engine: InstallEngine = .automatic) throws -> Int {
+        log("движок полной очистки: \(engine.title)")
+        let foundLiveStore = selectPosterBoardStoreRoot(engine: engine)
+        defer { releaseKamuiAccess() }
+        if !foundLiveStore && requiresLiveStoreDiscovery {
+            throw InstallError.failed("На iOS 27.3+ не найдено активное хранилище PosterBoard; полная очистка не выполнена.")
+        }
+        if !foundLiveStore && (engine == .class7 || (engine == .automatic && requiresModernAppGroupEscape)) {
+            throw InstallError.failed("Для полной очистки Class-7 на iOS 27.2–27.2.1 нужен App Group entitlement; данные не изменены.")
+        }
+        let version = currentVersion()
+        if !foundLiveStore { _ = try escalate(version: version) }
+
+        var removed = 0
+        var skippedEntries = false
+        for provider in Posterboard.providers {
+            let root = URL(fileURLWithPath: Posterboard.descriptorsRoot(version: version, provider: provider.id), isDirectory: true).standardizedFileURL
+            var isDirectory: ObjCBool = false
+            guard fm.fileExists(atPath: root.path, isDirectory: &isDirectory) else { continue }
+            let rootValues = try root.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+            guard isDirectory.boolValue, rootValues.isSymbolicLink != true else {
+                throw InstallError.failed("каталог дескрипторов провайдера \(provider.id) не прошёл проверку безопасности")
+            }
+            let children = try fm.contentsOfDirectory(at: root, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey], options: [])
+            for child in children {
+                let destination = child.standardizedFileURL
+                guard destination.deletingLastPathComponent() == root else {
+                    throw InstallError.failed("обнаружен небезопасный путь при полной очистке; операция остановлена")
+                }
+                guard Self.isRecognizedDescriptorChild(destination, in: root) else {
+                    skippedEntries = true
+                    log("пропущена папка без безопасных признаков дескриптора: \(destination.lastPathComponent)")
+                    continue
+                }
+                try fm.removeItem(at: destination)
+                removed += 1
+                log("удалён дескриптор из \(provider.id): \(destination.lastPathComponent)")
+            }
+        }
+        if !skippedEntries {
+            try saveManagedDescriptors([])
+        } else {
+            log("manifest NIME сохранён: в каталогах остались пропущенные нераспознанные записи")
+        }
+        if !writePosterBoardRefreshPreferences() {
+            log("предупреждение: флаги обновления PosterBoard не записаны после полной очистки")
+        }
+        log("полная очистка завершена: удалено дескрипторов \(removed) во всех провайдерах")
+        return removed
+    }
+
+    static func isRecognizedDescriptorChild(_ destination: URL, in root: URL) -> Bool {
+        let root = root.standardizedFileURL
+        let destination = destination.standardizedFileURL
+        guard destination.deletingLastPathComponent() == root else { return false }
+        guard let values = try? destination.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
+              values.isDirectory == true, values.isSymbolicLink != true else { return false }
+        let marker = destination.appendingPathComponent("com.apple.posterkit.provider.descriptor.identifier")
+        let versions = destination.appendingPathComponent("versions", isDirectory: true)
+        let markerValues = try? marker.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+        let versionsValues = try? versions.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+        return markerValues?.isRegularFile == true && markerValues?.isSymbolicLink != true
+            && versionsValues?.isDirectory == true && versionsValues?.isSymbolicLink != true
     }
 
     static func managedDestination(for record: ManagedDescriptorRecord, storeRoot: String) -> URL? {
@@ -353,8 +426,16 @@ final class Installer {
     private func selectPosterBoardStoreRoot(engine: InstallEngine) -> Bool {
         let useLegacy = engine == .legacy || (engine == .automatic && !requiresModernAppGroupEscape)
         if useLegacy {
-            log("выбран Legacy-движок: class-7 пропущен")
+            log("выбран Legacy-движок: поиск активного хранилища через inode/VoiceShortcuts")
+            if requiresLiveStoreDiscovery, selectLegacyLiveStoreRoot() {
+                return true
+            }
             Posterboard.selectStoreRoot(Posterboard.storeRoot)
+            if requiresLiveStoreDiscovery {
+                log("Legacy: активное хранилище не найдено; на этой версии не будет записи в совместимый старый путь")
+            } else {
+                log("Legacy: используется совместимый путь \(Posterboard.storeRoot)")
+            }
             return false
         }
         guard engine == .class7 || Engine.hasKamuiAppGroup else {
@@ -433,6 +514,70 @@ final class Installer {
         return false
     }
 
+    /// The iOS 27.3+ Legacy path must resolve the live PosterBoard app-container store;
+    /// writing to the similarly named global compatibility path can succeed but remain invisible.
+    private var requiresLiveStoreDiscovery: Bool {
+        let os = ProcessInfo.processInfo.operatingSystemVersion
+        return os.majorVersion > 27 || (os.majorVersion == 27 && os.minorVersion >= 3)
+    }
+
+    static func legacyStoreCandidates(from paths: [String]) -> [String] {
+        let marker = "/Library/Application Support/PRBPosterExtensionDataStore"
+        let allowedRoots = [
+            "/private/var/mobile/Containers/Data/Application/",
+            "/private/var/containers/Shared/SystemGroup/",
+            "/private/var/containers/Data/System/",
+            "/private/var/mobile/Containers/Data/PluginKitPlugin/"
+        ]
+        let candidates = paths.compactMap { path -> String? in
+            guard allowedRoots.contains(where: { path.hasPrefix($0) }),
+                  let range = path.range(of: marker) else { return nil }
+            let suffix = path[range.upperBound...]
+            guard suffix.isEmpty || suffix.hasPrefix("/") else { return nil }
+            return String(path[..<range.upperBound])
+        }
+        return Array(Set(candidates)).sorted { left, right in
+            let leftIsApp = left.contains("/Containers/Data/Application/")
+            let rightIsApp = right.contains("/Containers/Data/Application/")
+            return leftIsApp == rightIsApp ? left < right : leftIsApp
+        }
+    }
+
+    private func selectLegacyLiveStoreRoot() -> Bool {
+        guard Engine.connected || Engine.connect().ok else {
+            log("Legacy: системный канал недоступен для поиска live store")
+            return false
+        }
+        let paths = Engine.inodeSweep().compactMap { $0["path"] as? String }
+        let candidates = Self.legacyStoreCandidates(from: paths)
+        log("Legacy inode scan: \(paths.count) путей, \(candidates.count) кандидатов хранилища")
+
+        let marker = "/Library/Application Support/PRBPosterExtensionDataStore"
+        for candidate in candidates.prefix(500) {
+            let grant = Engine.grantByInode(path: candidate)
+            guard grant.ok else { continue }
+            let store = grant.resolvedPath.isEmpty ? candidate : grant.resolvedPath
+            let versions = Engine.entries(at: store).filter { !$0.isEmpty && $0.allSatisfy(\.isNumber) }
+            guard let version = versions.max(by: { (Int($0) ?? 0) < (Int($1) ?? 0) }) else { continue }
+            let providers = Engine.entries(at: "\(store)/\(version)/Extensions")
+            guard providers.contains(Posterboard.providers[0].id) else { continue }
+
+            guard let markerRange = candidate.range(of: marker) else { continue }
+            let container = String(candidate[..<markerRange.lowerBound])
+            let containerGrant = Engine.grantByInode(path: container)
+            let accessibleContainer = containerGrant.ok
+                ? (containerGrant.resolvedPath.isEmpty ? container : containerGrant.resolvedPath)
+                : nil
+            Posterboard.selectStoreRoot(store, containerAccessRoot: accessibleContainer)
+            log("Legacy: найдено активное хранилище PosterBoard \(store), структура \(version)")
+            if accessibleContainer == nil {
+                log("Legacy: каталог настроек контейнера недоступен; обновление может потребовать открыть PosterBoard вручную")
+            }
+            return true
+        }
+        return false
+    }
+
     /// Class-7 is the supported automatic route through iOS 27.2.1.
     /// iOS 27.3 switches back to Legacy.
     private var requiresModernAppGroupEscape: Bool {
@@ -441,11 +586,14 @@ final class Installer {
     }
 
     private func releaseKamuiAccess() {
-        guard let handle = kamuiAccessHandle else { return }
-        Engine.endKamuiGrant(handle: handle)
-        kamuiAccessHandle = nil
-        Posterboard.selectStoreRoot(Posterboard.storeRoot)
-        log("KAMUI: App Group Caches symlink восстановлен, sandbox extension освобождён")
+        if let handle = kamuiAccessHandle {
+            Engine.endKamuiGrant(handle: handle)
+            kamuiAccessHandle = nil
+            log("KAMUI: App Group Caches symlink восстановлен, sandbox extension освобождён")
+        }
+        if Posterboard.activeStoreRoot != Posterboard.storeRoot || Posterboard.activeContainerAccessRoot != nil {
+            Posterboard.selectStoreRoot(Posterboard.storeRoot)
+        }
     }
 
     private func currentVersion() -> String {

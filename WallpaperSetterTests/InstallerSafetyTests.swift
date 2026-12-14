@@ -40,6 +40,35 @@ final class InstallerSafetyTests: XCTestCase {
         ))
     }
 
+    func testLegacyStoreCandidatesOnlyKeepKnownContainerStorePaths() {
+        let appStore = "/private/var/mobile/Containers/Data/Application/ABC-123/Library/Application Support/PRBPosterExtensionDataStore"
+        let paths = [
+            appStore + "/61/Extensions/\(Posterboard.providers[0].id)",
+            "/private/var/mobile/Library/Application Support/PRBPosterExtensionDataStore/61/Extensions/\(Posterboard.providers[0].id)",
+            "/tmp/untrusted/Library/Application Support/PRBPosterExtensionDataStore/61"
+        ]
+        XCTAssertEqual(Installer.legacyStoreCandidates(from: paths), [appStore])
+    }
+
+    func testFullClearRecognizesOnlyDirectNonSymlinkDescriptorChildren() throws {
+        let fileManager = FileManager.default
+        let root = fileManager.temporaryDirectory.appendingPathComponent("full-clear-safety-\(UUID().uuidString)", isDirectory: true)
+        let descriptors = root.appendingPathComponent("descriptors", isDirectory: true)
+        let valid = descriptors.appendingPathComponent("valid", isDirectory: true)
+        let unrelated = descriptors.appendingPathComponent("unrelated", isDirectory: true)
+        let outside = root.appendingPathComponent("outside", isDirectory: true)
+        defer { try? fileManager.removeItem(at: root) }
+
+        try fileManager.createDirectory(at: valid.appendingPathComponent("versions/1", isDirectory: true), withIntermediateDirectories: true)
+        try fileManager.createDirectory(at: unrelated, withIntermediateDirectories: true)
+        try fileManager.createDirectory(at: outside, withIntermediateDirectories: true)
+        try Data("1".utf8).write(to: valid.appendingPathComponent("com.apple.posterkit.provider.descriptor.identifier"))
+
+        XCTAssertTrue(Installer.isRecognizedDescriptorChild(valid, in: descriptors))
+        XCTAssertFalse(Installer.isRecognizedDescriptorChild(unrelated, in: descriptors))
+        XCTAssertFalse(Installer.isRecognizedDescriptorChild(outside, in: descriptors))
+    }
+
     func testDescriptorTreeCopyIncludesHiddenAndNestedResources() throws {
         let fileManager = FileManager.default
         let root = fileManager.temporaryDirectory.appendingPathComponent("installer-copy-test-\(UUID().uuidString)", isDirectory: true)

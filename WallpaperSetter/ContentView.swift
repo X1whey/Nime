@@ -237,6 +237,32 @@ final class AppModel: ObservableObject {
             }
         }
     }
+
+    func resetAllWallpapers(engine: InstallEngine) {
+        guard !busy else { return }
+        busy = true
+        status = "удаляю все обои…"
+        DispatchQueue.global(qos: .userInitiated).async {
+            do {
+                let removed = try self.installer.resetAllWallpapers(engine: engine)
+                DispatchQueue.main.async {
+                    self.busy = false
+                    self.engineConnected = Engine.connected
+                    self.currentArchiveInstalled = false
+                    self.status = "все обои удалены"
+                    self.summary = "Удалено дескрипторов во всех провайдерах PosterBoard: \(removed), включая системные и сторонние записи. Если системная галерея окажется пустой, потребуется восстановление/обновление iOS."
+                    self.append(self.summary)
+                }
+            } catch {
+                DispatchQueue.main.async {
+                    self.busy = false
+                    self.status = "не вышло"
+                    self.summary = error.localizedDescription
+                    self.append(error.localizedDescription)
+                }
+            }
+        }
+    }
 }
 
 enum MainTab: Hashable {
@@ -262,6 +288,7 @@ struct ContentView: View {
     @State private var selectedTab: MainTab = .home
     @State private var settingsSection: SettingsSection = .general
     @State private var showResetConfirmation = false
+    @State private var showClearAllWallpapersConfirmation = false
     @AppStorage("glassTransparency") private var glassTransparency = 0.72
     @AppStorage("backgroundWaveIntensity") private var backgroundWaveIntensity = 0.82
     @AppStorage("animationSmoothness") private var animationSmoothness = 0.72
@@ -871,6 +898,21 @@ struct ContentView: View {
                     utilityRow(title: "Подключить движок", detail: "Проверить системный канал", icon: "bolt.horizontal.circle.fill") {
                         haptic(.light)
                         model.connect()
+                    }
+                    settingsDivider
+                    utilityRow(title: "Удалить все обои", detail: "Включая системные Apple и сторонние", icon: "trash.fill", tint: Color(red: 1, green: 0.35, blue: 0.42), accessibilityID: "clear-all-wallpapers-button") {
+                        haptic(.light)
+                        showClearAllWallpapersConfirmation = true
+                    }
+                    .confirmationDialog("Удалить вообще все обои?", isPresented: $showClearAllWallpapersConfirmation, titleVisibility: .visible) {
+                        Button("Удалить все, включая системные Apple", role: .destructive) {
+                            haptic(.heavy)
+                            model.resetAllWallpapers(engine: installEngine)
+                        }
+                        .accessibilityIdentifier("clear-all-wallpapers-confirm-button")
+                        Button("Отмена", role: .cancel) { }
+                    } message: {
+                        Text("Это удалит все распознанные дескрипторы из хранилищ PosterBoard: NIME, сторонних приложений и системные/заводские Apple. Записи не входят в резервную копию NIME; восстановление может потребовать обновления iOS. Продолжайте только если готовы потерять их.")
                     }
                     settingsDivider
                     utilityRow(title: "Очистить журнал", detail: "Удалить сохранённую диагностику", icon: "trash.slash.fill", tint: Color(red: 1, green: 0.48, blue: 0.50)) {

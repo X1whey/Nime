@@ -46,6 +46,23 @@ final class ThemeBackgroundUITests: XCTestCase {
     }
 
     @MainActor
+    func testFullClearIsASeparateClearlyLabeledAction() throws {
+        let app = XCUIApplication()
+        app.launch()
+        let tabBar = app.tabBars.firstMatch
+        XCTAssertTrue(tabBar.waitForExistence(timeout: 10))
+        tapTab(2, in: tabBar)
+
+        let clearAll = app.buttons["clear-all-wallpapers-button"]
+        let settingsScroll = app.scrollViews["settings-scroll-view"]
+        for _ in 0..<10 where !clearAll.isHittable {
+            settingsScroll.swipeUp()
+        }
+        XCTAssertTrue(clearAll.isHittable, "The global wipe must be discoverable in Settings")
+        XCTAssertTrue(clearAll.label.contains("Удалить все обои"))
+    }
+
+    @MainActor
     func testLogCanBeCopiedAndEngineStatusIsAccessible() throws {
         let app = XCUIApplication()
         app.launchArguments += ["-saveLogs", "YES"]
