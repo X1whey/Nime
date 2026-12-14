@@ -67,8 +67,13 @@ struct NIMEActivityRotation: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let isActive: Bool
 
+    @ViewBuilder
     func body(content: Content) -> some View {
-        content.symbolEffect(.rotate, options: .repeating, isActive: isActive && !reduceMotion)
+        if #available(iOS 18.0, *) {
+            content.symbolEffect(.rotate, options: .repeating, isActive: isActive && !reduceMotion)
+        } else {
+            content.symbolEffect(.pulse, options: .repeating, isActive: isActive && !reduceMotion)
+        }
     }
 }
 
