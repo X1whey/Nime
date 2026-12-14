@@ -2,6 +2,24 @@ name: Nime — build and tests
 
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: macOS runner for a manual build
+        type: choice
+        options:
+          - macos-15
+          - macos-26
+        default: macos-15
+        required: true
+      simulator:
+        description: iPhone simulator model for tests
+        type: choice
+        options:
+          - iPhone 16
+          - iPhone 16 Pro
+          - iPhone 16e
+        default: iPhone 16
+        required: true
   pull_request:
     branches: [ main ]
   push:
@@ -9,7 +27,7 @@ on:
 
 jobs:
   build:
-    runs-on: macos-26
+    runs-on: ${{ github.event_name == 'workflow_dispatch' && inputs.runner || 'macos-26' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -70,7 +88,8 @@ jobs:
       - name: Run unit tests and background UI check
         run: |
           set -uo pipefail
-          SIMULATOR_UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next((v["udid"] for devices in d["devices"].values() for v in devices if v["isAvailable"] and v["name"].startswith("iPhone")), ""))')
+          SIMULATOR_PREFIX="${{ github.event_name == 'workflow_dispatch' && inputs.simulator || 'iPhone 16' }}"
+          SIMULATOR_UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin); p=sys.argv[1]; devices=[v for group in d["devices"].values() for v in group if v["isAvailable"]]; preferred=next((v for v in devices if v["name"].startswith(p)), None); chosen=preferred or next((v for v in devices if v["name"].startswith("iPhone")), None); print(chosen["udid"] if chosen else ""); print("Selected simulator: " + chosen["name"] if chosen else "No iPhone simulator found", file=sys.stderr)' "$SIMULATOR_PREFIX")
           test -n "$SIMULATOR_UDID"
           set +e
           xcodebuild test -project WallpaperSetter.xcodeproj -scheme WallpaperSetter -destination "platform=iOS Simulator,id=$SIMULATOR_UDID" -derivedDataPath build -resultBundlePath build/BackdropTests.xcresult -only-testing:WallpaperSetterTests -only-testing:WallpaperSetterUITests CODE_SIGNING_ALLOWED=NO 2>&1 | tee build/test.log
