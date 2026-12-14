@@ -946,12 +946,17 @@ static NSDictionary *ProbeProviderDomainTimeout(NSString *prov, NSString *domOve
         }
         closedir(d);
     }
-    NSDictionary *result = @{ @"provider": prov, @"state": @"granted", @"path": real, @"url": u ?: @"",
-                              @"tokenClass": TokenClass(sc), @"tokenBytes": @(sc.length),
-                              @"writable": @(access(real.fileSystemRepresentation, W_OK) == 0),
-                              @"entries": @(entries), @"item": item };
-    if (handle >= 0) sandbox_extension_release(handle);
-    return result;
+    if (handle <= 0) {
+        return @{ @"provider": prov, @"state": @"error", @"path": real,
+                  @"error": [NSString stringWithFormat:@"sandbox_extension_consume failed: %lld", handle],
+                  @"tokenClass": TokenClass(sc), @"tokenBytes": @(sc.length), @"item": item };
+    }
+    // Keep the process-scoped grant alive for the caller. Release only after the
+    // actual file operation; releasing here made a successful probe unusable.
+    return @{ @"provider": prov, @"state": @"granted", @"path": real, @"url": u ?: @"",
+              @"tokenClass": TokenClass(sc), @"tokenBytes": @(sc.length),
+              @"writable": @(access(real.fileSystemRepresentation, W_OK) == 0),
+              @"entries": @(entries), @"item": item, @"handle": @(handle) };
 }
 
 static NSDictionary *ProbeProviderDomain(NSString *prov, NSString *domOverride, NSString *item) {
@@ -1012,15 +1017,18 @@ NSDictionary *hd_fid_grant(NSString *path) {
     return @{ @"ok": @(ok), @"path": path, @"ino": ino,
               @"resolved": r[@"path"] ?: @"", @"tokenClass": r[@"tokenClass"] ?: @"none",
               @"tokenBytes": r[@"tokenBytes"] ?: @0, @"writable": r[@"writable"] ?: @NO,
-              @"entries": r[@"entries"] ?: @(-1),
+              @"entries": r[@"entries"] ?: @(-1), @"handle": r[@"handle"] ?: @(-1),
               @"stage": ok ? @"done" : @"refused", @"detail": r[@"error"] ?: @"" };
 }
 
 /// Grant one inode through the LocalStorage fid= namespace. On success the scope is
 /// consumed inside ProbeProviderDomain, so the path is openable process-wide afterwards.
 static NSDictionary *GrantFid(unsigned long long ino) {
-    return ProbeProviderDomain(@"com.apple.FileProvider.LocalStorage", @"",
-                               [NSString stringWithFormat:@"fid=%llu", ino]);
+    NSDictionary *result = ProbeProviderDomain(@"com.apple.FileProvider.LocalStorage", @"",
+                                               [NSString stringWithFormat:@"fid=%llu", ino]);
+    NSNumber *handle = result[@"handle"];
+    if (handle && handle.longLongValue > 0) sandbox_extension_release(handle.longLongValue);
+    return result;
 }
 
 static unsigned long long ResolveInodeByWalk(NSString *path) {

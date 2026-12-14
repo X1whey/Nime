@@ -49,7 +49,7 @@ enum Engine {
             ok: bool(d["ok"]),
             resolvedPath: d["resolved"] as? String ?? path,
             tokenClass: d["tokenClass"] as? String ?? "none",
-            handle: 0,
+            handle: (d["handle"] as? NSNumber)?.int64Value ?? -1,
             detail: d["detail"] as? String ?? (d["stage"] as? String ?? "")
         )
     }
