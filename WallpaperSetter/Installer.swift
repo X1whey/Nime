@@ -124,7 +124,14 @@ final class Installer {
 
         let extraction = try ZipExtractor.extract(archive: archive, to: workRoot)
         log("ZIP entries: \(extraction.entryNames.count), распаковано файлов: \(extraction.extractedCount)")
-        for name in extraction.entryNames.prefix(30) { log("ZIP: \(name)") }
+        let preview = extraction.entryNames.prefix(5).map { name in
+            let leaf = name.split(separator: "/").last.map(String.init) ?? name
+            return leaf.count > 36 ? "…" + String(leaf.suffix(35)) : leaf
+        }.joined(separator: " · ")
+        if !preview.isEmpty {
+            let remaining = max(0, extraction.entryNames.count - min(5, extraction.entryNames.count))
+            log("Содержимое ZIP (первые \(min(5, extraction.entryNames.count)) из \(extraction.entryNames.count)): \(preview)\(remaining > 0 ? " · ещё \(remaining)" : "")")
+        }
         guard extraction.extractedCount > 0 else {
             throw InstallError.noExtractedFiles(extraction.entryNames)
         }

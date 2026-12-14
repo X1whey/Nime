@@ -96,6 +96,7 @@ final class ThemeBackgroundUITests: XCTestCase {
 
         tapTab(3, in: tabBar)
         let copyButton = app.buttons["copy-log-button"]
+        XCTAssertTrue(app.staticTexts["log-scroll-guidance"].waitForExistence(timeout: 5))
         XCTAssertTrue(copyButton.waitForExistence(timeout: 5))
         for _ in 0..<20 where !copyButton.isEnabled {
             RunLoop.current.run(until: Date().addingTimeInterval(0.1))
@@ -109,6 +110,8 @@ final class ThemeBackgroundUITests: XCTestCase {
         let status = app.descendants(matching: .any).matching(identifier: "engine-connection-status").firstMatch
         XCTAssertTrue(status.waitForExistence(timeout: 5))
         XCTAssertEqual(status.label, "Движок не подключён")
+        XCTAssertTrue(app.staticTexts["engine-connection-detail"].exists, "Engine diagnostics should show the last concrete response or a next step")
+        XCTAssertTrue(app.buttons["engine-check-connection-button"].exists, "The engine page should expose an actionable retry")
     }
 
     @MainActor
@@ -122,6 +125,11 @@ final class ThemeBackgroundUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["NIME"].exists, "The brand title should remain visible in the adaptive header")
 
         tapTab(2, in: tabBar)
+        let header = app.descendants(matching: .any).matching(identifier: "floating-header").firstMatch
+        let settingsHeading = app.staticTexts["page-title-Настройки"]
+        XCTAssertTrue(header.waitForExistence(timeout: 5))
+        XCTAssertTrue(settingsHeading.waitForExistence(timeout: 5))
+        XCTAssertGreaterThanOrEqual(settingsHeading.frame.minY, header.frame.maxY - 2, "Adaptive heading spacing should account for the larger floating header")
         let customizationTab = app.segmentedControls.buttons["Кастомизация"]
         for _ in 0..<5 where !customizationTab.isHittable {
             app.scrollViews["settings-scroll-view"].swipeUp()

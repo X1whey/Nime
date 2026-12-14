@@ -49,6 +49,7 @@ final class AppModel: ObservableObject {
     @Published var busy = false
     @Published var engineConnected = Engine.connected
     @Published var status = "движок не подключён"
+    @Published var connectionDetail = "Запусти проверку подключения, чтобы увидеть причину и доступный маршрут."
     @Published var importedName: String?
     @Published var currentArchiveInstalled = false
     @Published var summary = ""
@@ -107,6 +108,7 @@ final class AppModel: ObservableObject {
                 self.busy = false
                 self.engineConnected = result.ok
                 self.status = result.ok ? "движок подключён" : "движок недоступен"
+                self.connectionDetail = result.detail
                 self.append(result.detail)
             }
         }
@@ -279,6 +281,13 @@ enum SettingsSection: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
+private struct FloatingHeaderHeightPreferenceKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
+    }
+}
+
 struct ContentView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
@@ -289,6 +298,7 @@ struct ContentView: View {
     @State private var settingsSection: SettingsSection = .general
     @State private var showResetConfirmation = false
     @State private var showClearAllWallpapersConfirmation = false
+    @State private var measuredFloatingHeaderHeight: CGFloat = 58
     @AppStorage("glassTransparency") private var glassTransparency = 0.72
     @AppStorage("backgroundWaveIntensity") private var backgroundWaveIntensity = 0.82
     @AppStorage("animationSmoothness") private var animationSmoothness = 0.72
@@ -328,7 +338,7 @@ struct ContentView: View {
     }
     private let bottomScrollClearance: CGFloat = 20
     /// Keeps the first heading below the floating capsule while letting later content scroll behind it.
-    private let floatingHeaderClearance: CGFloat = 82
+    private var floatingHeaderClearance: CGFloat { max(82, measuredFloatingHeaderHeight + 32) }
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -384,6 +394,10 @@ struct ContentView: View {
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
                 .accessibilityIdentifier("theme-background-layer")
+        }
+        .onPreferenceChange(FloatingHeaderHeightPreferenceKey.self) { height in
+            guard height > 0, abs(measuredFloatingHeaderHeight - height) > 0.5 else { return }
+            measuredFloatingHeaderHeight = height
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .tint(accentColor)
@@ -443,6 +457,11 @@ struct ContentView: View {
 
     private var header: some View {
         GlassNavigation(title: "NIME", subtitle: "Студия обоев", isBusy: model.busy, isReady: model.engineConnected, tint: accentColor)
+            .background {
+                GeometryReader { proxy in
+                    Color.clear.preference(key: FloatingHeaderHeightPreferenceKey.self, value: proxy.size.height)
+                }
+            }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("floating-header")
     }
@@ -648,6 +667,11 @@ struct ContentView: View {
                             }
                             Spacer()
                         }
+                        Text(model.connectionDetail)
+                            .nimeFont(size: 11, weight: .medium, design: .rounded)
+                            .foregroundStyle(model.engineConnected ? .secondary : readableAccentText)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("engine-connection-detail")
                         Text("На iOS 27.2–27.2.1 используется Class-7 с App Group. На iOS 27.3 выбирай Legacy — он работает без App Group entitlement.")
                             .nimeFont(size: 11, weight: .medium, design: .rounded)
                             .foregroundStyle(.secondary)
@@ -676,6 +700,7 @@ struct ContentView: View {
                     .animation(NIMEAnimation.spring(smoothness: animationSmoothness, reduceMotion: reduceMotion), value: model.busy)
                 }
                 .disabled(model.busy)
+                .accessibilityIdentifier("engine-check-connection-button")
 
                 GlassCard(surface: .quiet) {
                     VStack(alignment: .leading, spacing: 11) {
@@ -977,6 +1002,11 @@ struct ContentView: View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 14) {
                 pageTitle("Журнал", subtitle: "Диагностика установки и PosterBoard")
+                Text("Листайте строки внутри карточки. Чтобы прокрутить страницу, начните жест вне карточки.")
+                    .nimeFont(size: 11, weight: .medium, design: .rounded)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("log-scroll-guidance")
 
                 GlassCard {
                     ScrollView {
