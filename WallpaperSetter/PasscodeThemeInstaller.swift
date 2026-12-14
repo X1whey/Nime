@@ -381,11 +381,30 @@ final class PasscodeThemeInstaller {
             Engine.releaseGrant(handle: grant.handle)
             throw ThemeError.accessDenied("Способ «\(selected.title)» отказал: \(grant.detail)")
         }
+        // Target check: whichever route granted access, the path we are about to write to must
+        // be exactly the TelephonyUI-<version> directory that was requested. A parent grant
+        // resolves to Caches and is joined with the candidate name, so this also verifies the
+        // resolved parent. A mismatch stops the install before any file is touched.
+        guard Self.samePath(accessiblePath, candidate.path) else {
+            Engine.releaseGrant(handle: grant.handle)
+            throw ThemeError.accessDenied("система вернула путь \(accessiblePath), а не \(candidate.path); запись остановлена")
+        }
         guard !Engine.entries(at: accessiblePath).isEmpty else {
             Engine.releaseGrant(handle: grant.handle)
             throw ThemeError.noCompatibleCache
         }
         return (URL(fileURLWithPath: accessiblePath, isDirectory: true), grant)
+    }
+
+    /// Compares two paths after standardizing them and dropping the `/private` prefix, so that
+    /// `/var/mobile/...` and `/private/var/mobile/...` are treated as the same location.
+    static func samePath(_ a: String, _ b: String) -> Bool {
+        func normalized(_ path: String) -> String {
+            var value = URL(fileURLWithPath: path).standardizedFileURL.path
+            if value.hasPrefix("/private/") { value = String(value.dropFirst("/private".count)) }
+            return value
+        }
+        return normalized(a) == normalized(b)
     }
 
     private func backupDirectory(for version: String) -> URL {

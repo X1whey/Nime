@@ -1234,19 +1234,25 @@ static NSDictionary *ReplyShapeResolveWithReplyTimeout(NSData *bm, NSString *lab
     }];
     if (outReply) *outReply = reply;
     int releaseErrors = 0;
-    if (scope.length) {
-        int64_t handle = ConsumeScope(scope);
-        if (releaseScopes && handle >= 0) releaseErrors += sandbox_extension_release(handle) != 0;
+    // The promise and original-document scopes are never used by any caller, so they are
+    // always released. The main scope is returned as `handle` when the caller asked to keep
+    // it; otherwise it is released here. Previously the main scope was consumed and then
+    // dropped when releaseScopes was NO, which leaked a process-wide sandbox extension.
+    int64_t mainHandle = scope.length ? ConsumeScope(scope) : -1;
+    if (releaseScopes && mainHandle >= 0) {
+        releaseErrors += sandbox_extension_release(mainHandle) != 0;
+        mainHandle = -1;
     }
     if (promiseScope.length) {
-        int64_t handle = ConsumeScope(promiseScope);
-        if (releaseScopes && handle >= 0) releaseErrors += sandbox_extension_release(handle) != 0;
+        int64_t h = ConsumeScope(promiseScope);
+        if (h >= 0) releaseErrors += sandbox_extension_release(h) != 0;
     }
     if (originalScope.length) {
-        int64_t handle = ConsumeScope(originalScope);
-        if (releaseScopes && handle >= 0) releaseErrors += sandbox_extension_release(handle) != 0;
+        int64_t h = ConsumeScope(originalScope);
+        if (h >= 0) releaseErrors += sandbox_extension_release(h) != 0;
     }
     if (releaseScopes) row[@"releaseErrorCount"] = @(releaseErrors);
+    else row[@"handle"] = @(mainHandle);
     return row;
 }
 
@@ -1295,11 +1301,10 @@ NSDictionary *hd_photos_grant(NSString *path) {
     NSString *mediaRoot = @"/private/var/mobile/Media";
     NSString *containersRoot = @"/private/var/mobile/Containers";
     NSString *canonical = NormalizedPrivatePath([path stringByStandardizingPath]);
-    if (!gProxy) hd_connect();
-    NSData *carrier = nil;
-    NSString *blob = nil, *domain = nil;
-    if (!FPCarrier(&carrier, &blob, &domain)) return @{ @"ok": @NO, @"error": @"no carrier" };
 
+    // Validate the path BEFORE touching the carrier. FPCarrier() performs a process-wide
+    // grant on its first call, so rejecting unsupported paths afterwards caused a side effect
+    // for requests that could never succeed.
     // Containers is reached by climbing one level less than Media.
     NSString *item = nil;
     if ([canonical isEqualToString:mediaRoot] || [canonical hasPrefix:[mediaRoot stringByAppendingString:@"/"]]) {
@@ -1309,12 +1314,35 @@ NSDictionary *hd_photos_grant(NSString *path) {
     } else if ([canonical hasPrefix:[containersRoot stringByAppendingString:@"/"]]) {
         item = [@"../../../../" stringByAppendingString:[canonical substringFromIndex:containersRoot.length + 1]];
     } else {
-        return @{ @"ok": @NO, @"error": @"path must be under /private/var/mobile/Media or /private/var/mobile/Containers" };
+        L(@"Photos route: path rejected before any provider call: %@", canonical);
+        return @{ @"ok": @NO, @"stage": @"path-rejected", @"path": canonical, @"handle": @(-1),
+                  @"error": @"path must be under /private/var/mobile/Media or /private/var/mobile/Containers" };
     }
 
+    if (!gProxy) hd_connect();
+    NSData *carrier = nil;
+    NSString *blob = nil, *domain = nil;
+    if (!FPCarrier(&carrier, &blob, &domain)) {
+        L(@"Photos route: no carrier bookmark for path=%@", canonical);
+        return @{ @"ok": @NO, @"stage": @"carrier", @"path": canonical, @"handle": @(-1), @"error": @"no carrier" };
+    }
+    L(@"Photos route: path=%@ item=%@", canonical, item);
+
     NSMutableDictionary *result = [TraversalResolve(carrier, blob, item, canonical) mutableCopy];
-    result[@"ok"] = @([result[@"state"] isEqualToString:@"wrapper"] &&
-                      [result[@"urlMatches"] boolValue] && [result[@"afterOpenError"] intValue] == 0);
+    BOOL ok = [result[@"state"] isEqualToString:@"wrapper"] &&
+              [result[@"urlMatches"] boolValue] && [result[@"afterOpenError"] intValue] == 0;
+    int64_t handle = [result[@"handle"] longLongValue];
+    // The main scope is kept only on success. Any failure releases it so no grant leaks.
+    if (!ok && handle > 0) {
+        sandbox_extension_release(handle);
+        handle = -1;
+    }
+    result[@"ok"] = @(ok);
+    result[@"handle"] = @(ok ? handle : -1);
+    result[@"stage"] = ok ? @"done" : (result[@"state"] ?: @"refused");
+    L(@"Photos route result: ok=%@ state=%@ urlMatches=%@ standardized=%@ beforeOpenErr=%@ afterOpenErr=%@ newAccess=%@ handle=%lld",
+      result[@"ok"], result[@"state"] ?: @"?", result[@"urlMatches"] ?: @NO, result[@"standardizedResolvedPath"] ?: @"",
+      result[@"beforeOpenError"] ?: @(-1), result[@"afterOpenError"] ?: @(-1), result[@"newOpenAccess"] ?: @NO, handle);
     return result;
 }
 

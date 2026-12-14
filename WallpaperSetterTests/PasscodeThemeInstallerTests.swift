@@ -29,4 +29,13 @@ final class PasscodeThemeInstallerTests: XCTestCase {
         XCTAssertNil(PasscodeThemeInstaller.targetFileName(forArchiveImage: "PasscodeKey-en-1.png"))
         XCTAssertNil(PasscodeThemeInstaller.targetFileName(forArchiveImage: "en-1.png/../../escape"))
     }
+
+    func testResolvedPathMustMatchRequestedTelephonyUICacheDirectory() {
+        let requested = "/private/var/mobile/Library/Caches/TelephonyUI-10"
+        XCTAssertTrue(PasscodeThemeInstaller.samePath(requested, requested))
+        XCTAssertTrue(PasscodeThemeInstaller.samePath("/var/mobile/Library/Caches/TelephonyUI-10", requested))
+        XCTAssertFalse(PasscodeThemeInstaller.samePath("/private/var/mobile/Library/Caches", requested))
+        XCTAssertFalse(PasscodeThemeInstaller.samePath("/private/var/mobile/Library/Caches/TelephonyUI-9", requested))
+        XCTAssertFalse(PasscodeThemeInstaller.samePath("/private/var/mobile/Media/TelephonyUI-10", requested))
+    }
 }
