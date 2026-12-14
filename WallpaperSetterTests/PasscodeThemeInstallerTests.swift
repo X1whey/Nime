@@ -42,7 +42,7 @@ final class PasscodeThemeInstallerTests: XCTestCase {
 
     func testFailedDirectoryInspectionIsNotTreatedAsAnEmptyCache() {
         let denied = DirectoryInspection(
-            entries: [], listOK: false, complete: false, listErrno: EPERM, statusErrno: EPERM,
+            entries: [], listOK: false, complete: false, listErrno: Int(EPERM), statusErrno: Int(EPERM),
             exists: false, isDirectory: false, readable: false, writable: false
         )
         let empty = DirectoryInspection(

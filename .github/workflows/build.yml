@@ -27,7 +27,9 @@ on:
 
 jobs:
   build:
-    runs-on: ${{ github.event_name == 'workflow_dispatch' && inputs.runner || 'macos-26' }}
+    # macos-26 arm64 jobs can spend the entire job limit waiting for capacity.
+    # Keep manual selection, but use the already-supported macos-15 runner for PR checks.
+    runs-on: ${{ github.event_name == 'workflow_dispatch' && inputs.runner || 'macos-15' }}
     steps:
       - uses: actions/checkout@v4
 
