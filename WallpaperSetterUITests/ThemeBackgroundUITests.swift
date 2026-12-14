@@ -54,11 +54,11 @@ final class ThemeBackgroundUITests: XCTestCase {
         tapTab(2, in: tabBar)
 
         let headerStatus = app.descendants(matching: .any).matching(identifier: "engine-connection-status").firstMatch
-        let title = app.staticTexts["page-title-Настройки"]
+        let settingsPicker = app.segmentedControls["settings-section-picker"]
         let scroll = app.scrollViews["settings-scroll-view"]
         XCTAssertTrue(headerStatus.waitForExistence(timeout: 5))
-        XCTAssertTrue(title.waitForExistence(timeout: 5))
-        XCTAssertGreaterThanOrEqual(title.frame.minY, headerStatus.frame.maxY, "The heading must start below, not underneath, the floating capsule")
+        XCTAssertTrue(settingsPicker.waitForExistence(timeout: 5))
+        XCTAssertGreaterThanOrEqual(settingsPicker.frame.minY, headerStatus.frame.maxY, "Settings content must start below, not underneath, the floating capsule")
 
         let globalClear = app.buttons["clear-all-wallpapers-button"]
         XCTAssertFalse(globalClear.isHittable, "The lower settings action should begin below the fold")
@@ -126,10 +126,10 @@ final class ThemeBackgroundUITests: XCTestCase {
 
         tapTab(2, in: tabBar)
         let headerStatus = app.descendants(matching: .any).matching(identifier: "engine-connection-status").firstMatch
-        let settingsHeading = app.staticTexts["page-title-Настройки"]
+        let settingsPicker = app.segmentedControls["settings-section-picker"]
         XCTAssertTrue(headerStatus.waitForExistence(timeout: 5))
-        XCTAssertTrue(settingsHeading.waitForExistence(timeout: 5))
-        XCTAssertGreaterThanOrEqual(settingsHeading.frame.minY, headerStatus.frame.maxY, "Adaptive heading spacing should account for the larger floating header")
+        XCTAssertTrue(settingsPicker.waitForExistence(timeout: 5))
+        XCTAssertGreaterThanOrEqual(settingsPicker.frame.minY, headerStatus.frame.maxY, "Adaptive heading spacing should account for the larger floating header")
         let customizationTab = app.segmentedControls.buttons["Кастомизация"]
         for _ in 0..<5 where !customizationTab.isHittable {
             app.scrollViews["settings-scroll-view"].swipeUp()

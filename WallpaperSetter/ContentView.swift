@@ -1056,7 +1056,6 @@ struct ContentView: View {
                 .nimeFont(size: 34, weight: .bold)
                 .foregroundStyle(.primary)
                 .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("page-title-\(title)")
             Text(subtitle)
                 .nimeFont(size: 15)
                 .foregroundStyle(.secondary)
