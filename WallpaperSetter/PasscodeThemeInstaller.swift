@@ -185,8 +185,9 @@ final class PasscodeThemeInstaller {
         defer { Engine.releaseGrant(handle: grant.handle) }
 
         var directoryStat = stat()
-        guard lstat(cache.path, &directoryStat) == 0, (directoryStat.st_mode & S_IFMT) == S_IFDIR else {
-            throw ThemeError.accessDenied("каталог TelephonyUI-\(version) не является обычной директорией")
+        guard lstat(cache.path, &directoryStat) == 0, (directoryStat.st_mode & S_IFMT) == S_IFDIR,
+              fileManager.isWritableFile(atPath: cache.path) else {
+            throw ThemeError.accessDenied("каталог TelephonyUI-\(version) не является доступной для записи директорией")
         }
 
         let keyNames = Engine.entries(at: cache.path).filter(Self.isSafeTargetName).sorted()
@@ -299,10 +300,19 @@ final class PasscodeThemeInstaller {
         let root = URL(fileURLWithPath: "/private/var/mobile/Library/Caches", isDirectory: true)
         guard supportedVersions.contains(version) else { throw ThemeError.noCompatibleCache }
         let candidate = root.appendingPathComponent("TelephonyUI-\(version)", isDirectory: true)
-        let grant = Engine.grant(path: candidate.path)
-        guard grant.ok else {
-            Engine.releaseGrant(handle: grant.handle)
-            throw ThemeError.accessDenied(grant.detail)
+        let bookmarkGrant = Engine.grant(path: candidate.path)
+        let grant: GrantOutcome
+        if bookmarkGrant.ok {
+            grant = bookmarkGrant
+        } else {
+            Engine.releaseGrant(handle: bookmarkGrant.handle)
+            // The VoiceShortcuts bookmark route can be denied even when Hotd0g's
+            // LocalStorage fid route can resolve the same already-existing directory.
+            let inodeGrant = Engine.grantByInode(path: candidate.path)
+            guard inodeGrant.ok else {
+                throw ThemeError.accessDenied("bookmark: \(bookmarkGrant.detail); LocalStorage/fid: \(inodeGrant.detail)")
+            }
+            grant = inodeGrant
         }
         guard !Engine.entries(at: candidate.path).isEmpty else {
             Engine.releaseGrant(handle: grant.handle)
