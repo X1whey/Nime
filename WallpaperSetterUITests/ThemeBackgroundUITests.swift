@@ -33,7 +33,7 @@ final class ThemeBackgroundUITests: XCTestCase {
 
         let confirmationSwitch = app.switches["Подтверждать очистку"]
         for _ in 0..<5 where !confirmationSwitch.isHittable {
-            app.scrollViews.firstMatch.swipeUp()
+            app.scrollViews["settings-scroll-view"].swipeUp()
         }
         XCTAssertTrue(confirmationSwitch.waitForExistence(timeout: 5))
         XCTAssertEqual(confirmationSwitch.value as? String, "1", "Reset confirmation should default to enabled")
@@ -83,14 +83,14 @@ final class ThemeBackgroundUITests: XCTestCase {
         tapTab(2, in: tabBar)
         let customizationTab = app.segmentedControls.buttons["Кастомизация"]
         for _ in 0..<5 where !customizationTab.isHittable {
-            app.scrollViews.firstMatch.swipeUp()
+            app.scrollViews["settings-scroll-view"].swipeUp()
         }
         XCTAssertTrue(customizationTab.isHittable, "Customization section should remain reachable with accessibility text")
         customizationTab.tap()
 
         let textScaleSlider = app.sliders["app-text-scale-slider"]
         for _ in 0..<5 where !textScaleSlider.isHittable {
-            app.scrollViews.firstMatch.swipeUp()
+            app.scrollViews["settings-scroll-view"].swipeUp()
         }
         XCTAssertTrue(textScaleSlider.isHittable, "The text scale slider should remain reachable with accessibility text")
     }
@@ -109,7 +109,7 @@ final class ThemeBackgroundUITests: XCTestCase {
 
         let ownColor = app.segmentedControls.buttons["Свой"]
         for _ in 0..<10 where !ownColor.isHittable {
-            app.scrollViews.firstMatch.swipeUp()
+            app.scrollViews["settings-scroll-view"].swipeUp()
         }
         XCTAssertTrue(ownColor.isHittable)
         ownColor.tap()
@@ -120,7 +120,7 @@ final class ThemeBackgroundUITests: XCTestCase {
         let brightness = app.sliders["custom-accent-brightness-slider"]
         XCTAssertTrue(brightness.waitForExistence(timeout: 5), "Custom accent should expose its brightness slider")
         for _ in 0..<6 where !brightness.isHittable {
-            app.scrollViews.firstMatch.swipeUp()
+            app.scrollViews["settings-scroll-view"].swipeUp()
         }
         XCTAssertTrue(brightness.isHittable, "Custom accent brightness should be reachable")
         let oldValue = brightness.value as? String
@@ -154,7 +154,7 @@ final class ThemeBackgroundUITests: XCTestCase {
         let textScaleSlider = app.sliders["app-text-scale-slider"]
         XCTAssertTrue(textScaleSlider.waitForExistence(timeout: 5), "Text scale control should be visible in customization")
         for _ in 0..<5 where !textScaleSlider.isHittable {
-            app.scrollViews.firstMatch.swipeUp()
+            app.scrollViews["settings-scroll-view"].swipeUp()
         }
         XCTAssertTrue(textScaleSlider.isHittable, "Text scale should be reachable in customization")
         textScaleSlider.adjust(toNormalizedSliderPosition: 0.30)
@@ -166,7 +166,7 @@ final class ThemeBackgroundUITests: XCTestCase {
         let glassSlider = app.sliders["glass-transparency-slider"]
         XCTAssertTrue(glassSlider.waitForExistence(timeout: 5), "Glass transparency control should be visible")
         for _ in 0..<8 where !glassSlider.isHittable {
-            app.scrollViews.firstMatch.swipeUp()
+            app.scrollViews["settings-scroll-view"].swipeUp()
         }
         XCTAssertTrue(glassSlider.isHittable, "Glass transparency should be reachable")
         let initialTransparency = glassSlider.value as? String
@@ -175,7 +175,7 @@ final class ThemeBackgroundUITests: XCTestCase {
 
         let waveSlider = app.sliders["background-wave-intensity-slider"]
         for _ in 0..<8 where !waveSlider.isHittable {
-            app.scrollViews.firstMatch.swipeUp()
+            app.scrollViews["settings-scroll-view"].swipeUp()
         }
         XCTAssertTrue(waveSlider.isHittable, "Wave intensity control should be reachable")
         let initialWaveIntensity = waveSlider.value as? String
@@ -184,7 +184,7 @@ final class ThemeBackgroundUITests: XCTestCase {
 
         XCTAssertTrue(generalTab.exists, "General settings subtab should be available")
         for _ in 0..<4 where !generalTab.isHittable {
-            app.scrollViews.firstMatch.swipeDown()
+            app.scrollViews["settings-scroll-view"].swipeDown()
         }
         generalTab.tap()
         XCTAssertTrue(app.staticTexts["ДВИЖОК УСТАНОВКИ"].waitForExistence(timeout: 5))
@@ -194,7 +194,7 @@ final class ThemeBackgroundUITests: XCTestCase {
         let sunset = app.segmentedControls.buttons["Закат"]
         XCTAssertTrue(sunset.waitForExistence(timeout: 5), "Theme picker should be available in Settings")
         for _ in 0..<10 where !sunset.isHittable {
-            app.scrollViews.firstMatch.swipeUp()
+            app.scrollViews["settings-scroll-view"].swipeUp()
         }
         XCTAssertTrue(sunset.isHittable, "Theme picker should be reachable in Settings")
         sunset.tap()

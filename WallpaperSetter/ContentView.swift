@@ -727,6 +727,7 @@ struct ContentView: View {
             .padding(.horizontal, 20)
         }
         .nimeTransparentScrollSurface()
+        .accessibilityIdentifier("settings-scroll-view")
         .safeAreaInset(edge: .bottom, spacing: 0) {
             Color.clear.frame(height: bottomScrollClearance).accessibilityHidden(true)
         }
