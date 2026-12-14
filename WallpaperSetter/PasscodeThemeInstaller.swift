@@ -15,6 +15,7 @@ final class PasscodeThemeInstaller {
     enum ThemeError: LocalizedError {
         case invalidArchive(String)
         case noCompatibleCache
+        case noKeyFiles
         case accessDenied(String)
         case noBackup
         case failed(String)
@@ -23,6 +24,7 @@ final class PasscodeThemeInstaller {
             switch self {
             case .invalidArchive(let detail): return "Тема .passthm не прошла проверку: \(detail)"
             case .noCompatibleCache: return "Не найден поддерживаемый кэш TelephonyUI. Сначала открой экран ввода код-пароля, затем вернись в NIME и повтори."
+            case .noKeyFiles: return "В кэше не найдено клавиш код-пароля для сброса. Открой системный экран код-пароля и проверь доступ Hotd0g."
             case .accessDenied(let detail): return "Hotd0g не подтвердил доступ к кэшу код-пароля: \(detail)"
             case .noBackup: return "В NIME нет сохранённой копии оригинальных клавиш код-пароля для восстановления."
             case .failed(let detail): return detail
@@ -47,10 +49,9 @@ final class PasscodeThemeInstaller {
 
     func apply(archive: URL) throws -> Report {
         let payload = try loadPayload(archive: archive)
-        guard Engine.connected || Engine.connect().ok else {
-            throw ThemeError.accessDenied("служба VoiceShortcuts не ответила")
-        }
-
+        // The XPC diagnostic may time out even while Hotd0g can still grant a scoped path.
+        // Warm the connection, but judge access by the actual grant and filesystem checks.
+        if !Engine.connected { _ = Engine.connect() }
         let (cache, grant) = try accessibleCache(matching: payload.version)
         defer { Engine.releaseGrant(handle: grant.handle) }
 
@@ -144,10 +145,81 @@ final class PasscodeThemeInstaller {
                       detail: "Доступ и запись проверены; оригиналы сохранены в NIME для восстановления.")
     }
 
-    func restoreOriginals() throws -> Report {
-        guard Engine.connected || Engine.connect().ok else {
-            throw ThemeError.accessDenied("служба VoiceShortcuts не ответила")
+    /// Clears only existing passcode-key cache files so TelephonyUI can regenerate stock assets.
+    /// Unlike restoring NIME's backup, this also works after another app changed those files.
+    func restoreAppleTheme() throws -> Report {
+        if !Engine.connected { _ = Engine.connect() }
+
+        var removedTotal = 0
+        var sawCache = false
+        var accessErrors: [String] = []
+        var resetVersions: [String] = []
+        for version in supportedVersions {
+            do {
+                guard let removed = try clearPasscodeKeyCache(version: version) else { continue }
+                sawCache = true
+                if removed > 0 {
+                    removedTotal += removed
+                    resetVersions.append(version)
+                    try? fileManager.removeItem(at: backupDirectory(for: version))
+                }
+            } catch ThemeError.accessDenied(let detail) {
+                accessErrors.append("TelephonyUI-\(version): \(detail)")
+            } catch ThemeError.noCompatibleCache {
+                continue
+            }
         }
+
+        guard removedTotal > 0 else {
+            if let error = accessErrors.first { throw ThemeError.accessDenied(error) }
+            if sawCache { throw ThemeError.noKeyFiles }
+            throw ThemeError.noCompatibleCache
+        }
+        let suffix = accessErrors.isEmpty ? "" : " Часть каталогов недоступна: " + accessErrors.joined(separator: "; ")
+        return Report(variant: "Apple cache reset", installedFiles: removedTotal,
+                      detail: "Удалены только существовавшие файлы клавиш в TelephonyUI-\(resetVersions.joined(separator: ", ")). После открытия клавиатуры iOS должна заново создать системные изображения.\(suffix)")
+    }
+
+    private func clearPasscodeKeyCache(version: String) throws -> Int? {
+        let (cache, grant) = try accessibleCache(matching: version)
+        defer { Engine.releaseGrant(handle: grant.handle) }
+
+        var directoryStat = stat()
+        guard lstat(cache.path, &directoryStat) == 0, (directoryStat.st_mode & S_IFMT) == S_IFDIR else {
+            throw ThemeError.accessDenied("каталог TelephonyUI-\(version) не является обычной директорией")
+        }
+
+        let keyNames = Engine.entries(at: cache.path).filter(Self.isSafeTargetName).sorted()
+        guard !keyNames.isEmpty else { return 0 }
+        var originals: [String: Data] = [:]
+        for name in keyNames {
+            let target = cache.appendingPathComponent(name, isDirectory: false)
+            guard let data = try readRegularFileIfPresent(at: target) else {
+                throw ThemeError.failed("клавиша \(name) исчезла до сброса; системные файлы не изменены")
+            }
+            originals[name] = data
+        }
+
+        do {
+            for name in keyNames {
+                let target = cache.appendingPathComponent(name, isDirectory: false)
+                try fileManager.removeItem(at: target)
+                var attributes = stat()
+                guard lstat(target.path, &attributes) != 0, errno == ENOENT else {
+                    throw ThemeError.failed("не удалось подтвердить удаление \(name)")
+                }
+            }
+        } catch {
+            for (name, data) in originals {
+                try? data.write(to: cache.appendingPathComponent(name, isDirectory: false), options: .atomic)
+            }
+            throw error
+        }
+        return keyNames.count
+    }
+
+    func restoreOriginals() throws -> Report {
+        if !Engine.connected { _ = Engine.connect() }
         var existingBackups: [(String, URL, BackupManifest)] = []
         for version in supportedVersions {
             let root = backupDirectory(for: version)
@@ -338,7 +410,11 @@ final class PasscodeThemeInstaller {
         return isSafeTargetName(target) ? target : nil
     }
 
-    private static func isSafeTargetName(_ name: String) -> Bool {
+    static func isPasscodeKeyCacheFile(_ name: String) -> Bool {
         name.range(of: "^PasscodeKey-[A-Za-z0-9 _+()-]+\\.png$", options: .regularExpression) != nil
+    }
+
+    private static func isSafeTargetName(_ name: String) -> Bool {
+        isPasscodeKeyCacheFile(name)
     }
 }

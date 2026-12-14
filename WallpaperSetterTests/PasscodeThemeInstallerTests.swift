@@ -16,6 +16,13 @@ final class PasscodeThemeInstallerTests: XCTestCase {
         }
     }
 
+    func testAppleCacheResetMatcherIsLimitedToPasscodeKeyPNGFiles() {
+        XCTAssertTrue(PasscodeThemeInstaller.isPasscodeKeyCacheFile("PasscodeKey-en-0---white-bold.png"))
+        XCTAssertFalse(PasscodeThemeInstaller.isPasscodeKeyCacheFile("Wallpaper.png"))
+        XCTAssertFalse(PasscodeThemeInstaller.isPasscodeKeyCacheFile("../PasscodeKey-en-0.png"))
+        XCTAssertFalse(PasscodeThemeInstaller.isPasscodeKeyCacheFile("PasscodeKey-en-0.png/child"))
+    }
+
     func testPasscodeTargetNameRejectsTraversalAndUnexpectedCharacters() {
         XCTAssertNil(PasscodeThemeInstaller.targetFileName(forArchiveImage: "../escape.png"))
         XCTAssertNil(PasscodeThemeInstaller.targetFileName(forArchiveImage: "en-1-😀.png"))

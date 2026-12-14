@@ -11,13 +11,13 @@
 - Import a `.tendies` archive using the system document picker and validate it before installation.
 - Apply compatible wallpaper descriptors and optionally open PosterBoard afterward.
 - Check engine availability and review or copy diagnostic logs.
-- Install supported passcode-key themes from `.passthm` packages through a validated, narrowly scoped Hotd0g route; restore originals saved by NIME.
+- Import supported `.passthm` passcode-key themes through a validated, narrowly scoped Hotd0g route; reset cached key images to let iOS recreate Apple's stock theme.
 - Choose from four built-in palettes or create a custom accent color and adjust its brightness.
 - Use system glass and material surfaces, haptic feedback, and Reduce Motion-aware transitions; newer visual effects fall back on iOS 15–25.
 - Импорт `.tendies` через системный выбор файлов с проверкой архива перед установкой.
 - Применение совместимых дескрипторов обоев и возможность открыть PosterBoard после установки.
 - Проверка доступности движка, просмотр и копирование диагностического журнала.
-- Установка поддерживаемых тем клавиш код-пароля из `.passthm` через проверенный, ограниченный маршрут Hotd0g; NIME сохраняет и умеет восстанавливать оригиналы.
+- Импорт поддерживаемых тем клавиш код-пароля `.passthm` через ограниченный маршрут Hotd0g; сброс кэша клавиш для повторного создания стандартной темы iOS.
 - Четыре готовые палитры или собственный акцентный цвет с настройкой яркости.
 - Системные стеклянные и материальные поверхности, тактильный отклик и анимации с учётом Reduce Motion; новые визуальные эффекты заменяются совместимыми вариантами на iOS 15–25.
 
@@ -74,13 +74,13 @@ Bundle ID приложения — `com.zaka.wallpapersetter`; имя прило
 ## Compatibility and limitations / Совместимость и ограничения
 
 - NIME supports `.tendies` descriptor archives, not a full PosterBoard container or database dump.
-- The passcode importer accepts the `.passthm` layout observed in the provided sample: PNG assets under `CustomPasscodeTheme/TelephonyUI-8`, `-9`, or `-10`. Static strings in the examined SwissKnife IPA independently show the `PasscodeKey-%s.png` naming pattern and these cache version names; this is not a runtime compatibility guarantee. NIME replaces only matching key files already present in a compatible TelephonyUI cache; it refuses to create new system files. Original files are saved in its app container and can be restored. Other package layouts are rejected.
+- The passcode importer accepts the `.passthm` layout observed in the provided sample: PNG assets under `CustomPasscodeTheme/TelephonyUI-8`, `-9`, or `-10`. Static strings in the examined SwissKnife IPA show the `PasscodeKey-%s.png` naming pattern and explicitly describe resetting known-key cache files so iOS can recreate them. NIME replaces only matching files already present and its Apple reset action clears only those cached key images; runtime regeneration still requires device-level validation. Other package layouts are rejected.
 - NIME uses Hotd0g as its single engine. The upstream author claims iOS 15.0–27.3 RC support, but access must be verified on the actual device and OS build; compatibility is not guaranteed.
 - Free Apple ID signing generally expires after seven days and may require reinstalling or re-signing the app.
 - Clearing NIME-tracked entries is different from the separate full-cleanup action. Neither operation should be treated as a guaranteed way to restore or modify every system wallpaper.
 
 - NIME работает с архивами дескрипторов `.tendies`, а не с полным дампом контейнера PosterBoard или его базы данных.
-- Импортёр код-пароля принимает структуру `.passthm` из предоставленного образца: PNG в `CustomPasscodeTheme/TelephonyUI-8`, `-9` или `-10`. Он заменяет только соответствующие `PasscodeKey-*.png`, уже существующие в подходящем кэше TelephonyUI, и отказывается создавать системные файлы. Оригиналы сохраняются в контейнер NIME и могут быть восстановлены. Другие структуры архива отклоняются. Строки SwissKnife IPA подтверждают сходство имён, но не гарантируют совместимость на устройстве.
+- Импортёр код-пароля принимает структуру `.passthm` из предоставленного образца: PNG в `CustomPasscodeTheme/TelephonyUI-8`, `-9` или `-10`. Статические строки SwissKnife IPA указывают на имена `PasscodeKey-%s.png` и сброс известных файлов кэша, чтобы iOS могла создать системные изображения заново. NIME заменяет только уже существующие клавиши и при сбросе удаляет только эти кэшированные изображения. Автоматическое восстановление системных изображений всё равно требует проверки на устройстве. Другие структуры архива отклоняются.
 - NIME использует Hotd0g как единственный движок. Автор заявляет поддержку iOS 15.0–27.3 RC, но доступ нужно проверять на конкретном устройстве и сборке iOS; совместимость не гарантируется.
 - Подпись бесплатным Apple ID обычно действует семь дней; может потребоваться повторная подпись или установка приложения.
 - Очистка записей NIME и отдельная полная очистка — разные операции. Ни одна из них не гарантирует восстановление или изменение всех системных обоев.

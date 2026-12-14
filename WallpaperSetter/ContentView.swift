@@ -295,15 +295,15 @@ final class AppModel: ObservableObject {
     func restorePasscodeTheme() {
         guard !busy else { return }
         busy = true
-        passcodeSummary = "Восстанавливаю сохранённые оригиналы…"
+        passcodeSummary = "Сбрасываю кэш клавиш для темы Apple…"
         DispatchQueue.global(qos: .userInitiated).async {
             do {
-                let report = try self.passcodeThemeInstaller.restoreOriginals()
+                let report = try self.passcodeThemeInstaller.restoreAppleTheme()
                 DispatchQueue.main.async {
                     self.busy = false
                     self.engineConnected = Engine.connected
                     self.passcodeSummary = report.detail
-                    self.append("Оригинальные клавиши восстановлены: файлов \(report.installedFiles)")
+                    self.append("Сброшены файлы кэша клавиш для восстановления темы Apple: \(report.installedFiles)")
                 }
             } catch {
                 DispatchQueue.main.async {
@@ -874,7 +874,7 @@ struct ContentView: View {
                 GlassCard(surface: .quiet) {
                     VStack(alignment: .leading, spacing: 11) {
                         settingHeading("ВОССТАНОВЛЕНИЕ", symbol: "arrow.uturn.backward.circle.fill")
-                        Text("NIME сохраняет оригиналы заменяемых файлов в собственном контейнере. Восстановление затрагивает только клавиши, которые меняло приложение.")
+                        Text("Сброс удаляет только кэшированные файлы клавиш TelephonyUI. После открытия экрана код-пароля iOS должна заново создать стандартные изображения Apple — это не зависит от того, какое приложение установило тему.")
                             .nimeFont(size: 11, weight: .medium, design: .rounded)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -882,7 +882,7 @@ struct ContentView: View {
                             haptic(.light)
                             model.restorePasscodeTheme()
                         } label: {
-                            Label("Восстановить оригиналы", systemImage: "arrow.uturn.backward")
+                            Label("Вернуть тему Apple", systemImage: "arrow.uturn.backward")
                                 .nimeFont(size: 12, weight: .semibold, design: .rounded)
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 9)
