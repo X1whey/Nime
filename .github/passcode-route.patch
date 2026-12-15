@@ -1,0 +1,309 @@
+diff --git a/Hotd0g/Hotd0gShim.h b/Hotd0g/Hotd0gShim.h
+index 3c74ab6..3a56a75 100644
+--- a/Hotd0g/Hotd0gShim.h
++++ b/Hotd0g/Hotd0gShim.h
+@@ -34,6 +34,10 @@ NSDictionary *hd_connect(void);
+ NSDictionary *hd_grant(NSString *path);         // resolve a user-space bookmark and consume its scope
+ int hd_release_grant(int64_t handle);            // 0 on success or when there is no handle
+ 
++// SwissKnife-compatible Library/Caches route: keep a Mobile Documents grant alive,
++// then grant /private/var/mobile/Library, then verify the cache target.
++NSDictionary *hd_grant_library_route(NSString *path);
++
+ NSDictionary *hd_status(NSString *path);
+ NSDictionary *hd_list(NSString *path);
+ NSDictionary *hd_read(NSString *path, unsigned long long offset, unsigned long long maxBytes);
+diff --git a/Hotd0g/Hotd0gShim.m b/Hotd0g/Hotd0gShim.m
+index bba45d6..1930d76 100644
+--- a/Hotd0g/Hotd0gShim.m
++++ b/Hotd0g/Hotd0gShim.m
+@@ -465,6 +465,102 @@ NSDictionary *hd_grant(NSString *path) {
+ 
+ 
+ 
++#pragma mark - SwissKnife-compatible Library/Caches route
++
++/// A Mobile Documents read-write grant is kept for the life of the process: on
++/// iOS 27 it is the grant that makes the Library/Caches tree writable. There is
++/// only one such extension per process, so it is cached and never re-consumed.
++static int64_t gMobileDocumentsGrant = -1;
++
++static NSString *RouteSummary(NSDictionary *result) {
++    if (!result) return @"none";
++    NSString *stage = result[@"stage"] ?: result[@"state"] ?: @"?";
++    NSString *detail = result[@"error"] ?: result[@"detail"] ?: @"";
++    return [NSString stringWithFormat:@"ok=%@ stage=%@ handle=%@ token=%@ detail=%@",
++            result[@"ok"] ?: @NO, stage, result[@"handle"] ?: @(-1),
++            result[@"tokenClass"] ?: @"none", detail.length ? detail : @"-"];
++}
++
++NSDictionary *hd_grant_library_route(NSString *path) {
++    NSString *canonical = NormalizedPrivatePath([path stringByStandardizingPath]);
++    NSString *mobileDocs = @"/private/var/mobile/Library/Mobile Documents";
++    NSString *library = @"/private/var/mobile/Library";
++    NSString *caches = @"/private/var/mobile/Library/Caches";
++
++    // Only TelephonyUI cache paths are accepted by this route.
++    if (![canonical hasPrefix:[caches stringByAppendingString:@"/"]]) {
++        L(@"library-route path rejected: %@", canonical);
++        return @{ @"ok": @NO, @"stage": @"path-rejected", @"path": canonical,
++                  @"handle": @(-1), @"error": @"path must be under /private/var/mobile/Library/Caches" };
++    }
++    if (!gProxy) {
++        NSDictionary *connection = hd_connect();
++        if (!gProxy) {
++            return @{ @"ok": @NO, @"stage": @"connect", @"path": canonical, @"handle": @(-1),
++                      @"error": connection[@"error"] ?: @"VoiceShortcuts proxy unavailable" };
++        }
++    }
++
++    NSDictionary *before = hd_status(canonical);
++    L(@"library-route target=%@ BEFORE exists=%@ readable=%@ writable=%@",
++      canonical, before[@"exists"], before[@"readable"], before[@"writable"]);
++
++    // Step 1: Mobile Documents read-write grant (kept alive for this process).
++    NSDictionary *mobileGrant = nil;
++    if (gMobileDocumentsGrant < 0) {
++        mobileGrant = hd_grant(mobileDocs);
++        NSNumber *handle = mobileGrant[@"handle"];
++        if ([mobileGrant[@"ok"] boolValue] && handle && handle.longLongValue >= 0)
++            gMobileDocumentsGrant = handle.longLongValue;
++        L(@"library-route stage=mobile-documents %@", RouteSummary(mobileGrant));
++    } else {
++        L(@"library-route stage=mobile-documents reused handle=%lld", gMobileDocumentsGrant);
++    }
++
++    // Step 2: grant the Library parent, exactly like SwissKnife does after Mobile Documents.
++    NSDictionary *libraryGrant = hd_grant(library);
++    L(@"library-route stage=library %@", RouteSummary(libraryGrant));
++
++    NSDictionary *afterLibrary = hd_status(canonical);
++    BOOL alreadyWritable = [afterLibrary[@"exists"] boolValue] &&
++                           [afterLibrary[@"readable"] boolValue] &&
++                           [afterLibrary[@"writable"] boolValue];
++    L(@"library-route stage=after-library exists=%@ readable=%@ writable=%@",
++      afterLibrary[@"exists"], afterLibrary[@"readable"], afterLibrary[@"writable"]);
++
++    // Step 3: if the cache is still not writable, try the direct bookmark grant as well.
++    NSDictionary *targetGrant = nil;
++    if (!alreadyWritable) {
++        targetGrant = hd_grant(canonical);
++        L(@"library-route stage=target %@", RouteSummary(targetGrant));
++    } else {
++        L(@"library-route stage=target skipped already-writable=1");
++    }
++
++    NSDictionary *after = hd_status(canonical);
++    BOOL targetGranted = [targetGrant[@"ok"] boolValue];
++    BOOL writable = [after[@"exists"] boolValue] && [after[@"readable"] boolValue] && [after[@"writable"] boolValue];
++    BOOL ok = targetGranted || writable;
++    int64_t handle = -1;
++    NSNumber *targetHandle = targetGrant[@"handle"];
++    if (targetGranted && targetHandle && targetHandle.longLongValue >= 0)
++        handle = targetHandle.longLongValue;
++
++    NSString *detail = [NSString stringWithFormat:@"mobile-documents=%@; library=%@; target=%@; after readable=%@ writable=%@",
++                        mobileGrant ? RouteSummary(mobileGrant) : @"reused",
++                        RouteSummary(libraryGrant),
++                        targetGrant ? RouteSummary(targetGrant) : @"skipped",
++                        after[@"readable"] ?: @NO, after[@"writable"] ?: @NO];
++    L(@"library-route result=%@ path=%@ %@", ok ? @"ok" : @"error", canonical, detail);
++    return @{ @"ok": @(ok), @"stage": ok ? @"done" : @"library-route",
++              @"resolvedPath": canonical, @"handle": @(handle),
++              @"tokenClass": mobileGrant[@"tokenClass"] ?: libraryGrant[@"tokenClass"] ?: @"unknown",
++              @"provider": @"mobile-documents+library", @"before": before, @"after": after,
++              @"mobileDocuments": mobileGrant ?: @{}, @"library": libraryGrant,
++              @"target": targetGrant ?: @{}, @"detail": ok ? @"access confirmed" : detail,
++              @"error": ok ? @"" : detail };
++}
++
+ int hd_release_grant(int64_t handle) {
+     if (handle < 0) return 0;
+     errno = 0;
+diff --git a/WallpaperSetter/Engine.swift b/WallpaperSetter/Engine.swift
+index 324ab7d..98cda49 100644
+--- a/WallpaperSetter/Engine.swift
++++ b/WallpaperSetter/Engine.swift
+@@ -60,6 +60,12 @@ enum Engine {
+                 resolvedKeys: ["resolvedPath"], detailKeys: ["error", "detail"])
+     }
+ 
++    /// Маршрут SwissKnife: Mobile Documents → Library → Caches.
++    static func grantLibraryRoute(path: String) -> GrantOutcome {
++        outcome(asDict(hd_grant_library_route(path)), requestedPath: path, route: "mobile-documents-library",
++                resolvedKeys: ["resolvedPath"], detailKeys: ["detail", "error"])
++    }
++
+     /// Маршрут через LocalStorage + inode: работает там, где путь нельзя даже stat-нуть.
+     static func grantByInode(path: String) -> GrantOutcome {
+         outcome(asDict(hd_fid_grant(path)), requestedPath: path, route: "LocalStorage/fid",
+diff --git a/WallpaperSetter/PasscodeThemeInstaller.swift b/WallpaperSetter/PasscodeThemeInstaller.swift
+index 4978b9c..aac729b 100644
+--- a/WallpaperSetter/PasscodeThemeInstaller.swift
++++ b/WallpaperSetter/PasscodeThemeInstaller.swift
+@@ -7,6 +7,7 @@ import Darwin
+ /// accepts arbitrary user-provided paths.
+ enum PasscodeGrantStrategy: String, CaseIterable, Identifiable {
+     case automatic = "automatic"
++    case libraryRoute = "libraryRoute"
+     case bookmark = "bookmark"
+     case fidTarget = "fidTarget"
+     case fidParent = "fidParent"
+@@ -15,7 +16,8 @@ enum PasscodeGrantStrategy: String, CaseIterable, Identifiable {
+     var id: String { rawValue }
+     var title: String {
+         switch self {
+-        case .automatic: return "Авто (bookmark → fid)"
++        case .automatic: return "Авто (Mobile Documents → Library → Caches, затем bookmark/fid)"
++        case .libraryRoute: return "Mobile Documents → Library → Caches (как SwissKnife)"
+         case .bookmark: return "Bookmark"
+         case .fidTarget: return "LocalStorage fid · папка темы"
+         case .fidParent: return "LocalStorage fid · Caches"
+@@ -62,7 +64,19 @@ final class PasscodeThemeInstaller {
+     }
+ 
+     private let fileManager = FileManager.default
+-    private let supportedVersions = ["10", "9", "8"]
++    private static let supportedVersions = ["10", "9", "8"]
++
++    static let libraryRouteMobileDocuments = "/private/var/mobile/Library/Mobile Documents"
++    static let libraryRouteLibrary = "/private/var/mobile/Library"
++    static let passcodeCacheRoot = "/private/var/mobile/Library/Caches"
++
++    /// Fixed step order of the SwissKnife route, independent of the device.
++    static func libraryRouteSteps(version: String) -> [String]? {
++        guard supportedVersions.contains(version) else { return nil }
++        return [libraryRouteMobileDocuments, libraryRouteLibrary,
++                "\(passcodeCacheRoot)/TelephonyUI-\(version)"]
++    }
++
+     private let maxPNGBytes = 2 * 1024 * 1024
+     private let maxDimension: UInt32 = 2048
+ 
+@@ -192,7 +206,7 @@ final class PasscodeThemeInstaller {
+         var sawCache = false
+         var accessErrors: [String] = []
+         var resetVersions: [String] = []
+-        for version in supportedVersions {
++        for version in Self.supportedVersions {
+             do {
+                 guard let removed = try clearPasscodeKeyCache(version: version) else { continue }
+                 sawCache = true
+@@ -260,7 +274,7 @@ final class PasscodeThemeInstaller {
+     func restoreOriginals() throws -> Report {
+         if !Engine.connected { _ = Engine.connect() }
+         var existingBackups: [(String, URL, BackupManifest)] = []
+-        for version in supportedVersions {
++        for version in Self.supportedVersions {
+             let root = backupDirectory(for: version)
+             let manifestURL = root.appendingPathComponent("manifest.json")
+             guard let data = try readRegularFileIfPresent(at: manifestURL) else { continue }
+@@ -336,7 +350,7 @@ final class PasscodeThemeInstaller {
+ 
+     private func accessibleCache(matching version: String) throws -> (URL, GrantOutcome) {
+         let root = URL(fileURLWithPath: "/private/var/mobile/Library/Caches", isDirectory: true)
+-        guard supportedVersions.contains(version) else { throw ThemeError.noCompatibleCache }
++        guard Self.supportedVersions.contains(version) else { throw ThemeError.noCompatibleCache }
+         let candidate = root.appendingPathComponent("TelephonyUI-\(version)", isDirectory: true)
+         let selected = PasscodeGrantStrategy(rawValue: UserDefaults.standard.string(forKey: "passcodeGrantStrategy") ?? "automatic") ?? .automatic
+         Engine.diagnostic("passcode operation=access stage=route-selected route=\(selected.rawValue) path=\(candidate.path)")
+@@ -363,6 +377,9 @@ final class PasscodeThemeInstaller {
+         }
+ 
+         switch selected {
++        case .libraryRoute:
++            grant = Engine.grantLibraryRoute(path: candidate.path)
++            accessiblePath = pathFor(grant, fallback: candidate.path)
+         case .bookmark:
+             grant = Engine.grant(path: candidate.path)
+             accessiblePath = pathFor(grant, fallback: candidate.path)
+@@ -382,25 +399,34 @@ final class PasscodeThemeInstaller {
+             grant = parentGrant
+             accessiblePath = try childPath(parentGrant: parentGrant)
+         case .automatic:
+-            let bookmarkGrant = Engine.grant(path: candidate.path)
+-            if bookmarkGrant.ok {
+-                grant = bookmarkGrant
+-                accessiblePath = pathFor(bookmarkGrant, fallback: candidate.path)
++            // Follow the SwissKnife order first: Mobile Documents, then Library,
++            // then the TelephonyUI cache. Older routes stay as a fallback.
++            let routeGrant = Engine.grantLibraryRoute(path: candidate.path)
++            if routeGrant.ok {
++                grant = routeGrant
++                accessiblePath = pathFor(routeGrant, fallback: candidate.path)
+             } else {
+-                Engine.releaseGrant(handle: bookmarkGrant.handle)
+-                let inodeGrant = Engine.grantByInode(path: candidate.path)
+-                if inodeGrant.ok {
+-                    grant = inodeGrant
+-                    accessiblePath = pathFor(inodeGrant, fallback: candidate.path)
++                Engine.releaseGrant(handle: routeGrant.handle)
++                let bookmarkGrant = Engine.grant(path: candidate.path)
++                if bookmarkGrant.ok {
++                    grant = bookmarkGrant
++                    accessiblePath = pathFor(bookmarkGrant, fallback: candidate.path)
+                 } else {
+-                    Engine.releaseGrant(handle: inodeGrant.handle)
+-                    let parentGrant = Engine.grantByInode(path: root.path)
+-                    guard parentGrant.ok else {
+-                        Engine.releaseGrant(handle: parentGrant.handle)
+-                        throw ThemeError.accessDenied("bookmark [\(bookmarkGrant.stage)]: \(bookmarkGrant.detail); LocalStorage/fid target [\(inodeGrant.stage)]: \(inodeGrant.detail); LocalStorage/fid Caches parent [\(parentGrant.stage)]: \(parentGrant.detail)")
++                    Engine.releaseGrant(handle: bookmarkGrant.handle)
++                    let inodeGrant = Engine.grantByInode(path: candidate.path)
++                    if inodeGrant.ok {
++                        grant = inodeGrant
++                        accessiblePath = pathFor(inodeGrant, fallback: candidate.path)
++                    } else {
++                        Engine.releaseGrant(handle: inodeGrant.handle)
++                        let parentGrant = Engine.grantByInode(path: root.path)
++                        guard parentGrant.ok else {
++                            Engine.releaseGrant(handle: parentGrant.handle)
++                            throw ThemeError.accessDenied("Mobile Documents → Library [\(routeGrant.stage)]: \(routeGrant.detail); bookmark [\(bookmarkGrant.stage)]: \(bookmarkGrant.detail); LocalStorage/fid target [\(inodeGrant.stage)]: \(inodeGrant.detail); LocalStorage/fid Caches parent [\(parentGrant.stage)]: \(parentGrant.detail)")
++                        }
++                        grant = parentGrant
++                        accessiblePath = try childPath(parentGrant: parentGrant)
+                     }
+-                    grant = parentGrant
+-                    accessiblePath = try childPath(parentGrant: parentGrant)
+                 }
+             }
+         }
+diff --git a/WallpaperSetterTests/PasscodeThemeInstallerTests.swift b/WallpaperSetterTests/PasscodeThemeInstallerTests.swift
+index 4fb8869..f93e9ab 100644
+--- a/WallpaperSetterTests/PasscodeThemeInstallerTests.swift
++++ b/WallpaperSetterTests/PasscodeThemeInstallerTests.swift
+@@ -171,6 +171,20 @@ final class PasscodeThemeInstallerTests: XCTestCase {
+         XCTAssertFalse(PasscodeThemeInstaller.samePath("/private/var/mobile/Media/TelephonyUI-10", requested))
+     }
+ 
++    func testSwissKnifeLibraryRouteStepsFollowMobileDocumentsThenLibraryThenCache() {
++        XCTAssertEqual(PasscodeThemeInstaller.libraryRouteSteps(version: "10"), [
++            "/private/var/mobile/Library/Mobile Documents",
++            "/private/var/mobile/Library",
++            "/private/var/mobile/Library/Caches/TelephonyUI-10"
++        ])
++        XCTAssertEqual(PasscodeThemeInstaller.libraryRouteSteps(version: "8")?.last,
++                       "/private/var/mobile/Library/Caches/TelephonyUI-8")
++        XCTAssertNil(PasscodeThemeInstaller.libraryRouteSteps(version: "11"))
++        XCTAssertEqual(PasscodeGrantStrategy.automatic.rawValue, "automatic")
++        XCTAssertTrue(PasscodeGrantStrategy.automatic.title.contains("Mobile Documents → Library → Caches"))
++        XCTAssertEqual(PasscodeGrantStrategy(rawValue: "libraryRoute"), PasscodeGrantStrategy.libraryRoute)
++    }
++
+     func testFailedDirectoryInspectionIsNotTreatedAsAnEmptyCache() {
+         let denied = DirectoryInspection(
+             entries: [], listOK: false, complete: false, listErrno: Int(EPERM), statusErrno: Int(EPERM),
+diff --git a/docs/passcode-diagnostics.md b/docs/passcode-diagnostics.md
+index 04423c5..8ae0ad1 100644
+--- a/docs/passcode-diagnostics.md
++++ b/docs/passcode-diagnostics.md
+@@ -7,7 +7,8 @@ Passcode themes and PosterBoard wallpaper descriptors are different operations.
+ - `bookmark`: resolves a bookmark for the requested TelephonyUI directory. If the process cannot `lstat` the directory, bookmark creation cannot be attempted; this is reported separately from a daemon denial.
+ - `fidTarget`: obtains the target inode, then resolves `com.apple.FileProvider.LocalStorage` item `fid=<inode>`.
+ - `fidParent`: grants the parent `Library/Caches` inode, verifies the complete parent listing, and only then constructs the fixed TelephonyUI child path.
+-- `automatic`: tries bookmark, target fid, then parent fid. It does not treat a resolved but different path as success.
++- `libraryRoute`: the SwissKnife order. It first grants `/private/var/mobile/Library/Mobile Documents` and keeps that read-write grant alive for the process, then grants `/private/var/mobile/Library`, then verifies the TelephonyUI cache target is readable and writable. Log lines carry `library-route stage=mobile-documents|library|target|result`.
++- `automatic`: tries `libraryRoute` first, then bookmark, target fid, then parent fid. It does not treat a resolved but different path as success.
+ - `photos`: the NIME shim currently accepts only `/private/var/mobile/Media` and `/private/var/mobile/Containers`. A TelephonyUI request ends at `stage=path-rejected` before carrier discovery or a provider call. Do not interpret this route as evidence for or against `Library/Caches` support on another implementation.
+ 
+ WQ Files, ForceDuoApp reports, and AirCard/AirliftFFI are references for different implementations and paths, not proof that a route works in NIME on a given iOS build. Hotd0g and WQ Files code used for comparison is GPL-3.0-or-later; NIME retains the upstream license and notices.
