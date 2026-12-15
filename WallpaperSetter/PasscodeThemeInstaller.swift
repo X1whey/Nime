@@ -56,7 +56,7 @@ final class PasscodeThemeInstaller {
         var originalNames: [String]
     }
 
-    private struct ThemePayload {
+    struct ThemePayload {
         let version: String
         let files: [String: Data]
     }
@@ -455,42 +455,38 @@ final class PasscodeThemeInstaller {
         return support.appendingPathComponent("PasscodeThemeBackups/TelephonyUI-\(version)", isDirectory: true)
     }
 
-    private func loadPayload(archive: URL) throws -> ThemePayload {
+    func loadPayload(archive: URL) throws -> ThemePayload {
         try ZipExtractor.validate(archive: archive, expectedExtension: "passthm")
         let tempRoot = fileManager.temporaryDirectory.appendingPathComponent("nime-passthm-\(UUID().uuidString)", isDirectory: true)
         defer { try? fileManager.removeItem(at: tempRoot) }
         let result = try ZipExtractor.extract(archive: archive, to: tempRoot, expectedExtension: "passthm")
         guard result.extractedCount > 0 else { throw ThemeError.invalidArchive("архив пуст") }
 
+        let archiveName = archive.lastPathComponent
         var payloads: [String: [String: Data]] = [:]
-        let expectedRoot = "CustomPasscodeTheme"
         for relative in result.entryNames {
             let name = relative.replacingOccurrences(of: "\\", with: "/")
             if name.isEmpty || name.hasSuffix("/") || name.hasPrefix("__MACOSX/") { continue }
-            let components = name.split(separator: "/").map(String.init)
-            guard components.count == 3,
-                  components[0] == expectedRoot,
-                  components[1].hasPrefix("TelephonyUI-"),
-                  let version = components[1].split(separator: "-").last.map(String.init),
-                  supportedVersions.contains(version) else {
-                throw ThemeError.invalidArchive("ожидались только файлы CustomPasscodeTheme/TelephonyUI-8, -9 или -10")
+            guard let location = Self.archiveLocation(forRelativePath: name) else {
+                throw ThemeError.invalidArchive("«\(archiveName)» → запись «\(name)»: ожидались только файлы TelephonyUI-8, -9 или -10 (в корне архива или в папке CustomPasscodeTheme/)")
             }
-            let leaf = components[2]
+            let version = location.version
+            let leaf = location.leaf
             if leaf == "_big" {
                 let markerURL = tempRoot.appendingPathComponent(name)
                 guard ((try? Data(contentsOf: markerURL)) ?? Data()).isEmpty else {
-                    throw ThemeError.invalidArchive("маркер _big должен быть пустым")
+                    throw ThemeError.invalidArchive("«\(archiveName)» → запись «\(name)»: маркер _big должен быть пустым")
                 }
                 continue
             }
             guard let targetName = Self.targetFileName(forArchiveImage: leaf) else {
-                throw ThemeError.invalidArchive("недопустимое имя изображения \(leaf)")
+                throw ThemeError.invalidArchive("«\(archiveName)» → запись «\(name)»: недопустимое имя изображения")
             }
             let imageURL = tempRoot.appendingPathComponent(name)
             let image = try Data(contentsOf: imageURL, options: .mappedIfSafe)
-            try validatePNG(image, fileName: leaf)
+            try validatePNG(image, fileName: name, archiveName: archiveName)
             if payloads[version]?.keys.contains(where: { $0.caseInsensitiveCompare(targetName) == .orderedSame }) == true {
-                throw ThemeError.invalidArchive("архив повторяет целевое имя клавиши \(targetName)")
+                throw ThemeError.invalidArchive("«\(archiveName)» → запись «\(name)»: архив повторяет целевое имя клавиши \(targetName)")
             }
             payloads[version, default: [:]][targetName] = image
         }
@@ -516,19 +512,20 @@ final class PasscodeThemeInstaller {
         return nil
     }
 
-    private func validatePNG(_ data: Data, fileName: String) throws {
+    private func validatePNG(_ data: Data, fileName: String, archiveName: String) throws {
+        let prefix = "«\(archiveName)» → запись «\(fileName)»"
         let signature: [UInt8] = [137, 80, 78, 71, 13, 10, 26, 10]
         guard data.count >= 24, data.count <= maxPNGBytes,
               Array(data.prefix(8)) == signature,
               String(data: data[12..<16], encoding: .ascii) == "IHDR" else {
-            throw ThemeError.invalidArchive("\(fileName) не является допустимым PNG или превышает лимит")
+            throw ThemeError.invalidArchive("\(prefix): не является допустимым PNG или превышает лимит")
         }
         let width = data[16..<20].reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
         let height = data[20..<24].reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
         guard width > 0, height > 0, width <= maxDimension, height <= maxDimension else {
-            throw ThemeError.invalidArchive("размер PNG \(fileName) выходит за безопасный диапазон")
+            throw ThemeError.invalidArchive("\(prefix): размер PNG выходит за безопасный диапазон")
         }
-        guard UIImage(data: data) != nil else { throw ThemeError.invalidArchive("PNG \(fileName) повреждён") }
+        guard UIImage(data: data) != nil else { throw ThemeError.invalidArchive("\(prefix): PNG повреждён") }
     }
 
     private static func isValidManifest(_ manifest: BackupManifest) -> Bool {
@@ -541,16 +538,47 @@ final class PasscodeThemeInstaller {
             && manifest.originalNames.allSatisfy(isSafeTargetName)
     }
 
+    private static let archiveDirectoryVersions = [
+        "TelephonyUI-10": "10",
+        "TelephonyUI-9": "9",
+        "TelephonyUI-8": "8"
+    ]
+
+    /// Resolves a supported archive entry path to its TelephonyUI version and image file name.
+    /// Both real layouts are accepted: `TelephonyUI-N/<file>` and
+    /// `CustomPasscodeTheme/TelephonyUI-N/<file>`. Everything else returns nil.
+    static func archiveLocation(forRelativePath relative: String) -> (version: String, leaf: String)? {
+        let components = relative.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        let directory: String
+        let leaf: String
+        if components.count == 2 {
+            directory = components[0]
+            leaf = components[1]
+        } else if components.count == 3, components[0] == "CustomPasscodeTheme" {
+            directory = components[1]
+            leaf = components[2]
+        } else {
+            return nil
+        }
+        guard let version = archiveDirectoryVersions[directory] else { return nil }
+        return (version, leaf)
+    }
+
+    // Unicode letters, digits and combining marks (for example Cyrillic), plus spaces and a few
+    // safe ASCII symbols. Slashes, extra dots and emoji are rejected.
+    private static let imageBasePattern = #"[\p{L}\p{N}\p{M} _+()-]+"#
+
     static func targetFileName(forArchiveImage name: String) -> String? {
         guard name.lowercased().hasSuffix(".png"),
               !name.lowercased().hasPrefix("passcodekey-"),
-              name.range(of: "^[A-Za-z0-9 _+()-]+\\.png$", options: .regularExpression) != nil else { return nil }
+              !name.contains("/"), !name.contains("\\"), !name.contains(".."),
+              name.range(of: "^\(imageBasePattern)\\.png$", options: .regularExpression) != nil else { return nil }
         let target = "PasscodeKey-\(name)"
         return isSafeTargetName(target) ? target : nil
     }
 
     static func isPasscodeKeyCacheFile(_ name: String) -> Bool {
-        name.range(of: "^PasscodeKey-[A-Za-z0-9 _+()-]+\\.png$", options: .regularExpression) != nil
+        name.range(of: "^PasscodeKey-\(imageBasePattern)\\.png$", options: .regularExpression) != nil
     }
 
     private static func isSafeTargetName(_ name: String) -> Bool {
