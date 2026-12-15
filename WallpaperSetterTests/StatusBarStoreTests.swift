@@ -119,9 +119,11 @@ final class StatusBarStoreTests: XCTestCase {
         XCTAssertTrue(dictionaries.contains { $0["$classname"] as? String == "STStatusBarDataBluetoothEntry" })
         XCTAssertTrue(dictionaries.contains { $0["$classname"] as? String == "STStatusBarDataQuietModeEntry" })
 
-        // Cellular entry has network type 6 (LTE).
+        // Cellular entry has network type 6 (LTE). Class references are UID links into
+        // `$objects`, so entries are identified by their own fields here.
         XCTAssertTrue(dictionaries.contains { dict in
-            dict["$classname"] as? String == "STStatusBarDataCellularEntry" && (dict["type"] as? Int) == 6
+            (dict["type"] as? Int) == 6 && (dict["displayRawValue"] as? Int) == 0
+                && (dict["enabled"] as? Bool) == true
         })
         // Root data dictionary carries cellular, bluetooth and quiet mode entries.
         let dataDict = try XCTUnwrap(dictionaries.first { dict in
@@ -131,10 +133,10 @@ final class StatusBarStoreTests: XCTestCase {
         XCTAssertNotNil(dataDict["cellularEntry"])
         // Disabled hidden entries are marked enabled = false.
         XCTAssertTrue(dictionaries.contains { dict in
-            dict["$classname"] as? String == "STStatusBarDataBluetoothEntry" && (dict["enabled"] as? Bool) == false
+            dict["batteryEntry"] != nil && dict["state"] != nil && (dict["enabled"] as? Bool) == false
         })
         XCTAssertTrue(dictionaries.contains { dict in
-            dict["$classname"] as? String == "STStatusBarDataQuietModeEntry" && (dict["enabled"] as? Bool) == false
+            dict["focusName"] != nil && dict["boolValue"] != nil && (dict["enabled"] as? Bool) == false
         })
     }
 
