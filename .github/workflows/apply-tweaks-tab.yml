@@ -1,7 +1,9 @@
 name: Apply Tweaks tab patch
 
 on:
-  workflow_dispatch:
+  push:
+    paths:
+      - .github/tweaks-trigger
 
 permissions:
   contents: write
