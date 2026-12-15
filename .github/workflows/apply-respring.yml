@@ -1,0 +1,32 @@
+name: Apply respring patch
+
+on:
+  push:
+    branches: [ arena/6ddd5f1a-nime ]
+    paths:
+      - '.github/respring.patch'
+      - '.github/workflows/apply-respring.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply patch
+        run: |
+          set -euo pipefail
+          if [ ! -f .github/respring.patch ]; then
+            echo "patch already cleaned up"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git apply --whitespace=nowarn .github/respring.patch
+          git add -A
+          git commit -m "Add respring button and SpringBoard restart attempts"
+          git push
