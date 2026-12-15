@@ -1,0 +1,29 @@
+name: Apply test fixes
+
+on:
+  push:
+    paths:
+      - .github/fix-tests-trigger
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: arena/6ddd5f1a-nime
+          fetch-depth: 0
+      - name: Apply patch
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git apply --check .github/fix-tests.patch
+          git apply .github/fix-tests.patch
+          git add WallpaperSetterTests/WalletCardsTests.swift WallpaperSetterUITests/ThemeBackgroundUITests.swift
+          if git diff --cached --quiet; then echo "already applied"; exit 0; fi
+          git commit -m "Fix Wallet backup test setup and UI tab index helper"
+          git push origin HEAD:arena/6ddd5f1a-nime

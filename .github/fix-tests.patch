@@ -1,0 +1,24 @@
+--- a/WallpaperSetterTests/WalletCardsTests.swift
++++ b/WallpaperSetterTests/WalletCardsTests.swift
+@@ -107,7 +107,8 @@
+     }
+ 
+     func testDuplicateBackupCaptureForSameTargetKeepsFirstOriginal() throws {
+-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("nime-wallet-backup-\(UUID().uuidString)")
++        let root = FileManager.default.temporaryDirectory.appendingPathComponent("nime-wallet-backup-\(UUID().uuidString)", isDirectory: true)
++        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+         defer { try? FileManager.default.removeItem(at: root) }
+         let store = TweakBackupStore(rootURL: root)
+         let target = root.appendingPathComponent("target.bin")
+--- a/WallpaperSetterUITests/ThemeBackgroundUITests.swift
++++ b/WallpaperSetterUITests/ThemeBackgroundUITests.swift
+@@ -308,7 +308,8 @@
+ 
+     @MainActor
+     private func tapTab(_ index: Int, in tabBar: XCUIElement) {
+-        tabBar.coordinate(withNormalizedOffset: CGVector(dx: (Double(index) + 0.5) / 4, dy: 0.5)).tap()
++        let count = max(1, tabBar.buttons.count)
++        tabBar.coordinate(withNormalizedOffset: CGVector(dx: (Double(index) + 0.5) / Double(count), dy: 0.5)).tap()
+     }
+ 
+     @MainActor
