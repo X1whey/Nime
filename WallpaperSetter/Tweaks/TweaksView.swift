@@ -145,6 +145,7 @@ struct TweaksView: View {
     @Environment(\.colorScheme) private var colorScheme
     @StateObject private var wallet = WalletTweaksModel()
     @StateObject private var statusBar = StatusBarTweaksModel()
+    @StateObject private var respring = RespringModel()
     @ObservedObject private var operationLog = TweakOperationLog.shared
     @State private var editingCard: WalletCard?
     @State private var showRestoreAllConfirmation = false
@@ -158,6 +159,7 @@ struct TweaksView: View {
             VStack(alignment: .leading, spacing: 16) {
                 pageTitle
                 mainSection
+                respringSection
                 walletSection
                 StatusBarSectionView(model: statusBar)
                 soonSection(title: "Иконки", symbol: "app.badge",
@@ -208,6 +210,16 @@ struct TweaksView: View {
             Button("Отмена", role: .cancel) { }
         } message: {
             Text("NIME запишет обратно все сохранённые оригиналы обложек и вернёт кэш карт. Баланс и данные карт не меняются.")
+        }
+        .confirmationDialog("Точно перезапустить?", isPresented: $respring.showConfirmation, titleVisibility: .visible) {
+            Button("Перезапустить", role: .destructive) {
+                respring.confirm()
+            }
+            Button("Отмена", role: .cancel) {
+                respring.cancel()
+            }
+        } message: {
+            Text("Экран мигнёт, NIME закроется. Рабочий стол загрузится заново. Несохранённые данные в других приложениях могут прерваться.")
         }
         .confirmationDialog("Очистить журнал операций?", isPresented: $showLogClearConfirmation, titleVisibility: .visible) {
             Button("Очистить", role: .destructive) { operationLog.clear() }
@@ -270,6 +282,51 @@ struct TweaksView: View {
             }
         }
         .accessibilityIdentifier("tweak-section-main")
+    }
+
+    private var respringSection: some View {
+        GlassCard(surface: .featured) {
+            VStack(alignment: .leading, spacing: 0) {
+                TweakSectionHeader(title: "Рабочий стол", symbol: "arrow.clockwise", info: TweakCatalog.respringInfo)
+                settingsDivider
+                TweakItemRow(title: "Перезапустить рабочий стол",
+                             subtitle: "Экран мигнёт, приложение закроется. NIME пробует kill SpringBoard, launchctl kickstart и системное уведомление.",
+                             symbol: "power", info: TweakCatalog.respringInfo) {
+                    if respring.busy {
+                        ProgressView()
+                            .tint(accentColor)
+                    }
+                }
+                Text("Перезапуск выполняется только по нажатию и после подтверждения. Автоматического перезапуска нет.")
+                    .nimeFont(size: 11, weight: .medium, design: .rounded)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.bottom, 10)
+                GlassButton(prominent: true) {
+                    respring.requestConfirmation()
+                } label: {
+                    HStack(spacing: 8) {
+                        if respring.busy { ProgressView().tint(.white) }
+                        else { Image(systemName: "arrow.clockwise") }
+                        Text(respring.busy ? "Перезапускаю…" : "Перезапустить рабочий стол")
+                            .nimeFont(size: 12, weight: .semibold, design: .rounded)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 46)
+                }
+                .disabled(respring.busy)
+                .accessibilityIdentifier("respring-button")
+
+                if let message = respring.message, !message.isEmpty {
+                    Text(message)
+                        .nimeFont(size: 11, weight: .medium, design: .rounded)
+                        .foregroundStyle(respring.messageIsError ? Color(red: 1, green: 0.42, blue: 0.44) : .secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 10)
+                        .accessibilityIdentifier("respring-status-message")
+                }
+            }
+        }
+        .accessibilityIdentifier("tweak-section-respring")
     }
 
     private var walletSection: some View {

@@ -10,4 +10,8 @@ The `.passthm` importer accepts PNG key assets in `CustomPasscodeTheme/Telephony
 
 The included upstream Hotd0g source is distributed under GPL-3.0-or-later; see [`../Hotd0g/LICENSE.upstream.txt`](../Hotd0g/LICENSE.upstream.txt).
 
+## Respring
+
+The "Перезапустить рабочий стол" button in the Tweaks tab runs only after an explicit confirmation. It tries three methods in this order: send `SIGKILL` to SpringBoard (`kill` by PID or `posix_spawn` of `/usr/bin/killall -9 SpringBoard`), run `/bin/launchctl kickstart -k system/com.apple.SpringBoard`, then post the Darwin notification `com.apple.uikit.respring` via `notify_post`. Each attempt is logged as `[hotd0g] respring method=<kill|launchctl|notify> result=<ok|error> detail=<...>`. A return code of zero proves only that the call was accepted. It does not prove that SpringBoard visibly restarted, and a sandboxed app may be denied every method. There is no automatic respring.
+
 For route boundaries, stage meanings, required device-log lines, and the distinction between verified writes and visual theme refresh, see [`passcode-diagnostics.md`](passcode-diagnostics.md).

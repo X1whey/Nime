@@ -189,6 +189,16 @@ enum TweakCatalog {
         howToUndo: "Функция пока не добавлена. Позже NIME сохранит исходные бейджи и сможет вернуть их одной кнопкой."
     )
 
+    static let respringInfo = TweakInfo(
+        id: "section-respring",
+        title: "Перезапустить рабочий стол",
+        whatItDoes: "Перезапускает рабочий стол (SpringBoard). NIME по очереди пробует послать SIGKILL процессу SpringBoard, выполнить launchctl kickstart -k system/com.apple.SpringBoard и отправить системное уведомление.",
+        whatChanges: "Файлы и настройки не меняются. Экран мигнёт, приложение NIME закроется, рабочий стол загрузится заново. Несохранённые данные в других приложениях могут прерваться.",
+        supportedVersions: "Зависит от прав на конкретной iOS. NIME пробует три способа по порядку и показывает в журнале, какой из них ответил успехом. На части сборок ни один способ может не сработать.",
+        risk: .medium,
+        howToUndo: "Перезапуск ничего не меняет в файлах, отменять его не нужно. Если рабочий стол не вернулся, подожди несколько секунд или перезагрузи телефон."
+    )
+
     static let springBoardInfo = TweakInfo(
         id: "section-springboard",
         title: "SpringBoard",

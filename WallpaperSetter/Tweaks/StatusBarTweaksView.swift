@@ -72,7 +72,7 @@ final class StatusBarTweaksModel: ObservableObject {
                 case .success(let restored):
                     self.settings = StatusBarSettings()
                     if restored > 0 {
-                        self.message = "Оригинал статус-бара возвращён и проверен чтением. Перезагрузи SpringBoard (respring), чтобы изменения применились."
+                        self.message = "Оригинал статус-бара возвращён и проверен чтением. Нажми «Перезапустить рабочий стол» в разделе «Твики», чтобы изменения применились."
                     } else {
                         self.message = "Сохранённых изменений статус-бара не было."
                     }
@@ -103,7 +103,7 @@ final class StatusBarTweaksModel: ObservableObject {
                     if report.settings.isEmpty {
                         self.message = "Пункт возвращён к исходному значению."
                     } else {
-                        self.message = "Сохранено и проверено чтением (\(report.writtenBytes) байт). Изменения применит перезагрузка SpringBoard (respring). NIME не делает respring сам — перезагрузи SpringBoard доступным способом."
+                        self.message = "Сохранено и проверено чтением (\(report.writtenBytes) байт). Изменения применит перезагрузка SpringBoard (respring). Кнопка «Перезапустить рабочий стол» есть в разделе «Твики»."
                     }
                     self.messageIsError = false
                     TweakOperationLog.shared.append("Статус-бар: сохранено пунктов — \(report.settings.activeFeatureCount)")
@@ -205,7 +205,7 @@ struct StatusBarSectionView: View {
     }
 
     private var hintBlock: some View {
-        Text("После изменения нужен respring — перезагрузка SpringBoard. NIME пока не умеет делать respring сам: перезагрузи SpringBoard доступным способом или перезапусти оболочку.")
+        Text("После изменения нужен respring — перезагрузка SpringBoard. Кнопка «Перезапустить рабочий стол» находится в разделе «Твики» выше.")
             .nimeFont(size: 10, weight: .medium, design: .rounded)
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)

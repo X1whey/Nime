@@ -34,6 +34,10 @@
 #import <fcntl.h>
 #import <sys/utsname.h>
 #import <sys/sysctl.h>
+#import <sys/wait.h>
+#import <signal.h>
+#import <spawn.h>
+#import <string.h>
 
 extern int64_t sandbox_extension_consume(const char *token);
 extern int sandbox_extension_release(int64_t handle);
@@ -559,6 +563,150 @@ NSDictionary *hd_grant_library_route(NSString *path) {
               @"mobileDocuments": mobileGrant ?: @{}, @"library": libraryGrant,
               @"target": targetGrant ?: @{}, @"detail": ok ? @"access confirmed" : detail,
               @"error": ok ? @"" : detail };
+}
+
+#pragma mark - respring attempts
+
+/// Runs a helper tool and reports its exit status. No shell is involved.
+static NSDictionary *HDSpawnAndWait(NSString *executable, NSArray<NSString *> *arguments) {
+    const char *path = executable.fileSystemRepresentation;
+    if (!path || access(path, X_OK) != 0) {
+        return @{ @"ok": @NO, @"detail": [NSString stringWithFormat:@"%@ недоступен (errno %d)",
+                  executable, errno] };
+    }
+    posix_spawn_file_actions_t actions;
+    posix_spawn_file_actions_init(&actions);
+    posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, "/dev/null", O_WRONLY, 0);
+    posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0);
+    NSUInteger count = arguments.count;
+    char **argv = calloc(count + 2, sizeof(char *));
+    if (!argv) {
+        posix_spawn_file_actions_destroy(&actions);
+        return @{ @"ok": @NO, @"detail": @"calloc failed" };
+    }
+    for (NSUInteger i = 0; i < count; i++) argv[i] = (char *)[arguments[i] UTF8String];
+    argv[count] = NULL;
+    pid_t pid = 0;
+    errno = 0;
+    int rc = posix_spawn(&pid, path, &actions, NULL, argv, NULL);
+    int spawnErrno = errno;
+    free(argv);
+    posix_spawn_file_actions_destroy(&actions);
+    if (rc != 0) {
+        return @{ @"ok": @NO, @"detail": [NSString stringWithFormat:@"posix_spawn %@ -> %d (%s)",
+                  executable, rc, strerror(rc)] };
+    }
+    int status = 0;
+    pid_t waited = waitpid(pid, &status, 0);
+    if (waited < 0) {
+        return @{ @"ok": @NO, @"detail": [NSString stringWithFormat:@"waitpid %@ errno=%d (%s)",
+                  executable, errno, strerror(errno)] };
+    }
+    if (WIFEXITED(status)) {
+        int code = WEXITSTATUS(status);
+        return @{ @"ok": @(code == 0), @"detail": [NSString stringWithFormat:@"%@ exit=%d",
+                  executable, code] };
+    }
+    if (WIFSIGNALED(status)) {
+        return @{ @"ok": @NO, @"detail": [NSString stringWithFormat:@"%@ terminated by signal %d",
+                  executable, WTERMSIG(status)] };
+    }
+    return @{ @"ok": @NO, @"detail": [NSString stringWithFormat:@"%@ status=%d spawnErrno=%d",
+              executable, status, spawnErrno] };
+}
+
+static pid_t HDFindSpringBoardPID(NSMutableArray *parts) {
+    int mib[4] = { CTL_KERN, KERN_PROC, KERN_PROC_ALL, 0 };
+    size_t size = 0;
+    if (sysctl(mib, 4, NULL, &size, NULL, 0) != 0) {
+        [parts addObject:[NSString stringWithFormat:@"sysctl(size) errno=%d (%s)", errno, strerror(errno)]];
+        return 0;
+    }
+    struct kinfo_proc *procs = malloc(size);
+    if (!procs) {
+        [parts addObject:@"malloc failed"];
+        return 0;
+    }
+    if (sysctl(mib, 4, procs, &size, NULL, 0) != 0) {
+        [parts addObject:[NSString stringWithFormat:@"sysctl(list) errno=%d (%s)", errno, strerror(errno)]];
+        free(procs);
+        return 0;
+    }
+    int count = (int)(size / sizeof(struct kinfo_proc));
+    pid_t found = 0;
+    for (int i = 0; i < count; i++) {
+        if (strcmp(procs[i].kp_proc.p_comm, "SpringBoard") == 0) {
+            found = procs[i].kp_proc.p_pid;
+            break;
+        }
+    }
+    free(procs);
+    [parts addObject:found > 0 ? [NSString stringWithFormat:@"pid=%d", found] : @"pid=not found"];
+    return found;
+}
+
+static NSDictionary *HDRespringAttemptKill(void) {
+    NSMutableArray *parts = [NSMutableArray array];
+    pid_t pid = HDFindSpringBoardPID(parts);
+    if (pid > 0) {
+        errno = 0;
+        int rc = kill(pid, SIGKILL);
+        int e = errno;
+        if (rc == 0) {
+            [parts addObject:[NSString stringWithFormat:@"kill(%d, SIGKILL)=0", pid]];
+            return @{ @"method": @"kill", @"ok": @YES,
+                      @"detail": [parts componentsJoinedByString:@"; "] };
+        }
+        [parts addObject:[NSString stringWithFormat:@"kill(%d, SIGKILL)=-1 errno=%d (%s)", pid, e, strerror(e)]];
+    }
+    NSDictionary *killall = HDSpawnAndWait(@"/usr/bin/killall", @[@"killall", @"-9", @"SpringBoard"]);
+    [parts addObject:[NSString stringWithFormat:@"posix_spawn killall: %@", killall[@"detail"] ?: @"?"]];
+    return @{ @"method": @"kill", @"ok": killall[@"ok"] ?: @NO,
+              @"detail": [parts componentsJoinedByString:@"; "] };
+}
+
+static NSDictionary *HDRespringAttemptLaunchctl(void) {
+    NSDictionary *r = HDSpawnAndWait(@"/bin/launchctl",
+        @[@"launchctl", @"kickstart", @"-k", @"system/com.apple.SpringBoard"]);
+    return @{ @"method": @"launchctl", @"ok": r[@"ok"] ?: @NO, @"detail": r[@"detail"] ?: @"?" };
+}
+
+static NSDictionary *HDRespringAttemptNotify(void) {
+    void *symbol = dlsym(RTLD_DEFAULT, "notify_post");
+    if (!symbol) {
+        void *lib = dlopen("/usr/lib/libnotify.dylib", RTLD_NOW);
+        if (lib) symbol = dlsym(lib, "notify_post");
+    }
+    if (!symbol) {
+        return @{ @"method": @"notify", @"ok": @NO, @"detail": @"notify_post недоступен" };
+    }
+    int (*post)(const char *) = (int (*)(const char *))symbol;
+    errno = 0;
+    int rc = post("com.apple.uikit.respring");
+    int e = errno;
+    return @{ @"method": @"notify", @"ok": @(rc == 0),
+              @"detail": [NSString stringWithFormat:@"notify_post(com.apple.uikit.respring)=%d errno=%d (отправлено, без подтверждения)", rc, e] };
+}
+
+NSDictionary *hd_respring(void) {
+    NSMutableArray *attempts = [NSMutableArray array];
+    NSDictionary *winner = nil;
+    // Strict order: kill first, launchctl only if kill failed, notify last.
+    for (NSString *method in @[ @"kill", @"launchctl", @"notify" ]) {
+        NSDictionary *attempt = nil;
+        if ([method isEqualToString:@"kill"]) attempt = HDRespringAttemptKill();
+        else if ([method isEqualToString:@"launchctl"]) attempt = HDRespringAttemptLaunchctl();
+        else attempt = HDRespringAttemptNotify();
+        [attempts addObject:attempt];
+        L(@"respring method=%@ result=%@ detail=%@", attempt[@"method"],
+          [attempt[@"ok"] boolValue] ? @"ok" : @"error", attempt[@"detail"] ?: @"");
+        if ([attempt[@"ok"] boolValue]) { winner = attempt; break; }
+    }
+    NSString *method = winner[@"method"] ?: @"none";
+    NSString *detail = winner[@"detail"] ?: [[attempts valueForKey:@"detail"] componentsJoinedByString:@"; "];
+    L(@"respring result=%@ method=%@", winner ? @"ok" : @"no-method", method);
+    return @{ @"ok": @(winner != nil), @"method": method, @"detail": detail ?: @"",
+              @"attempts": attempts };
 }
 
 int hd_release_grant(int64_t handle) {
