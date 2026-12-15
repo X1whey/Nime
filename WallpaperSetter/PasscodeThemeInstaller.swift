@@ -7,6 +7,7 @@ import Darwin
 /// accepts arbitrary user-provided paths.
 enum PasscodeGrantStrategy: String, CaseIterable, Identifiable {
     case automatic = "automatic"
+    case libraryRoute = "libraryRoute"
     case bookmark = "bookmark"
     case fidTarget = "fidTarget"
     case fidParent = "fidParent"
@@ -15,7 +16,8 @@ enum PasscodeGrantStrategy: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .automatic: return "Авто (bookmark → fid)"
+        case .automatic: return "Авто (Mobile Documents → Library → Caches, затем bookmark/fid)"
+        case .libraryRoute: return "Mobile Documents → Library → Caches (как SwissKnife)"
         case .bookmark: return "Bookmark"
         case .fidTarget: return "LocalStorage fid · папка темы"
         case .fidParent: return "LocalStorage fid · Caches"
@@ -62,7 +64,19 @@ final class PasscodeThemeInstaller {
     }
 
     private let fileManager = FileManager.default
-    private let supportedVersions = ["10", "9", "8"]
+    private static let supportedVersions = ["10", "9", "8"]
+
+    static let libraryRouteMobileDocuments = "/private/var/mobile/Library/Mobile Documents"
+    static let libraryRouteLibrary = "/private/var/mobile/Library"
+    static let passcodeCacheRoot = "/private/var/mobile/Library/Caches"
+
+    /// Fixed step order of the SwissKnife route, independent of the device.
+    static func libraryRouteSteps(version: String) -> [String]? {
+        guard supportedVersions.contains(version) else { return nil }
+        return [libraryRouteMobileDocuments, libraryRouteLibrary,
+                "\(passcodeCacheRoot)/TelephonyUI-\(version)"]
+    }
+
     private let maxPNGBytes = 2 * 1024 * 1024
     private let maxDimension: UInt32 = 2048
 
@@ -192,7 +206,7 @@ final class PasscodeThemeInstaller {
         var sawCache = false
         var accessErrors: [String] = []
         var resetVersions: [String] = []
-        for version in supportedVersions {
+        for version in Self.supportedVersions {
             do {
                 guard let removed = try clearPasscodeKeyCache(version: version) else { continue }
                 sawCache = true
@@ -260,7 +274,7 @@ final class PasscodeThemeInstaller {
     func restoreOriginals() throws -> Report {
         if !Engine.connected { _ = Engine.connect() }
         var existingBackups: [(String, URL, BackupManifest)] = []
-        for version in supportedVersions {
+        for version in Self.supportedVersions {
             let root = backupDirectory(for: version)
             let manifestURL = root.appendingPathComponent("manifest.json")
             guard let data = try readRegularFileIfPresent(at: manifestURL) else { continue }
@@ -336,7 +350,7 @@ final class PasscodeThemeInstaller {
 
     private func accessibleCache(matching version: String) throws -> (URL, GrantOutcome) {
         let root = URL(fileURLWithPath: "/private/var/mobile/Library/Caches", isDirectory: true)
-        guard supportedVersions.contains(version) else { throw ThemeError.noCompatibleCache }
+        guard Self.supportedVersions.contains(version) else { throw ThemeError.noCompatibleCache }
         let candidate = root.appendingPathComponent("TelephonyUI-\(version)", isDirectory: true)
         let selected = PasscodeGrantStrategy(rawValue: UserDefaults.standard.string(forKey: "passcodeGrantStrategy") ?? "automatic") ?? .automatic
         Engine.diagnostic("passcode operation=access stage=route-selected route=\(selected.rawValue) path=\(candidate.path)")
@@ -363,6 +377,9 @@ final class PasscodeThemeInstaller {
         }
 
         switch selected {
+        case .libraryRoute:
+            grant = Engine.grantLibraryRoute(path: candidate.path)
+            accessiblePath = pathFor(grant, fallback: candidate.path)
         case .bookmark:
             grant = Engine.grant(path: candidate.path)
             accessiblePath = pathFor(grant, fallback: candidate.path)
@@ -382,25 +399,34 @@ final class PasscodeThemeInstaller {
             grant = parentGrant
             accessiblePath = try childPath(parentGrant: parentGrant)
         case .automatic:
-            let bookmarkGrant = Engine.grant(path: candidate.path)
-            if bookmarkGrant.ok {
-                grant = bookmarkGrant
-                accessiblePath = pathFor(bookmarkGrant, fallback: candidate.path)
+            // Follow the SwissKnife order first: Mobile Documents, then Library,
+            // then the TelephonyUI cache. Older routes stay as a fallback.
+            let routeGrant = Engine.grantLibraryRoute(path: candidate.path)
+            if routeGrant.ok {
+                grant = routeGrant
+                accessiblePath = pathFor(routeGrant, fallback: candidate.path)
             } else {
-                Engine.releaseGrant(handle: bookmarkGrant.handle)
-                let inodeGrant = Engine.grantByInode(path: candidate.path)
-                if inodeGrant.ok {
-                    grant = inodeGrant
-                    accessiblePath = pathFor(inodeGrant, fallback: candidate.path)
+                Engine.releaseGrant(handle: routeGrant.handle)
+                let bookmarkGrant = Engine.grant(path: candidate.path)
+                if bookmarkGrant.ok {
+                    grant = bookmarkGrant
+                    accessiblePath = pathFor(bookmarkGrant, fallback: candidate.path)
                 } else {
-                    Engine.releaseGrant(handle: inodeGrant.handle)
-                    let parentGrant = Engine.grantByInode(path: root.path)
-                    guard parentGrant.ok else {
-                        Engine.releaseGrant(handle: parentGrant.handle)
-                        throw ThemeError.accessDenied("bookmark [\(bookmarkGrant.stage)]: \(bookmarkGrant.detail); LocalStorage/fid target [\(inodeGrant.stage)]: \(inodeGrant.detail); LocalStorage/fid Caches parent [\(parentGrant.stage)]: \(parentGrant.detail)")
+                    Engine.releaseGrant(handle: bookmarkGrant.handle)
+                    let inodeGrant = Engine.grantByInode(path: candidate.path)
+                    if inodeGrant.ok {
+                        grant = inodeGrant
+                        accessiblePath = pathFor(inodeGrant, fallback: candidate.path)
+                    } else {
+                        Engine.releaseGrant(handle: inodeGrant.handle)
+                        let parentGrant = Engine.grantByInode(path: root.path)
+                        guard parentGrant.ok else {
+                            Engine.releaseGrant(handle: parentGrant.handle)
+                            throw ThemeError.accessDenied("Mobile Documents → Library [\(routeGrant.stage)]: \(routeGrant.detail); bookmark [\(bookmarkGrant.stage)]: \(bookmarkGrant.detail); LocalStorage/fid target [\(inodeGrant.stage)]: \(inodeGrant.detail); LocalStorage/fid Caches parent [\(parentGrant.stage)]: \(parentGrant.detail)")
+                        }
+                        grant = parentGrant
+                        accessiblePath = try childPath(parentGrant: parentGrant)
                     }
-                    grant = parentGrant
-                    accessiblePath = try childPath(parentGrant: parentGrant)
                 }
             }
         }

@@ -60,6 +60,12 @@ enum Engine {
                 resolvedKeys: ["resolvedPath"], detailKeys: ["error", "detail"])
     }
 
+    /// Маршрут SwissKnife: Mobile Documents → Library → Caches.
+    static func grantLibraryRoute(path: String) -> GrantOutcome {
+        outcome(asDict(hd_grant_library_route(path)), requestedPath: path, route: "mobile-documents-library",
+                resolvedKeys: ["resolvedPath"], detailKeys: ["detail", "error"])
+    }
+
     /// Маршрут через LocalStorage + inode: работает там, где путь нельзя даже stat-нуть.
     static func grantByInode(path: String) -> GrantOutcome {
         outcome(asDict(hd_fid_grant(path)), requestedPath: path, route: "LocalStorage/fid",

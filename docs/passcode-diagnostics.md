@@ -7,7 +7,8 @@ Passcode themes and PosterBoard wallpaper descriptors are different operations. 
 - `bookmark`: resolves a bookmark for the requested TelephonyUI directory. If the process cannot `lstat` the directory, bookmark creation cannot be attempted; this is reported separately from a daemon denial.
 - `fidTarget`: obtains the target inode, then resolves `com.apple.FileProvider.LocalStorage` item `fid=<inode>`.
 - `fidParent`: grants the parent `Library/Caches` inode, verifies the complete parent listing, and only then constructs the fixed TelephonyUI child path.
-- `automatic`: tries bookmark, target fid, then parent fid. It does not treat a resolved but different path as success.
+- `libraryRoute`: the SwissKnife order. It first grants `/private/var/mobile/Library/Mobile Documents` and keeps that read-write grant alive for the process, then grants `/private/var/mobile/Library`, then verifies the TelephonyUI cache target is readable and writable. Log lines carry `library-route stage=mobile-documents|library|target|result`.
+- `automatic`: tries `libraryRoute` first, then bookmark, target fid, then parent fid. It does not treat a resolved but different path as success.
 - `photos`: the NIME shim currently accepts only `/private/var/mobile/Media` and `/private/var/mobile/Containers`. A TelephonyUI request ends at `stage=path-rejected` before carrier discovery or a provider call. Do not interpret this route as evidence for or against `Library/Caches` support on another implementation.
 
 WQ Files, ForceDuoApp reports, and AirCard/AirliftFFI are references for different implementations and paths, not proof that a route works in NIME on a given iOS build. Hotd0g and WQ Files code used for comparison is GPL-3.0-or-later; NIME retains the upstream license and notices.

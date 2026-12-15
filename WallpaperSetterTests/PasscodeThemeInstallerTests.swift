@@ -171,6 +171,20 @@ final class PasscodeThemeInstallerTests: XCTestCase {
         XCTAssertFalse(PasscodeThemeInstaller.samePath("/private/var/mobile/Media/TelephonyUI-10", requested))
     }
 
+    func testSwissKnifeLibraryRouteStepsFollowMobileDocumentsThenLibraryThenCache() {
+        XCTAssertEqual(PasscodeThemeInstaller.libraryRouteSteps(version: "10"), [
+            "/private/var/mobile/Library/Mobile Documents",
+            "/private/var/mobile/Library",
+            "/private/var/mobile/Library/Caches/TelephonyUI-10"
+        ])
+        XCTAssertEqual(PasscodeThemeInstaller.libraryRouteSteps(version: "8")?.last,
+                       "/private/var/mobile/Library/Caches/TelephonyUI-8")
+        XCTAssertNil(PasscodeThemeInstaller.libraryRouteSteps(version: "11"))
+        XCTAssertEqual(PasscodeGrantStrategy.automatic.rawValue, "automatic")
+        XCTAssertTrue(PasscodeGrantStrategy.automatic.title.contains("Mobile Documents → Library → Caches"))
+        XCTAssertEqual(PasscodeGrantStrategy(rawValue: "libraryRoute"), PasscodeGrantStrategy.libraryRoute)
+    }
+
     func testFailedDirectoryInspectionIsNotTreatedAsAnEmptyCache() {
         let denied = DirectoryInspection(
             entries: [], listOK: false, complete: false, listErrno: Int(EPERM), statusErrno: Int(EPERM),

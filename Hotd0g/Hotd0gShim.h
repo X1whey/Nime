@@ -34,6 +34,10 @@ NSDictionary *hd_connect(void);
 NSDictionary *hd_grant(NSString *path);         // resolve a user-space bookmark and consume its scope
 int hd_release_grant(int64_t handle);            // 0 on success or when there is no handle
 
+// SwissKnife-compatible Library/Caches route: keep a Mobile Documents grant alive,
+// then grant /private/var/mobile/Library, then verify the cache target.
+NSDictionary *hd_grant_library_route(NSString *path);
+
 NSDictionary *hd_status(NSString *path);
 NSDictionary *hd_list(NSString *path);
 NSDictionary *hd_read(NSString *path, unsigned long long offset, unsigned long long maxBytes);

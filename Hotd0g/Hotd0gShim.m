@@ -465,6 +465,102 @@ NSDictionary *hd_grant(NSString *path) {
 
 
 
+#pragma mark - SwissKnife-compatible Library/Caches route
+
+/// A Mobile Documents read-write grant is kept for the life of the process: on
+/// iOS 27 it is the grant that makes the Library/Caches tree writable. There is
+/// only one such extension per process, so it is cached and never re-consumed.
+static int64_t gMobileDocumentsGrant = -1;
+
+static NSString *RouteSummary(NSDictionary *result) {
+    if (!result) return @"none";
+    NSString *stage = result[@"stage"] ?: result[@"state"] ?: @"?";
+    NSString *detail = result[@"error"] ?: result[@"detail"] ?: @"";
+    return [NSString stringWithFormat:@"ok=%@ stage=%@ handle=%@ token=%@ detail=%@",
+            result[@"ok"] ?: @NO, stage, result[@"handle"] ?: @(-1),
+            result[@"tokenClass"] ?: @"none", detail.length ? detail : @"-"];
+}
+
+NSDictionary *hd_grant_library_route(NSString *path) {
+    NSString *canonical = NormalizedPrivatePath([path stringByStandardizingPath]);
+    NSString *mobileDocs = @"/private/var/mobile/Library/Mobile Documents";
+    NSString *library = @"/private/var/mobile/Library";
+    NSString *caches = @"/private/var/mobile/Library/Caches";
+
+    // Only TelephonyUI cache paths are accepted by this route.
+    if (![canonical hasPrefix:[caches stringByAppendingString:@"/"]]) {
+        L(@"library-route path rejected: %@", canonical);
+        return @{ @"ok": @NO, @"stage": @"path-rejected", @"path": canonical,
+                  @"handle": @(-1), @"error": @"path must be under /private/var/mobile/Library/Caches" };
+    }
+    if (!gProxy) {
+        NSDictionary *connection = hd_connect();
+        if (!gProxy) {
+            return @{ @"ok": @NO, @"stage": @"connect", @"path": canonical, @"handle": @(-1),
+                      @"error": connection[@"error"] ?: @"VoiceShortcuts proxy unavailable" };
+        }
+    }
+
+    NSDictionary *before = hd_status(canonical);
+    L(@"library-route target=%@ BEFORE exists=%@ readable=%@ writable=%@",
+      canonical, before[@"exists"], before[@"readable"], before[@"writable"]);
+
+    // Step 1: Mobile Documents read-write grant (kept alive for this process).
+    NSDictionary *mobileGrant = nil;
+    if (gMobileDocumentsGrant < 0) {
+        mobileGrant = hd_grant(mobileDocs);
+        NSNumber *handle = mobileGrant[@"handle"];
+        if ([mobileGrant[@"ok"] boolValue] && handle && handle.longLongValue >= 0)
+            gMobileDocumentsGrant = handle.longLongValue;
+        L(@"library-route stage=mobile-documents %@", RouteSummary(mobileGrant));
+    } else {
+        L(@"library-route stage=mobile-documents reused handle=%lld", gMobileDocumentsGrant);
+    }
+
+    // Step 2: grant the Library parent, exactly like SwissKnife does after Mobile Documents.
+    NSDictionary *libraryGrant = hd_grant(library);
+    L(@"library-route stage=library %@", RouteSummary(libraryGrant));
+
+    NSDictionary *afterLibrary = hd_status(canonical);
+    BOOL alreadyWritable = [afterLibrary[@"exists"] boolValue] &&
+                           [afterLibrary[@"readable"] boolValue] &&
+                           [afterLibrary[@"writable"] boolValue];
+    L(@"library-route stage=after-library exists=%@ readable=%@ writable=%@",
+      afterLibrary[@"exists"], afterLibrary[@"readable"], afterLibrary[@"writable"]);
+
+    // Step 3: if the cache is still not writable, try the direct bookmark grant as well.
+    NSDictionary *targetGrant = nil;
+    if (!alreadyWritable) {
+        targetGrant = hd_grant(canonical);
+        L(@"library-route stage=target %@", RouteSummary(targetGrant));
+    } else {
+        L(@"library-route stage=target skipped already-writable=1");
+    }
+
+    NSDictionary *after = hd_status(canonical);
+    BOOL targetGranted = [targetGrant[@"ok"] boolValue];
+    BOOL writable = [after[@"exists"] boolValue] && [after[@"readable"] boolValue] && [after[@"writable"] boolValue];
+    BOOL ok = targetGranted || writable;
+    int64_t handle = -1;
+    NSNumber *targetHandle = targetGrant[@"handle"];
+    if (targetGranted && targetHandle && targetHandle.longLongValue >= 0)
+        handle = targetHandle.longLongValue;
+
+    NSString *detail = [NSString stringWithFormat:@"mobile-documents=%@; library=%@; target=%@; after readable=%@ writable=%@",
+                        mobileGrant ? RouteSummary(mobileGrant) : @"reused",
+                        RouteSummary(libraryGrant),
+                        targetGrant ? RouteSummary(targetGrant) : @"skipped",
+                        after[@"readable"] ?: @NO, after[@"writable"] ?: @NO];
+    L(@"library-route result=%@ path=%@ %@", ok ? @"ok" : @"error", canonical, detail);
+    return @{ @"ok": @(ok), @"stage": ok ? @"done" : @"library-route",
+              @"resolvedPath": canonical, @"handle": @(handle),
+              @"tokenClass": mobileGrant[@"tokenClass"] ?: libraryGrant[@"tokenClass"] ?: @"unknown",
+              @"provider": @"mobile-documents+library", @"before": before, @"after": after,
+              @"mobileDocuments": mobileGrant ?: @{}, @"library": libraryGrant,
+              @"target": targetGrant ?: @{}, @"detail": ok ? @"access confirmed" : detail,
+              @"error": ok ? @"" : detail };
+}
+
 int hd_release_grant(int64_t handle) {
     if (handle < 0) return 0;
     errno = 0;
