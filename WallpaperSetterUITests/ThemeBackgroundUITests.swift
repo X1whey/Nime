@@ -308,7 +308,8 @@ final class ThemeBackgroundUITests: XCTestCase {
 
     @MainActor
     private func tapTab(_ index: Int, in tabBar: XCUIElement) {
-        tabBar.coordinate(withNormalizedOffset: CGVector(dx: (Double(index) + 0.5) / 4, dy: 0.5)).tap()
+        let count = max(1, tabBar.buttons.count)
+        tabBar.coordinate(withNormalizedOffset: CGVector(dx: (Double(index) + 0.5) / Double(count), dy: 0.5)).tap()
     }
 
     @MainActor

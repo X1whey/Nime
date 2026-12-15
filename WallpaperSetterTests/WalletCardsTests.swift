@@ -107,7 +107,8 @@ final class WalletCardsTests: XCTestCase {
     }
 
     func testDuplicateBackupCaptureForSameTargetKeepsFirstOriginal() throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("nime-wallet-backup-\(UUID().uuidString)")
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("nime-wallet-backup-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
         let store = TweakBackupStore(rootURL: root)
         let target = root.appendingPathComponent("target.bin")
