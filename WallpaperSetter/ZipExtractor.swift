@@ -160,8 +160,9 @@ enum ZipExtractor {
                 throw ZipError.broken("запись центрального каталога вне файла")
             }
             let nameData = data.subdata(in: (p + 46)..<(p + 46 + nameLen))
-            // ZIP names are UTF-8 when bit 11 is set; older archives commonly use a legacy
-            // single-byte encoding. Preserve those names instead of silently dropping entries.
+            // Try UTF-8 first even when bit 11 is clear: real .passthm archives store UTF-8
+            // Cyrillic names without setting the flag. Fall back to single-byte names instead
+            // of silently dropping entries.
             let name = String(data: nameData, encoding: .utf8)
                 ?? String(data: nameData, encoding: .isoLatin1)
                 ?? ""
