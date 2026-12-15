@@ -79,6 +79,33 @@ final class ZipExtractorTests: XCTestCase {
         XCTAssertThrowsError(try ZipExtractor.validate(archive: wrongType))
     }
 
+    func testUTF8NamesWithoutUTF8FlagDecodeAndExtractCyrillicEntries() throws {
+        let payload = Data([137, 80, 78, 71, 13, 10, 26, 10, 0, 0])
+        let names = [
+            "TelephonyUI-10/_big",
+            "TelephonyUI-10/ru-9-Ь Э Ю Я--white-bold.png",
+            "TelephonyUI-10/ru-2-А Б В Г--white-bold.png",
+            "TelephonyUI-10/ru-9-W X Y Z--white-bold.png"
+        ]
+        for utf8Flag in [false, true] {
+            let archive = try TestZipBuilder.make(
+                entries: names.map { TestZipBuilder.Entry($0, $0.hasSuffix("_big") ? Data() : payload) },
+                fileName: "AniPasscode-\(UUID().uuidString).passthm",
+                utf8Flag: utf8Flag
+            )
+            defer { try? FileManager.default.removeItem(at: archive) }
+
+            XCTAssertNoThrow(try ZipExtractor.validate(archive: archive, expectedExtension: "passthm"))
+            let destination = FileManager.default.temporaryDirectory.appendingPathComponent("cyrillic-\(UUID().uuidString)")
+            defer { try? FileManager.default.removeItem(at: destination) }
+            let result = try ZipExtractor.extract(archive: archive, to: destination, expectedExtension: "passthm")
+            XCTAssertEqual(result.entryNames, names)
+            for name in names where !name.hasSuffix("_big") {
+                XCTAssertEqual(try Data(contentsOf: destination.appendingPathComponent(name)), payload)
+            }
+        }
+    }
+
     private func makeArchive(
         payload: Data,
         fileName: String = "descriptor.txt",

@@ -24,11 +24,142 @@ final class PasscodeThemeInstallerTests: XCTestCase {
         XCTAssertFalse(PasscodeThemeInstaller.isPasscodeKeyCacheFile("PasscodeKey-en-0.png/child"))
     }
 
+    func testCyrillicAndSpacedArchiveImageNamesAreAccepted() {
+        let sampleNames = [
+            "ru-9-Ь Э Ю Я--white-bold.png",
+            "ru-2-А Б В Г--white-bold.png",
+            "ru-9-W X Y Z--white-bold.png",
+            "ru-5-М Н О П--white-bold.png",
+            "ru-0-+--white-bold.png"
+        ]
+
+        for name in sampleNames {
+            XCTAssertEqual(PasscodeThemeInstaller.targetFileName(forArchiveImage: name), "PasscodeKey-\(name)")
+            XCTAssertTrue(PasscodeThemeInstaller.isPasscodeKeyCacheFile("PasscodeKey-\(name)"))
+        }
+    }
+
     func testPasscodeTargetNameRejectsTraversalAndUnexpectedCharacters() {
         XCTAssertNil(PasscodeThemeInstaller.targetFileName(forArchiveImage: "../escape.png"))
         XCTAssertNil(PasscodeThemeInstaller.targetFileName(forArchiveImage: "en-1-😀.png"))
         XCTAssertNil(PasscodeThemeInstaller.targetFileName(forArchiveImage: "PasscodeKey-en-1.png"))
         XCTAssertNil(PasscodeThemeInstaller.targetFileName(forArchiveImage: "en-1.png/../../escape"))
+        XCTAssertNil(PasscodeThemeInstaller.targetFileName(forArchiveImage: "ru-1-А/Б.png"))
+        XCTAssertNil(PasscodeThemeInstaller.targetFileName(forArchiveImage: "ru-1-А..Б.png"))
+        XCTAssertNil(PasscodeThemeInstaller.targetFileName(forArchiveImage: "ru-1-А Б--white-bold.jpg"))
+        XCTAssertFalse(PasscodeThemeInstaller.isPasscodeKeyCacheFile("PasscodeKey-ru-1-А/Б.png"))
+        XCTAssertFalse(PasscodeThemeInstaller.isPasscodeKeyCacheFile("PasscodeKey-ru-1-А..Б.png"))
+    }
+
+    func testArchiveLocationAcceptsRootAndCustomPasscodeThemeLayouts() {
+        XCTAssertEqual(PasscodeThemeInstaller.archiveLocation(forRelativePath: "TelephonyUI-8/en-0---white.png")?.version, "8")
+        XCTAssertEqual(PasscodeThemeInstaller.archiveLocation(forRelativePath: "TelephonyUI-8/en-0---white.png")?.leaf, "en-0---white.png")
+        XCTAssertEqual(PasscodeThemeInstaller.archiveLocation(forRelativePath: "TelephonyUI-9/en-0---white.png")?.version, "9")
+        XCTAssertEqual(PasscodeThemeInstaller.archiveLocation(forRelativePath: "TelephonyUI-10/ru-2-А Б В Г--white-bold.png")?.version, "10")
+        XCTAssertEqual(PasscodeThemeInstaller.archiveLocation(forRelativePath: "TelephonyUI-10/ru-2-А Б В Г--white-bold.png")?.leaf, "ru-2-А Б В Г--white-bold.png")
+        XCTAssertEqual(PasscodeThemeInstaller.archiveLocation(forRelativePath: "CustomPasscodeTheme/TelephonyUI-8/en-0---white.png")?.version, "8")
+        XCTAssertEqual(PasscodeThemeInstaller.archiveLocation(forRelativePath: "CustomPasscodeTheme/TelephonyUI-10/_big")?.leaf, "_big")
+
+        XCTAssertNil(PasscodeThemeInstaller.archiveLocation(forRelativePath: "TelephonyUI-11/en-0---white.png"))
+        XCTAssertNil(PasscodeThemeInstaller.archiveLocation(forRelativePath: "TelephonyUI-80/en-0---white.png"))
+        XCTAssertNil(PasscodeThemeInstaller.archiveLocation(forRelativePath: "Other/TelephonyUI-8/en-0---white.png"))
+        XCTAssertNil(PasscodeThemeInstaller.archiveLocation(forRelativePath: "TelephonyUI-8/sub/en-0---white.png"))
+        XCTAssertNil(PasscodeThemeInstaller.archiveLocation(forRelativePath: "CustomPasscodeTheme/Other/en-0---white.png"))
+        XCTAssertNil(PasscodeThemeInstaller.archiveLocation(forRelativePath: "CustomPasscodeTheme/TelephonyUI-8/sub/en-0---white.png"))
+        XCTAssertNil(PasscodeThemeInstaller.archiveLocation(forRelativePath: "en-0---white.png"))
+    }
+
+    func testLoadPayloadAcceptsRealRootTelephonyUI8Layout() throws {
+        let png = TestZipBuilder.tinyPNG()
+        let archive = try TestZipBuilder.make(entries: [
+            TestZipBuilder.Entry("TelephonyUI-8/"),
+            TestZipBuilder.Entry("TelephonyUI-8/en-0---white.png", png),
+            TestZipBuilder.Entry("TelephonyUI-8/en-2-A B C--white.png", png),
+            TestZipBuilder.Entry("TelephonyUI-8/en-9-W X Y Z--white.png", png)
+        ], fileName: "tck-\(UUID().uuidString).passthm")
+        defer { try? FileManager.default.removeItem(at: archive) }
+
+        let payload = try PasscodeThemeInstaller().loadPayload(archive: archive)
+        XCTAssertEqual(payload.version, "8")
+        XCTAssertEqual(Set(payload.files.keys), [
+            "PasscodeKey-en-0---white.png",
+            "PasscodeKey-en-2-A B C--white.png",
+            "PasscodeKey-en-9-W X Y Z--white.png"
+        ])
+    }
+
+    func testLoadPayloadAcceptsRealTelephonyUI10LayoutWithCyrillicAndBigMarker() throws {
+        let png = TestZipBuilder.tinyPNG()
+        let archive = try TestZipBuilder.make(entries: [
+            TestZipBuilder.Entry("TelephonyUI-10/_big"),
+            TestZipBuilder.Entry("TelephonyUI-10/ru-9-Ь Э Ю Я--white-bold.png", png),
+            TestZipBuilder.Entry("TelephonyUI-10/ru-2-А Б В Г--white-bold.png", png),
+            TestZipBuilder.Entry("TelephonyUI-10/ru-9-W X Y Z--white-bold.png", png),
+            TestZipBuilder.Entry("__MACOSX/TelephonyUI-10/._ru-2-А Б В Г--white-bold.png", Data([1, 2, 3]))
+        ], fileName: "AniPasscode.passthm")
+        defer { try? FileManager.default.removeItem(at: archive) }
+
+        let payload = try PasscodeThemeInstaller().loadPayload(archive: archive)
+        XCTAssertEqual(payload.version, "10")
+        XCTAssertEqual(Set(payload.files.keys), [
+            "PasscodeKey-ru-9-Ь Э Ю Я--white-bold.png",
+            "PasscodeKey-ru-2-А Б В Г--white-bold.png",
+            "PasscodeKey-ru-9-W X Y Z--white-bold.png"
+        ])
+    }
+
+    func testLoadPayloadAcceptsCustomPasscodeThemeLayout() throws {
+        let png = TestZipBuilder.tinyPNG()
+        let archive = try TestZipBuilder.make(entries: [
+            TestZipBuilder.Entry("CustomPasscodeTheme/TelephonyUI-9/en-1---white-bold.png", png)
+        ])
+        defer { try? FileManager.default.removeItem(at: archive) }
+
+        let payload = try PasscodeThemeInstaller().loadPayload(archive: archive)
+        XCTAssertEqual(payload.version, "9")
+        XCTAssertEqual(Set(payload.files.keys), ["PasscodeKey-en-1---white-bold.png"])
+    }
+
+    func testLoadPayloadKeepsOneVersionRuleAndNamesOffendingEntry() throws {
+        let png = TestZipBuilder.tinyPNG()
+        let mixed = try TestZipBuilder.make(entries: [
+            TestZipBuilder.Entry("TelephonyUI-8/en-0---white.png", png),
+            TestZipBuilder.Entry("TelephonyUI-9/en-0---white.png", png)
+        ], fileName: "mixed.passthm")
+        defer { try? FileManager.default.removeItem(at: mixed) }
+        XCTAssertThrowsError(try PasscodeThemeInstaller().loadPayload(archive: mixed)) { error in
+            XCTAssertTrue(error.localizedDescription.contains("mixed.passthm"), error.localizedDescription)
+            XCTAssertTrue(error.localizedDescription.contains("одну версию"), error.localizedDescription)
+        }
+
+        let badEntry = try TestZipBuilder.make(entries: [
+            TestZipBuilder.Entry("TelephonyUI-8/en-0---white.png", png),
+            TestZipBuilder.Entry("Other/secret.png", png)
+        ], fileName: "bad-layout.passthm")
+        defer { try? FileManager.default.removeItem(at: badEntry) }
+        XCTAssertThrowsError(try PasscodeThemeInstaller().loadPayload(archive: badEntry)) { error in
+            XCTAssertTrue(error.localizedDescription.contains("bad-layout.passthm"), error.localizedDescription)
+            XCTAssertTrue(error.localizedDescription.contains("Other/secret.png"), error.localizedDescription)
+        }
+
+        let badName = try TestZipBuilder.make(entries: [
+            TestZipBuilder.Entry("TelephonyUI-10/ru-1-А/Б.png", png)
+        ], fileName: "bad-name.passthm")
+        defer { try? FileManager.default.removeItem(at: badName) }
+        XCTAssertThrowsError(try PasscodeThemeInstaller().loadPayload(archive: badName)) { error in
+            XCTAssertTrue(error.localizedDescription.contains("bad-name.passthm"), error.localizedDescription)
+            XCTAssertTrue(error.localizedDescription.contains("ru-1-А/Б.png"), error.localizedDescription)
+        }
+
+        let nonEmptyBig = try TestZipBuilder.make(entries: [
+            TestZipBuilder.Entry("TelephonyUI-10/_big", Data([1])),
+            TestZipBuilder.Entry("TelephonyUI-10/ru-1---white-bold.png", png)
+        ], fileName: "big.passthm")
+        defer { try? FileManager.default.removeItem(at: nonEmptyBig) }
+        XCTAssertThrowsError(try PasscodeThemeInstaller().loadPayload(archive: nonEmptyBig)) { error in
+            XCTAssertTrue(error.localizedDescription.contains("big.passthm"), error.localizedDescription)
+            XCTAssertTrue(error.localizedDescription.contains("TelephonyUI-10/_big"), error.localizedDescription)
+        }
     }
 
     func testResolvedPathMustMatchRequestedTelephonyUICacheDirectory() {
