@@ -1,0 +1,27 @@
+name: Apply Tweaks tab patch
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: arena/6ddd5f1a-nime
+          fetch-depth: 0
+      - name: Apply patch
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git apply --check .github/tweaks-tab.patch
+          git apply .github/tweaks-tab.patch
+          git add WallpaperSetter/ContentView.swift
+          if git diff --cached --quiet; then echo "already applied"; exit 0; fi
+          git commit -m "Add Tweaks tab entry to ContentView"
+          git push origin HEAD:arena/6ddd5f1a-nime
