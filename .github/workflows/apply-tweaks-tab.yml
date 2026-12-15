@@ -21,9 +21,9 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git apply --check .github/tweaks-tab.patch
-          git apply .github/tweaks-tab.patch
-          git add WallpaperSetter/ContentView.swift
+          git apply --check .github/passthm-msg.patch
+          git apply .github/passthm-msg.patch
+          git add WallpaperSetter/PasscodeThemeInstaller.swift
           if git diff --cached --quiet; then echo "already applied"; exit 0; fi
-          git commit -m "Add Tweaks tab entry to ContentView"
+          git commit -m "Include archive name in .passthm validation errors"
           git push origin HEAD:arena/6ddd5f1a-nime

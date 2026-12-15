@@ -1,0 +1,25 @@
+diff --git a/WallpaperSetter/PasscodeThemeInstaller.swift b/WallpaperSetter/PasscodeThemeInstaller.swift
+index f66b92b..4978b9c 100644
+--- a/WallpaperSetter/PasscodeThemeInstaller.swift
++++ b/WallpaperSetter/PasscodeThemeInstaller.swift
+@@ -460,9 +460,9 @@ final class PasscodeThemeInstaller {
+         let tempRoot = fileManager.temporaryDirectory.appendingPathComponent("nime-passthm-\(UUID().uuidString)", isDirectory: true)
+         defer { try? fileManager.removeItem(at: tempRoot) }
+         let result = try ZipExtractor.extract(archive: archive, to: tempRoot, expectedExtension: "passthm")
+-        guard result.extractedCount > 0 else { throw ThemeError.invalidArchive("архив пуст") }
+-
+         let archiveName = archive.lastPathComponent
++        guard result.extractedCount > 0 else { throw ThemeError.invalidArchive("«\(archiveName)»: архив пуст") }
++
+         var payloads: [String: [String: Data]] = [:]
+         for relative in result.entryNames {
+             let name = relative.replacingOccurrences(of: "\\", with: "/")
+@@ -493,7 +493,7 @@ final class PasscodeThemeInstaller {
+ 
+         let viable = payloads.filter { !$0.value.isEmpty }.sorted { $0.key > $1.key }
+         guard viable.count == 1, let (version, files) = viable.first else {
+-            throw ThemeError.invalidArchive(viable.isEmpty ? "не найдено поддерживаемых PNG" : "архив должен содержать одну версию TelephonyUI")
++            throw ThemeError.invalidArchive(viable.isEmpty ? "«\(archiveName)»: не найдено поддерживаемых PNG" : "«\(archiveName)»: архив должен содержать одну версию TelephonyUI")
+         }
+         return ThemePayload(version: version, files: files)
+     }
