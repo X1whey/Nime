@@ -422,7 +422,8 @@ final class WalletCardStore {
             let metaData: Data? = fileNames.contains("pass.json")
                 ? (try? Data(contentsOf: URL(fileURLWithPath: passDir + "/pass.json")))
                 : nil
-            let meta = metaData.map(Self.parsePassJSON) ?? ("", "", "", "")
+            let meta: (title: String, organization: String, network: String, passType: String) =
+                metaData.map(Self.parsePassJSON) ?? (title: "", organization: "", network: "", passType: "")
             let artName = Self.preferredArtNames.first(where: { fileNames.contains($0) })
                 ?? fileNames.sorted().first(where: { WalletArtwork.kind(forFileName: $0) != nil })
             let thumb = artName
