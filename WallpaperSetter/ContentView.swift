@@ -321,6 +321,7 @@ enum MainTab: Hashable {
     case passwords
     case settings
     case logs
+    case tweaks
 }
 
 private enum NIMEHapticEvent: Equatable {
@@ -465,6 +466,18 @@ struct ContentView: View {
                                 .accessibilityIdentifier("tab-logs")
                         }
                         .tag(MainTab.logs)
+
+                    TweaksView(
+                        topInset: floatingHeaderClearance,
+                        onOpenWallpapers: { selectedTab = .home },
+                        onOpenPasswords: { selectedTab = .passwords }
+                    )
+                        .modifier(TransparentTabPage())
+                        .tabItem {
+                            Label("Твики", systemImage: "wand.and.stars")
+                                .accessibilityIdentifier("tab-tweaks")
+                        }
+                        .tag(MainTab.tweaks)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color.clear)
