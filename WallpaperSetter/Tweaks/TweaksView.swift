@@ -144,6 +144,7 @@ struct TweaksView: View {
     @EnvironmentObject private var themeManager: ThemeManager
     @Environment(\.colorScheme) private var colorScheme
     @StateObject private var wallet = WalletTweaksModel()
+    @StateObject private var statusBar = StatusBarTweaksModel()
     @ObservedObject private var operationLog = TweakOperationLog.shared
     @State private var editingCard: WalletCard?
     @State private var showRestoreAllConfirmation = false
@@ -158,10 +159,7 @@ struct TweaksView: View {
                 pageTitle
                 mainSection
                 walletSection
-                soonSection(title: "Статус-бар", symbol: "antenna.radiowaves.left.and.right",
-                            info: TweakCatalog.statusBarInfo, rowTitle: "Настройка статус-бара",
-                            rowSubtitle: "Оператор, сеть, сигнал, батарея, часы и скрытие значков",
-                            rowSymbol: "wifi", id: "statusbar")
+                StatusBarSectionView(model: statusBar)
                 soonSection(title: "Иконки", symbol: "app.badge",
                             info: TweakCatalog.iconsInfo, rowTitle: "Иконки приложений",
                             rowSubtitle: "Своя картинка вместо значка на домашнем экране",

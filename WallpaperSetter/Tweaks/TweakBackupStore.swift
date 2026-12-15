@@ -232,6 +232,24 @@ final class TweakBackupStore {
         try entries(tweakID: tweakID, itemID: itemID).first { $0.targetPath == targetPath }
     }
 
+    /// Returns the saved original bytes for one target, or nil when the target did not exist before the change.
+    func originalData(tweakID: String, itemID: String, targetPath: String) throws -> Data? {
+        let directory = try itemDirectory(tweakID: tweakID, itemID: itemID)
+        guard let manifest = try loadManifest(at: directory),
+              let entry = manifest.entries.first(where: { $0.targetPath == targetPath }) else {
+            return nil
+        }
+        guard entry.existed else { return nil }
+        guard let name = entry.originalFile, !name.contains("/"), !name.contains("..") else {
+            throw TweakBackupError.corruptManifest(manifestURL(in: directory).path)
+        }
+        let source = filesDirectory(in: directory).appendingPathComponent(name, isDirectory: false)
+        guard let data = try? Data(contentsOf: source) else {
+            throw TweakBackupError.missingBackupFile(name)
+        }
+        return data
+    }
+
     /// Saves the original bytes once per target path. Later calls for the same target do nothing,
     /// so earlier originals are never replaced by already-modified data.
     func captureIfNeeded(tweakID: String, itemID: String, targetPath: String, original: Data?) throws {

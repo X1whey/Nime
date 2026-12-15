@@ -45,12 +45,129 @@ enum TweakCatalog {
     static let statusBarInfo = TweakInfo(
         id: "section-statusbar",
         title: "Статус-бар",
-        whatItDoes: "Позволит менять имя оператора, тип сети, уровень сигнала, Wi‑Fi, процент батареи и текст часов, а также скрывать значки VPN, геолокации, блокировки поворота, будильника, тихого режима, Focus и Bluetooth.",
-        whatChanges: "Записи попадут в файл переопределений статус-бара SpringBoard. После изменения нужен респринг.",
-        supportedVersions: "Планируется для iOS 15.0–27.3 RC при рабочем Hotd0g; точный формат зависит от версии iOS.",
+        whatItDoes: "Меняет отдельные части статус-бара без инъекций: текст оператора, тип сети (4G/LTE/5G), числовой уровень сотового сигнала и скрытие некоторых значков. Для каждого пункта есть свой выключатель и возврат.",
+        whatChanges: "NIME пишет файл переопределений SpringBoard: на iOS 16–26 это /var/mobile/Library/SpringBoard/statusBarOverrides (бинарная структура), на iOS 27+ — StatusBarOverrides.archive (бинарный plist). Файлы /System, Keychain, TCC, Health, MobileGestalt и Dynamic Island не затрагиваются. Перед первой записью оригинал сохраняется в хранилище NIME.",
+        supportedVersions: "iOS 16–26 — основной классический формат; iOS 27+ — архивный plist с ограниченным набором пунктов. Нужен рабочий Hotd0g. На iOS 15 раздел недоступен.",
         risk: .medium,
-        howToUndo: "Функция пока не добавлена. Когда появится, NIME сохранит оригинал файла и добавит кнопку возврата."
+        howToUndo: "Выключи отдельный переключатель или нажми «Вернуть» у пункта — он перестанет действовать, остальные останутся. Кнопка «Вернуть всё» запишет сохранённый оригинал файла байт в байт (или удалит файл, если его не было). После возврата нужен respring."
     )
+
+    static func statusBarFeatureInfo(_ feature: StatusBarFeature, iosMajor: Int) -> TweakInfo {
+        let supported = StatusBarAvailability.isSupported(feature, iosMajor: iosMajor)
+        let reason = StatusBarAvailability.unsupportedReason(feature, iosMajor: iosMajor)
+        switch feature {
+        case .carrier:
+            return TweakInfo(
+                id: "status-carrier",
+                title: "Своё имя оператора",
+                whatItDoes: "Показывает твой текст вместо названия сотового оператора в статус-баре.",
+                whatChanges: "В файле переопределений заполняются строки serviceString и serviceCrossfadeString. Название оператора в настройках SIM и тариф не меняются.",
+                supportedVersions: supported ? "iOS 16–27+ при рабочем Hotd0g: классическая структура на iOS 16–26 и архив iOS 27+." : reason,
+                risk: .low,
+                howToUndo: "Нажми «Вернуть» у пункта или очисти текст и примени: переопределение имени оператора снимется, остальные пункты останутся."
+            )
+        case .networkType:
+            return TweakInfo(
+                id: "status-network-type",
+                title: "Тип сети (4G / LTE / 5G)",
+                whatItDoes: "Меняет подпись типа мобильной сети в статус-баре, например показывает 4G вместо LTE, если сеть это поддерживает.",
+                whatChanges: "В переопределении задаётся dataNetworkType (5 — 4G, 6 — LTE, 10 — 5G). Скорость интернета и реальный тип соединения не меняются, меняется только подпись.",
+                supportedVersions: supported ? "iOS 16–27+ при рабочем Hotd0g. На iOS 27+ подпись задаётся в архивном plist." : reason,
+                risk: .low,
+                howToUndo: "Выбери «Вернуть» в меню типа сети: подпись снова будет определять система."
+            )
+        case .numericSignal:
+            return TweakInfo(
+                id: "status-numeric-signal",
+                title: "Уровень сигнала цифрами",
+                whatItDoes: "Просит SpringBoard показывать числовое (сырое) значение сотового сигнала вместо обычной шкалы из палочек или вместе с ней, если система это поддерживает.",
+                whatChanges: "В переопределении включается displayRawGSMSignal и overrideDisplayRawGSMSignal. Это не точный dBm-график: iOS показывает своё сырое значение сигнала, и оно обновляется системой.",
+                supportedVersions: supported ? "iOS 16–26 при рабочем Hotd0g. На iOS 27+ не поддерживается без инъекции." : reason,
+                risk: .low,
+                howToUndo: "Выключи переключатель или нажми «Вернуть»: снова показывается обычная шкала сигнала."
+            )
+        case .wifiSpeed:
+            return TweakInfo(
+                id: "status-wifi-speed",
+                title: "Скорость Wi-Fi в реальном времени",
+                whatItDoes: "Показывал бы текущую скорость Wi-Fi (Мбит/с) в статус-баре.",
+                whatChanges: "Пункт отключён и ничего не меняет: без инъекции в SpringBoard нельзя обновлять скорость каждую секунду через файл переопределений.",
+                supportedVersions: reason,
+                risk: .low,
+                howToUndo: "Ничего возвращать не нужно: пункт не изменяет файлы."
+            )
+        case .hideWiFi:
+            return TweakInfo(
+                id: "status-hide-wifi",
+                title: "Скрыть значок Wi-Fi",
+                whatItDoes: "Убирает значок Wi-Fi из статус-бара. Wi-Fi при этом продолжает работать.",
+                whatChanges: "В классическом переопределении отключается элемент статус-бара с индексом 9 (индикатор сети Wi-Fi). Сам Wi-Fi не выключается.",
+                supportedVersions: supported ? "iOS 16–26 при рабочем Hotd0g. На iOS 27+ не поддерживается через архив." : reason,
+                risk: .low,
+                howToUndo: "Выключи переключатель или нажми «Вернуть»: значок Wi-Fi снова появится."
+            )
+        case .batteryPercent:
+            return TweakInfo(
+                id: "status-battery-percent",
+                title: "Процент заряда рядом с батареей",
+                whatItDoes: "Показывал бы живой процент заряда рядом со значком батареи.",
+                whatChanges: "Пункт отключён и ничего не меняет: файл переопределений умеет задать только фиксированное число или строку, а не живой заряд. В настройках iOS «Аккумулятор → Процент заряда» процент уже показывается внутри значка.",
+                supportedVersions: reason,
+                risk: .low,
+                howToUndo: "Ничего возвращать не нужно: пункт не изменяет файлы."
+            )
+        case .clockSeconds:
+            return TweakInfo(
+                id: "status-clock-seconds",
+                title: "Секунды в часах",
+                whatItDoes: "Показывал бы секунды в часах статус-бара.",
+                whatChanges: "Пункт отключён и ничего не меняет: переопределение статус-бара может подставить только статичную строку времени, которая не будет тикать. Настоящие секунды требуют инъекции в SpringBoard.",
+                supportedVersions: reason,
+                risk: .low,
+                howToUndo: "Ничего возвращать не нужно: пункт не изменяет файлы."
+            )
+        case .hideBattery:
+            return TweakInfo(
+                id: "status-hide-battery",
+                title: "Скрыть значок батареи",
+                whatItDoes: "Убирает значок батареи из статус-бара. Заряд и работа телефона не меняются.",
+                whatChanges: "В классическом переопределении отключается элемент статус-бара с индексом 12 (основная батарея).",
+                supportedVersions: supported ? "iOS 16–26 при рабочем Hotd0g. На iOS 27+ не поддерживается через архив." : reason,
+                risk: .low,
+                howToUndo: "Выключи переключатель или нажми «Вернуть»: значок батареи вернётся."
+            )
+        case .hideBluetooth:
+            return TweakInfo(
+                id: "status-hide-bluetooth",
+                title: "Скрыть значок Bluetooth",
+                whatItDoes: "Убирает значок Bluetooth из статус-бара. Bluetooth продолжает работать.",
+                whatChanges: "На iOS 16–26 отключается элемент статус-бара с индексом 16. На iOS 27+ в архив записывается отключённая запись bluetoothEntry.",
+                supportedVersions: supported ? "iOS 16–27+ при рабочем Hotd0g." : reason,
+                risk: .low,
+                howToUndo: "Выключи переключатель или нажми «Вернуть»: значок Bluetooth снова появится, когда он включён."
+            )
+        case .hideSignal:
+            return TweakInfo(
+                id: "status-hide-signal",
+                title: "Скрыть индикатор сигнала",
+                whatItDoes: "Убирает шкалу сотового сигнала из статус-бара. Связь и звонки работают как обычно.",
+                whatChanges: "В классическом переопределении отключается элемент статус-бара с индексом 4 (шкала сотового сигнала). Имя оператора остаётся.",
+                supportedVersions: supported ? "iOS 16–26 при рабочем Hotd0g. На iOS 27+ не поддерживается через архив." : reason,
+                risk: .low,
+                howToUndo: "Выключи переключатель или нажми «Вернуть»: шкала сигнала вернётся."
+            )
+        case .hideFocus:
+            return TweakInfo(
+                id: "status-hide-focus",
+                title: "Скрыть значок оповещений (Focus)",
+                whatItDoes: "Убирает из статус-бара значок режима фокусировки / «Не беспокоить». На iPhone это и есть значок оповещений в статус-баре; отдельного общего значка уведомлений там нет.",
+                whatChanges: "На iOS 16–26 отключается элемент статус-бара с индексом 2 (Quiet Mode / Focus). На iOS 27+ в архив записывается отключённая запись quietModeEntry.",
+                supportedVersions: supported ? "iOS 16–27+ при рабочем Hotd0g." : reason,
+                risk: .low,
+                howToUndo: "Выключи переключатель или нажми «Вернуть»: значок Focus снова появится."
+            )
+        }
+    }
 
     static let iconsInfo = TweakInfo(
         id: "section-icons",
