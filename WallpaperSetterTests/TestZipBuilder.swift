@@ -51,7 +51,7 @@ enum TestZipBuilder {
             append32(UInt32(entry.data.count), to: &directory)
             append16(UInt16(name.count), to: &directory)
             append16(0, to: &directory); append16(0, to: &directory); append16(0, to: &directory)
-            append16(0, to: &directory); append16(0, to: &directory)
+            append16(0, to: &directory)
             append32(0, to: &directory)
             append32(offset, to: &directory)
             directory.append(name)
