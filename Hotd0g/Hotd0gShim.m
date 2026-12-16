@@ -1159,13 +1159,22 @@ static BOOL FPCarrier(NSData **outBM, NSString **outBlob, NSString **outDomain) 
         NSFileManager *fm = [NSFileManager defaultManager];
         NSArray *docDirs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES);
         if (docDirs.count) {
+            // WQFiles bookmarks its own Documents folder itself (shared in
+            // Files via UIFileSharingEnabled). A child folder often has no
+            // FileProvider identifier, so try the root first, then mounted.
+            [candidates addObject:@{ @"source": @"own-documents-root", @"path": docDirs[0] }];
             NSString *mounted = [docDirs[0] stringByAppendingPathComponent:@"mounted"];
             [fm createDirectoryAtPath:mounted withIntermediateDirectories:YES attributes:nil error:nil];
-            [candidates addObject:@{ @"source": @"own-documents", @"path": mounted }];
+            [candidates addObject:@{ @"source": @"own-documents-mounted", @"path": mounted }];
         }
         NSData *savedBM = [[NSUserDefaults standardUserDefaults] dataForKey:@"Hotd0gCarrierBookmark.v1"];
         if (savedBM.length) {
             [candidates addObject:@{ @"source": @"saved-bookmark", @"bookmark": savedBM }];
+        }
+        NSArray *mobileDocs = [fm contentsOfDirectoryAtPath:@"/private/var/mobile/Library/Mobile Documents" error:nil];
+        for (NSString *child in [mobileDocs sortedArrayUsingSelector:@selector(compare:)]) {
+            if ([child hasPrefix:@"."]) continue;
+            [candidates addObject:@{ @"source": @"mobile-documents-child", @"path": [@"/private/var/mobile/Library/Mobile Documents" stringByAppendingPathComponent:child] }];
         }
         [candidates addObject:@{ @"source": @"mobile-documents-cloud", @"path": @"/private/var/mobile/Library/Mobile Documents/com~apple~CloudDocs" }];
         NSString *appGroupPath = nil;
@@ -1197,18 +1206,32 @@ static BOOL FPCarrier(NSData **outBM, NSString **outBlob, NSString **outDomain) 
             } else {
                 NSData *rec = BMRecordFor(b, 0x2070, NULL);
                 NSString *fpid = rec ? [[NSString alloc] initWithData:rec encoding:NSUTF8StringEncoding] : nil;
-                NSArray *p = fpid ? [fpid componentsSeparatedByString:@"/"] : @[];
-                // LocalStorage identifiers have an empty domain: fp:/<blob>/com.apple.FileProvider.LocalStorage//fid=<n>. Only the blob must be present.
-                if (p.count >= 4 && [p[1] length]) {
-                    bm = b; blob = p[1]; dom = p[3];
+                // WQFiles: the blob is base64 and may contain "/", so split at
+                // the provider ("/com."), never on the second "/". Naive
+                // splitting truncated the blob and broke every forged fpid.
+                NSString *rawBlob = nil;
+                if ([fpid hasPrefix:@"fp:/"] && fpid.length > 4) {
+                    NSRange provRange = [fpid rangeOfString:@"/com." options:0 range:NSMakeRange(4, fpid.length - 4)];
+                    if (provRange.location != NSNotFound && provRange.location > 4) {
+                        rawBlob = [fpid substringWithRange:NSMakeRange(4, provRange.location - 4)];
+                    }
+                }
+                if (!rawBlob.length && [fpid hasPrefix:@"fp:/"]) {
+                    NSArray *p = [fpid componentsSeparatedByString:@"/"];
+                    if (p.count >= 2 && [p[1] length]) rawBlob = p[1];
+                }
+                if (!fpid.length) {
+                    L(@"carrier source=%@ fpid=no bytes=%lu result=skip reason=no-fpid", source, (unsigned long)b.length);
+                } else if (rawBlob.length) {
+                    bm = b; blob = rawBlob; dom = @"";
                     gCarrierSource = source;
                     gCarrierReady = YES;
                     [[NSUserDefaults standardUserDefaults] setObject:bm forKey:@"Hotd0gCarrierBookmark.v1"];
-                    L(@"carrier source=%@ fpid=yes bytes=%lu blob=%lu domain=%@ result=ok", source, (unsigned long)bm.length, (unsigned long)blob.length, dom.length ? dom : @"empty");
-                    L(@"carrier blob=%@ domain=%@", blob, dom);
+                    L(@"carrier source=%@ fpid=yes bytes=%lu blob=%lu domain=empty result=ok", source, (unsigned long)bm.length, (unsigned long)blob.length);
+                    L(@"carrier fpid=%@", fpid);
                     L(@"carrier stage=resolved result=ok");
                 } else {
-                    L(@"carrier source=%@ fpid=no bytes=%lu result=skip reason=no-fpid", source, (unsigned long)b.length);
+                    L(@"carrier source=%@ fpid=no bytes=%lu result=skip reason=no-fpid fpid=%@", source, (unsigned long)b.length, fpid);
                 }
             }
             NSNumber *handle = carrierGrant[@"handle"];
@@ -1411,7 +1434,12 @@ static unsigned long long ResolveInodeByWalk(NSString *path, NSString **outStage
         for (NSString *boot in @[@"/private/var/mobile", @"/private/var"]) {
             if (![path isEqualToString:boot] &&
                 ![path hasPrefix:[boot stringByAppendingString:@"/"]]) continue;
-            for (unsigned long long i = 1; i <= 300; i++) {
+            CFAbsoluteTime bootDeadline = CFAbsoluteTimeGetCurrent() + 8.0;
+            for (unsigned long long i = 1; i <= 512; i++) {
+                if (CFAbsoluteTimeGetCurrent() > bootDeadline) {
+                    L(@"LocalStorage/fid walk stage=anchor-budget timeout=8s inode=%llu", i);
+                    break;
+                }
                 NSDictionary *r = GrantFid(i);
                 BOOL match = [r[@"state"] isEqualToString:@"granted"] &&
                     [NormalizedPrivatePath([r[@"path"] stringByStandardizingPath]) isEqualToString:boot];
