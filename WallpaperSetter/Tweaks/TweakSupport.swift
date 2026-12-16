@@ -153,7 +153,7 @@ struct TweakHelpButton: View {
                 }
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(NIMEPressButtonStyle(scale: 0.9))
         .accessibilityLabel("Подробнее: \(info.title)")
         .accessibilityIdentifier("tweak-help-\(info.id)")
         .sheet(isPresented: $showHelp) {

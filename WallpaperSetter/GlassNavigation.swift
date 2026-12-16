@@ -37,7 +37,8 @@ struct GlassNavigation: View {
                                 .frame(width: 34, height: 34)
                                 .adaptiveInteractiveGlass(in: Circle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(NIMEPressButtonStyle(scale: 0.92))
+                        .transition(.scale(scale: 0.86).combined(with: .opacity))
                         .accessibilityLabel(L("Назад", "Back"))
                         .accessibilityIdentifier("navigation-back-button")
                     }
@@ -45,6 +46,7 @@ struct GlassNavigation: View {
                     Spacer(minLength: 4)
                     statusIndicator
                 }
+                .animation(NIMEAnimation.navigation(reduceMotion: reduceMotion), value: onBack != nil)
             }
         }
         .padding(.horizontal, 12)

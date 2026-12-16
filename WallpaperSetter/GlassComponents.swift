@@ -12,6 +12,33 @@ enum NIMEAnimation {
         if #available(iOS 17.0, *) { return .smooth(duration: baseDuration) }
         return .easeInOut(duration: baseDuration)
     }
+
+    static func navigation(reduceMotion: Bool) -> Animation? {
+        reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.86)
+    }
+
+    static func tab(reduceMotion: Bool) -> Animation? {
+        guard !reduceMotion else { return nil }
+        if #available(iOS 17.0, *) { return .snappy(duration: 0.28, extraBounce: 0.04) }
+        return .easeInOut(duration: 0.26)
+    }
+
+    static func press(reduceMotion: Bool) -> Animation? {
+        reduceMotion ? nil : .spring(response: 0.24, dampingFraction: 0.72)
+    }
+}
+
+/// Subtle native SwiftUI press feedback for plain custom buttons.
+struct NIMEPressButtonStyle: ButtonStyle {
+    var scale: CGFloat = 0.96
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reduceMotion ? scale : 1)
+            .opacity(configuration.isPressed ? 0.88 : 1)
+            .animation(NIMEAnimation.press(reduceMotion: reduceMotion), value: configuration.isPressed)
+    }
 }
 
 private struct NIMEScaledFont: ViewModifier {
