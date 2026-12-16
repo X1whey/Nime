@@ -148,7 +148,6 @@ struct TweaksView: View {
     @StateObject private var respring = RespringModel()
     @ObservedObject private var operationLog = TweakOperationLog.shared
     @State private var editingCard: WalletCard?
-    @State private var showRestoreAllConfirmation = false
     @State private var showLogClearConfirmation = false
 
     private var accentColor: Color { themeManager.accentColor }
@@ -201,14 +200,6 @@ struct TweaksView: View {
         .sheet(item: $editingCard) { card in
             WalletEditorView(card: card, model: wallet)
                 .environmentObject(themeManager)
-        }
-        .confirmationDialog(L("Вернуть все карты Wallet?","Restore all Wallet cards?"), isPresented: $showRestoreAllConfirmation, titleVisibility: .visible) {
-            Button(L("Вернуть все карты","Restore all cards"), role: .destructive) {
-                wallet.restoreAll()
-            }
-            Button(L("Отмена","Cancel"), role: .cancel) { }
-        } message: {
-            Text(L("NIME запишет обратно все сохранённые оригиналы обложек и вернёт кэш карт. Баланс и данные карт не меняются.","NIME writes back all saved original artwork and restores the card cache. Balances and card data stay unchanged."))
         }
         .confirmationDialog(L("Точно перезапустить?","Restart now?"), isPresented: $respring.showConfirmation, titleVisibility: .visible) {
             Button(L("Перезапустить","Restart"), role: .destructive) {
@@ -309,34 +300,19 @@ struct TweaksView: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.bottom, 10)
-                HStack(spacing: 10) {
-                    GlassButton(prominent: true) {
-                        wallet.loadCards()
-                    } label: {
-                        HStack(spacing: 8) {
-                            if wallet.busy { ProgressView().tint(.white) }
-                            else { Image(systemName: "magnifyingglass") }
-                            Text(wallet.busy ? (wallet.busyTitle.isEmpty ? L("Работаю…","Working…") : wallet.busyTitle) : (wallet.cards.isEmpty ? L("Найти карты Wallet","Find Wallet cards") : L("Обновить список","Refresh list")))
-                                .nimeFont(size: 12, weight: .semibold, design: .rounded)
-                        }
-                        .frame(maxWidth: .infinity, minHeight: 46)
+                GlassButton(prominent: true) {
+                    wallet.loadCards()
+                } label: {
+                    HStack(spacing: 8) {
+                        if wallet.busy { ProgressView().tint(.white) }
+                        else { Image(systemName: "magnifyingglass") }
+                        Text(wallet.busy ? (wallet.busyTitle.isEmpty ? L("Работаю…","Working…") : wallet.busyTitle) : (wallet.cards.isEmpty ? L("Найти карты Wallet","Find Wallet cards") : L("Обновить список","Refresh list")))
+                            .nimeFont(size: 12, weight: .semibold, design: .rounded)
                     }
-                    .disabled(wallet.busy)
-                    .accessibilityIdentifier("wallet-scan-button")
-
-                    if wallet.hasAnyBackup {
-                        GlassButton {
-                            showRestoreAllConfirmation = true
-                        } label: {
-                            Label(L("Вернуть все","Restore all"), systemImage: "arrow.uturn.backward")
-                                .nimeFont(size: 11, weight: .semibold, design: .rounded)
-                                .padding(.horizontal, 4)
-                                .padding(.vertical, 8)
-                        }
-                        .disabled(wallet.busy)
-                        .accessibilityIdentifier("wallet-restore-all-button")
-                    }
+                    .frame(maxWidth: .infinity, minHeight: 46)
                 }
+                .disabled(wallet.busy)
+                .accessibilityIdentifier("wallet-scan-button")
 
                 if let message = wallet.message, !message.isEmpty {
                     Text(message)
@@ -658,7 +634,7 @@ struct WalletEditorView: View {
             .frame(maxWidth: .infinity, alignment: .center)
         }
         .nimeTransparentScrollSurface()
-        .background(ThemeBackground(theme: themeManager.theme, accent: themeManager.accentColor).ignoresSafeArea())
+        .background(ThemeBackground(accent: themeManager.accentColor).ignoresSafeArea())
         .accessibilityIdentifier("wallet-editor-scroll-view")
         .sheet(isPresented: $showPhotoPicker) {
             PhotoPicker { image in
