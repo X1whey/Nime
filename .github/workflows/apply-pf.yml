@@ -1,0 +1,22 @@
+name: Apply passcode filename fix
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - run: |
+          set -e
+          python3 .github/apply_pf.py
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add WallpaperSetter/PasscodeThemeInstaller.swift WallpaperSetterTests/PasscodeThemeInstallerTests.swift
+          if git diff --cached --quiet; then echo already; exit 0; fi
+          git commit -m "passcode: use real TelephonyUI key names and overwrite only existing files"
+          git push origin HEAD:main
