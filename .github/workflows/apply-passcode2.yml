@@ -11,6 +11,7 @@ jobs:
       - name: apply
         run: |
           set -e
+          printf '\n' >> .github/patches/passcode2.patch
           git apply .github/patches/passcode2.patch
           git config user.name "Codebuff"
           git config user.email "noreply@codebuff.com"
