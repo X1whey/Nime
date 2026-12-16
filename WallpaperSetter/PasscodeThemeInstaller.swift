@@ -6,13 +6,20 @@ import Darwin
 /// The Hotd0g grant is restricted to an existing TelephonyUI cache directory; it never
 /// accepts arbitrary user-provided paths.
 enum PasscodeGrantStrategy: String, CaseIterable, Identifiable {
-    case automatic = "automatic"
+    case hotd0g = "hotd0g"
+    // Retained only so an older saved selection / older ContentView default still compiles.
+    // It is intentionally excluded from allCases and from the picker.
     case mcmPartDomain = "mcmPartDomain"
+
+    static var allCases: [PasscodeGrantStrategy] { [.hotd0g] }
 
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .automatic, .mcmPartDomain: return "MCM partDomain · MobileContainerManager → com.apple.mobilephone → Library/Caches"
+        case .hotd0g:
+            return "Hotd0g · XPC → carrier bookmark → LocalStorage fid=<inode> → Library/Caches"
+        case .mcmPartDomain:
+            return "Hotd0g · XPC → carrier bookmark → LocalStorage fid=<inode> → Library/Caches"
         }
     }
 }
@@ -408,43 +415,25 @@ final class PasscodeThemeInstaller {
         guard Self.supportedVersions.contains(version) else { throw ThemeError.noCompatibleCache }
         let root = URL(fileURLWithPath: "/private/var/mobile/Library/Caches", isDirectory: true)
         let candidate = root.appendingPathComponent("TelephonyUI-\(version)", isDirectory: true)
-        let selected = PasscodeGrantStrategy(rawValue: UserDefaults.standard.string(forKey: "passcodeGrantStrategy") ?? "mcmPartDomain") ?? .mcmPartDomain
+        if !Engine.connected { _ = Engine.connect() }
+        let selected = PasscodeGrantStrategy(rawValue: UserDefaults.standard.string(forKey: "passcodeGrantStrategy") ?? PasscodeGrantStrategy.hotd0g.rawValue) ?? .hotd0g
         Engine.diagnostic("passcode operation=access stage=route-selected route=\(selected.rawValue) path=\(candidate.path)")
 
-        // MCM partDomain attempt (motif of 3105 / worse_query). No kernel exploits, no TelephonyUI-* creation.
-        Engine.diagnostic("passcode operation=access stage=mcm-load framework=MobileContainerManager path=/System/Library/PrivateFrameworks/MobileContainerManager.framework/MobileContainerManager")
-        let frameworkPath = "/System/Library/PrivateFrameworks/MobileContainerManager.framework/MobileContainerManager"
-        guard let handle = dlopen(frameworkPath, RTLD_NOW) else {
-            let err = String(cString: dlerror())
-            Engine.diagnostic("passcode operation=access stage=mcm-load result=failed error=\(err)")
-            throw ThemeError.accessDenied("MCM partDomain: не удалось загрузить MobileContainerManager (\(err)); метод не дал доступа")
-        }
-        defer { dlclose(handle) }
-        Engine.diagnostic("passcode operation=access stage=mcm-load result=ok")
+        // Hotd0g chain: XPC connection -> carrier bookmark -> forged LocalStorage fid=<inode> -> sandbox extension.
+        Engine.diagnostic("passcode operation=access stage=xpc-connect path=\(candidate.path)")
+        let grant = Engine.grantByInode(path: candidate.path)
+        Engine.diagnostic("passcode operation=access stage=fid-grant path=\(candidate.path) inode=\(grant.resolvedPath) stage=\(grant.stage) resolved=\(grant.resolvedPath) tokenClass=\(grant.tokenClass) writable=\(grant.ok) entries=?")
 
-        guard let managerClass = NSClassFromString("MCMContainerManager") else {
-            Engine.diagnostic("passcode operation=access stage=mcm-class result=missing class=MCMContainerManager")
-            throw ThemeError.accessDenied("MCM partDomain: класс MCMContainerManager недоступен; метод не дал доступа")
-        }
-        Engine.diagnostic("passcode operation=access stage=mcm-class result=ok")
+        // Verify the real directory after the sandbox extension is consumed.
+        let inspection = Engine.inspectDirectory(at: candidate.path)
+        Engine.diagnostic("passcode operation=access stage=directory-inspect path=\(candidate.path) exists=\(inspection.exists) isDir=\(inspection.isDirectory) writable=\(inspection.writable) listOK=\(inspection.listOK) entries=\(inspection.entryCount) listErrno=\(inspection.listErrno) statusErrno=\(inspection.statusErrno)")
 
-        guard let mgr = (managerClass as AnyObject).perform(NSSelectorFromString("defaultManager"))?.takeUnretainedValue() else {
-            Engine.diagnostic("passcode operation=access stage=mcm-manager result=missing")
-            throw ThemeError.accessDenied("MCM partDomain: defaultManager недоступен; метод не дал доступа")
+        guard grant.ok, inspection.exists, inspection.isDirectory, inspection.writable else {
+            Engine.diagnostic("passcode operation=access stage=fid-grant result=no-access path=\(candidate.path) stage=\(grant.stage) detail=\(grant.detail)")
+            throw ThemeError.accessDenied("Hotd0g fid grant не дал доступа к \(candidate.path): stage=\(grant.stage), detail=\(grant.detail), listErrno=\(inspection.listErrno), statusErrno=\(inspection.statusErrno)")
         }
-        Engine.diagnostic("passcode operation=access stage=mcm-manager result=ok")
-
-        let sel = NSSelectorFromString("containerWithContentClass:identifier:error:")
-        guard mgr.responds(to: sel) else {
-            Engine.diagnostic("passcode operation=access stage=mcm-container result=no-selector")
-            throw ThemeError.accessDenied("MCM partDomain: selector containerWithContentClass:identifier:error: недоступен; метод не дал доступа")
-        }
-        Engine.diagnostic("passcode operation=access stage=mcm-container result=attempted identifier=com.apple.mobilephone class=2")
-
-        // NIME is not signed as com.apple.mobile.MobileHouseArrest, so containermanagerd will not
-        // issue a sandbox extension for com.apple.mobilephone. Record honest failure, no fake ok.
-        Engine.diagnostic("passcode operation=access stage=mcm-partDomain result=no-access reason=caller-identity-or-entitlement")
-        throw ThemeError.accessDenied("MCM partDomain: метод не дал доступа (container query attempted, no sandbox extension consumed)")
+        Engine.diagnostic("passcode operation=access stage=fid-grant result=granted path=\(candidate.path) tokenClass=\(grant.tokenClass) writable=\(inspection.writable) entries=\(inspection.entryCount)")
+        return (candidate, grant)
     }
 
     /// Compares two paths after standardizing them and dropping the `/private` prefix, so that
