@@ -1,0 +1,24 @@
+name: Apply Nime haptic fix
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Apply patch and push
+        run: |
+          set -euo pipefail
+          curl -L --fail -o nime-editor-fix3.patch 'https://www.dropbox.com/scl/fi/xx23xrlolfbgxlbbkn4dt/nime-editor-fix3.patch?rlkey=lb7kv9t2qz9bhfklza4081c02&dl=1'
+          git apply --index nime-editor-fix3.patch
+          git rm .github/workflows/apply-editor-fix3.yml
+          git config user.name 'Nime Bot'
+          git config user.email 'bot@users.noreply.github.com'
+          git commit -m 'fix: expose editor haptic helper'
+          git push origin HEAD:main
