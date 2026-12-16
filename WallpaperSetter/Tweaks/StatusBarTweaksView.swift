@@ -122,7 +122,6 @@ struct StatusBarSectionView: View {
     @EnvironmentObject private var themeManager: ThemeManager
     @Environment(\.colorScheme) private var colorScheme
     @State private var carrierDraft = ""
-    @State private var showRevertAllConfirmation = false
 
     private var accentColor: Color { themeManager.accentColor }
     private var readableAccentText: Color { NIMEReadableTextColor.foreground(for: colorScheme) }
@@ -187,14 +186,6 @@ struct StatusBarSectionView: View {
             }
         }
         .accessibilityIdentifier("tweak-section-statusbar")
-        .confirmationDialog(L("Вернуть оригинал статус-бара?","Restore original status bar?"), isPresented: $showRevertAllConfirmation, titleVisibility: .visible) {
-            Button(L("Вернуть всё","Restore all"), role: .destructive) {
-                model.revertAll()
-            }
-            Button(L("Отмена","Cancel"), role: .cancel) { }
-        } message: {
-            Text(L("NIME запишет сохранённый оригинал файла переопределений обратно (или удалит файл, если его не было) и проверит запись.","NIME writes the saved original overrides file back (or removes it if it did not exist) and verifies the write."))
-        }
         .onAppear {
             model.load()
             carrierDraft = model.settings.carrier ?? ""
@@ -222,12 +213,6 @@ struct StatusBarSectionView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
-            if model.hasChanges && !model.busy {
-                smallButton(L("Вернуть всё","Restore all"), destructive: true) {
-                    showRevertAllConfirmation = true
-                }
-                .accessibilityIdentifier("statusbar-revert-all-button")
-            }
         }
         .padding(.bottom, 8)
     }
