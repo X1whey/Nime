@@ -48,6 +48,7 @@ BOOL hd_open_posterboard(void);
 
 NSDictionary *hd_fid_grant(NSString *path);     // LocalStorage route, fid=<inode>
 NSDictionary *hd_photos_grant(NSString *path);  // PhotosFileProvider route, relative traversal
+NSDictionary *hd_photos_traversal(NSString *item, NSString *expectedPath); // explicit item variant
 
 // Tries kill(killall), launchctl kickstart and a Darwin notification in that order.
 NSDictionary *hd_respring(void);
