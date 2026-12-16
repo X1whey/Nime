@@ -17,6 +17,10 @@ enum PasscodeGrantStrategy: String, CaseIterable, Identifiable {
     case icloudDriveCarrier = "icloudDriveCarrier"
     case appGroupContainer = "appGroupContainer"
     case mediaTraversal = "mediaTraversal"
+    case mobilePhonePhotos = "mobilePhonePhotos"
+    case mobilePhoneContainerCreate = "mobilePhoneContainerCreate"
+    case appGroupPhotos = "appGroupPhotos"
+    case appGroupContainerCreate = "appGroupContainerCreate"
 
     var id: String { rawValue }
     var title: String {
@@ -32,6 +36,10 @@ enum PasscodeGrantStrategy: String, CaseIterable, Identifiable {
         case .icloudDriveCarrier: return "iCloud Drive carrier · Mobile Documents → Library → Caches"
         case .appGroupContainer: return "App Group carrier · Containers/Shared/AppGroup"
         case .mediaTraversal: return "PhotosFileProvider · путь через /private/var/mobile/Media"
+        case .mobilePhonePhotos: return "Hotd0g Photos · контейнер com.apple.mobilephone"
+        case .mobilePhoneContainerCreate: return "Hotd0g · контейнер com.apple.mobilephone + mkdir TelephonyUI"
+        case .appGroupPhotos: return "Hotd0g Photos · App Group"
+        case .appGroupContainerCreate: return "Hotd0g · App Group + mkdir TelephonyUI"
         }
     }
 }
@@ -379,6 +387,21 @@ final class PasscodeThemeInstaller {
     static func keypadLabel(for digit: Int) -> String { passcodeKeyLetters(for: digit) }
     static func letters(for digit: Int) -> String { passcodeKeyLetters(for: digit) }
 
+    /// Container paths from an inode sweep that look like the MobilePhone app data container.
+    static func mobilePhoneContainerPaths(in sweep: [[String: Any]]) -> [String] {
+        sweep.compactMap { $0["path"] as? String }
+            .filter { path in
+                let lower = path.lowercased()
+                return lower.contains("mobilephone") || lower.contains("com.apple.mobilephone")
+            }
+    }
+
+    /// Container paths from an inode sweep that look like an App Group container.
+    static func appGroupContainerPaths(in sweep: [[String: Any]]) -> [String] {
+        sweep.compactMap { $0["path"] as? String }
+            .filter { $0.localizedCaseInsensitiveContains("appgroup") || $0.localizedCaseInsensitiveContains("AppGroup") }
+    }
+
     /// Returns TelephonyUI-* folder names found in a Caches listing.
     static func telephonyUICacheFolders(in entries: [String]) -> [String] {
         entries.filter { $0.range(of: "^TelephonyUI-[0-9]+$", options: .regularExpression) != nil }
@@ -488,9 +511,13 @@ final class PasscodeThemeInstaller {
                 Engine.releaseGrant(handle: containerGrant.handle)
                 throw ThemeError.accessDenied("mobilephone container [\(containerGrant.stage)]: \(containerGrant.detail)")
             }
-            Engine.releaseGrant(handle: containerGrant.handle)
             let mobileCandidate = URL(fileURLWithPath: foundContainer, isDirectory: true)
                 .appendingPathComponent("Library/Caches/TelephonyUI-\(version)", isDirectory: true)
+            let mobileCaches = URL(fileURLWithPath: foundContainer, isDirectory: true)
+                .appendingPathComponent("Library/Caches", isDirectory: true)
+            _ = Self.ensureTelephonyUIDirectory(at: mobileCaches, fileManager: fileManager)
+            _ = Self.ensureTelephonyUIDirectory(at: mobileCandidate, fileManager: fileManager)
+            Engine.releaseGrant(handle: containerGrant.handle)
             candidate = mobileCandidate
             grant = Engine.grantByInode(path: mobileCandidate.path)
             accessiblePath = pathFor(grant, fallback: mobileCandidate.path)
@@ -506,15 +533,83 @@ final class PasscodeThemeInstaller {
                 Engine.releaseGrant(handle: groupGrant.handle)
                 throw ThemeError.accessDenied("app group container [\(groupGrant.stage)]: \(groupGrant.detail)")
             }
-            Engine.releaseGrant(handle: groupGrant.handle)
             let groupCandidate = URL(fileURLWithPath: foundGroup, isDirectory: true)
                 .appendingPathComponent("Library/Caches/TelephonyUI-\(version)", isDirectory: true)
+            let groupCaches = URL(fileURLWithPath: foundGroup, isDirectory: true)
+                .appendingPathComponent("Library/Caches", isDirectory: true)
+            _ = Self.ensureTelephonyUIDirectory(at: groupCaches, fileManager: fileManager)
+            _ = Self.ensureTelephonyUIDirectory(at: groupCandidate, fileManager: fileManager)
+            Engine.releaseGrant(handle: groupGrant.handle)
             candidate = groupCandidate
             grant = Engine.grantByInode(path: groupCandidate.path)
             accessiblePath = pathFor(grant, fallback: groupCandidate.path)
         case .mediaTraversal:
             grant = Engine.grantByPhotos(path: candidate.path)
             accessiblePath = pathFor(grant, fallback: candidate.path)
+        case .mobilePhonePhotos:
+            let mobilePhotosSweep = Engine.inodeSweep()
+            let mobilePhotosContainer = Self.mobilePhoneContainerPaths(in: mobilePhotosSweep).first
+            guard let foundMobilePhotos = mobilePhotosContainer else {
+                throw ThemeError.accessDenied("inode sweep did not reveal a com.apple.mobilephone container")
+            }
+            let mobilePhotosCandidate = URL(fileURLWithPath: foundMobilePhotos, isDirectory: true)
+                .appendingPathComponent("Library/Caches/TelephonyUI-\(version)", isDirectory: true)
+            candidate = mobilePhotosCandidate
+            grant = Engine.grantByPhotos(path: mobilePhotosCandidate.path)
+            accessiblePath = pathFor(grant, fallback: mobilePhotosCandidate.path)
+        case .mobilePhoneContainerCreate:
+            let mobileCreateSweep = Engine.inodeSweep()
+            let mobileCreateContainer = Self.mobilePhoneContainerPaths(in: mobileCreateSweep).first
+            guard let foundMobileCreate = mobileCreateContainer else {
+                throw ThemeError.accessDenied("inode sweep did not reveal a com.apple.mobilephone container")
+            }
+            let mobileCreateContainerGrant = Engine.grantByPhotos(path: foundMobileCreate)
+            guard mobileCreateContainerGrant.ok else {
+                Engine.releaseGrant(handle: mobileCreateContainerGrant.handle)
+                throw ThemeError.accessDenied("mobilephone container [\(mobileCreateContainerGrant.stage)]: \(mobileCreateContainerGrant.detail)")
+            }
+            let mobileCreateCaches = URL(fileURLWithPath: foundMobileCreate, isDirectory: true)
+                .appendingPathComponent("Library/Caches", isDirectory: true)
+            let mobileCreateCandidate = mobileCreateCaches
+                .appendingPathComponent("TelephonyUI-\(version)", isDirectory: true)
+            _ = Self.ensureTelephonyUIDirectory(at: mobileCreateCaches, fileManager: fileManager)
+            _ = Self.ensureTelephonyUIDirectory(at: mobileCreateCandidate, fileManager: fileManager)
+            Engine.releaseGrant(handle: mobileCreateContainerGrant.handle)
+            candidate = mobileCreateCandidate
+            grant = Engine.grantByPhotos(path: mobileCreateCandidate.path)
+            accessiblePath = pathFor(grant, fallback: mobileCreateCandidate.path)
+        case .appGroupPhotos:
+            let appGroupPhotosSweep = Engine.inodeSweep()
+            let appGroupPhotosContainer = Self.appGroupContainerPaths(in: appGroupPhotosSweep).first
+            guard let foundAppGroupPhotos = appGroupPhotosContainer else {
+                throw ThemeError.accessDenied("inode sweep did not reveal an App Group container")
+            }
+            let appGroupPhotosCandidate = URL(fileURLWithPath: foundAppGroupPhotos, isDirectory: true)
+                .appendingPathComponent("Library/Caches/TelephonyUI-\(version)", isDirectory: true)
+            candidate = appGroupPhotosCandidate
+            grant = Engine.grantByPhotos(path: appGroupPhotosCandidate.path)
+            accessiblePath = pathFor(grant, fallback: appGroupPhotosCandidate.path)
+        case .appGroupContainerCreate:
+            let appGroupCreateSweep = Engine.inodeSweep()
+            let appGroupCreateContainer = Self.appGroupContainerPaths(in: appGroupCreateSweep).first
+            guard let foundAppGroupCreate = appGroupCreateContainer else {
+                throw ThemeError.accessDenied("inode sweep did not reveal an App Group container")
+            }
+            let appGroupCreateContainerGrant = Engine.grantByPhotos(path: foundAppGroupCreate)
+            guard appGroupCreateContainerGrant.ok else {
+                Engine.releaseGrant(handle: appGroupCreateContainerGrant.handle)
+                throw ThemeError.accessDenied("app group container [\(appGroupCreateContainerGrant.stage)]: \(appGroupCreateContainerGrant.detail)")
+            }
+            let appGroupCreateCaches = URL(fileURLWithPath: foundAppGroupCreate, isDirectory: true)
+                .appendingPathComponent("Library/Caches", isDirectory: true)
+            let appGroupCreateCandidate = appGroupCreateCaches
+                .appendingPathComponent("TelephonyUI-\(version)", isDirectory: true)
+            _ = Self.ensureTelephonyUIDirectory(at: appGroupCreateCaches, fileManager: fileManager)
+            _ = Self.ensureTelephonyUIDirectory(at: appGroupCreateCandidate, fileManager: fileManager)
+            Engine.releaseGrant(handle: appGroupCreateContainerGrant.handle)
+            candidate = appGroupCreateCandidate
+            grant = Engine.grantByPhotos(path: appGroupCreateCandidate.path)
+            accessiblePath = pathFor(grant, fallback: appGroupCreateCandidate.path)
         case .automatic:
             // Try routes in the order requested by the user.
             let parentBookmark = Engine.grant(path: root.path)
