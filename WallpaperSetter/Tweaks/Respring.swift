@@ -66,6 +66,11 @@ struct RespringReport: Equatable {
 }
 
 enum RespringService {
+    private static let rtldDefault = UnsafeMutableRawPointer(bitPattern: -2)
+    private static let objcMsgSendPtr: UnsafeMutableRawPointer = {
+        guard let p = dlsym(rtldDefault, "objc_msgSend") else { fatalError("objc_msgSend not found") }
+        return p
+    }()
     /// Runs the shim attempts in order and parses the log-friendly result.
     static func perform() -> RespringReport {
         perform([.neoSpring, .fbsSystemService, .notify])
@@ -102,14 +107,14 @@ enum RespringService {
                                   detail: "FBSSystemService или SBSRelaunchAction недоступны")
         }
         let sharedSel = NSSelectorFromString("sharedService")
-        let shared = unsafeBitCast(objc_msgSend,
+        let shared = unsafeBitCast(Self.objcMsgSendPtr,
             to: (@convention(c)(AnyClass, Selector) -> AnyObject?).self)(fbsClass, sharedSel)
         guard let shared else {
             return RespringAttempt(method: .fbsSystemService, ok: false,
                                   detail: "FBSSystemService.sharedService недоступен")
         }
         let actionSel = NSSelectorFromString("actionWithReason:options:targetURL:")
-        let action = unsafeBitCast(objc_msgSend,
+        let action = unsafeBitCast(Self.objcMsgSendPtr,
             to: (@convention(c)(AnyClass, Selector, NSString, Int, AnyObject?) -> AnyObject?).self)(
                 sbsClass, actionSel, "RestartRenderServer" as NSString, 4, nil)
         guard let action else {
@@ -117,7 +122,7 @@ enum RespringService {
                                   detail: "SBSRelaunchAction не создался")
         }
         let sendSel = NSSelectorFromString("sendActions:withResult:")
-        _ = unsafeBitCast(objc_msgSend,
+        _ = unsafeBitCast(Self.objcMsgSendPtr,
             to: (@convention(c)(AnyObject, Selector, NSSet, UnsafeMutableRawPointer?) -> Void).self)(
                 shared, sendSel, NSSet(object: action), nil)
         return RespringAttempt(method: .fbsSystemService, ok: true,
@@ -125,10 +130,10 @@ enum RespringService {
     }
 
     private static func attemptNotify() -> RespringAttempt {
-        var symbol = dlsym(RTLD_DEFAULT, "notify_post")
+        var symbol = dlsym(Self.rtldDefault, "notify_post")
         if symbol == nil {
             _ = dlopen("/usr/lib/libnotify.dylib", RTLD_NOW)
-            symbol = dlsym(RTLD_DEFAULT, "notify_post")
+            symbol = dlsym(Self.rtldDefault, "notify_post")
         }
         guard let symbol else {
             return RespringAttempt(method: .notify, ok: false, detail: "notify_post недоступен")
