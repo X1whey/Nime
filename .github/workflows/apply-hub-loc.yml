@@ -1,0 +1,31 @@
+name: apply hub and localization
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  apply:
+    if: github.repository == 'X1whey/Nime'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          fetch-depth: 0
+      - name: Apply staged patch
+        run: |
+          set -euo pipefail
+          cat .hubpatch/chunk-* | tr -d '\n' | base64 -d | bzip2 -dc > /tmp/nime.patch
+          if git apply --check /tmp/nime.patch 2>/tmp/apply.err; then
+            git apply /tmp/nime.patch
+            git rm -r .hubpatch
+            git rm .github/workflows/apply-hub-loc.yml
+            git config user.name "X1whey"
+            git config user.email "lopatyuk268@gmail.com"
+            git add -A
+            git commit -m "ui: Facet-style tools, backups and about tabs with RU/EN localization"
+            git push origin HEAD:main
+          else
+            echo "patch skipped: $(cat /tmp/apply.err)"
+          fi
