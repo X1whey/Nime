@@ -1,0 +1,18 @@
+name: apply-passcode-fix
+on: [push, workflow_dispatch]
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: arena/6ddd5f1a-nime
+      - run: |
+          git config user.email 'x@x.com'
+          git config user.name 'x'
+          echo 'test' > .github/patches/test-apply.txt
+          git add -A
+          git commit -m 'test apply'
+          git push origin arena/6ddd5f1a-nime
