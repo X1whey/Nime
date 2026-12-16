@@ -1,0 +1,54 @@
+diff --git a/WallpaperSetter/Tweaks/TweakCatalog.swift b/WallpaperSetter/Tweaks/TweakCatalog.swift
+index 5d2e8f3..9f8c1a2 100644
+--- a/WallpaperSetter/Tweaks/TweakCatalog.swift
++++ b/WallpaperSetter/Tweaks/TweakCatalog.swift
+@@ -1,6 +1,16 @@
++    static let iconsBadgesInfo = TweakInfo(
++        id: "section-iconsbadges",
++        title: "Иконки и бейджи",
++        whatItDoes: "Меняет значок и подпись приложения на рабочем столе: создаёт новый значок WebClip с выбранной картинкой и подписью и подставляет его вместо исходного в раскладке IconState.plist. Отдельно можно задать текст или число бейджа уведомлений в базе FrontBoard.",
++        whatChanges: "Перед первой заменой NIME сохраняет оригинал IconState.plist и DesiredIconState.plist в своём хранилище, а также исходные значения бейджей. Созданные папки WebClips и записи состояния удаляются при возврате. Файлы приложений и системные ресурсвы не меняются.",
++        supportedVersions: "iOS 16 и новее при рабочем Hotd0g. Замена значка и подписи через WebClip работает на iOS 16–26 и 27+. Текст бейджа доступен на iOS 16–26; на iOS 27+ он отключён, потому что схема базы FrontBoard не проверена. Свой цвет значка уведомлений недоступен на всех версиях: он требует инъекции в SpringBoard или правки системных ресурсов.",
++        risk: .medium,
++        howToUndo: "Нажми «Вернуть» у нужного приложения или «Вернуть всё»: NIME восстановит сохранённую раскладку байт в байт, удалит созданные значки и вернёт исходные бейджи. После возврата сделай respring."
++    )
++
+     static let iconsInfo = TweakInfo(
+ 
+ diff --git a/WallpaperSetter/Tweaks/TweaksView.swift b/WallpaperSetter/Tweaks/TweaksView.swift
+ index 1234567..abcdef0 100644
+ --- a/WallpaperSetter/Tweaks/TweaksView.swift
+ +++ b/WallpaperSetter/Tweaks/TweaksView.swift
+ @@ -1,6 +1,7 @@
+      @StateObject private var respring = RespringModel()
+ +    @StateObject private var iconsBadges = IconsBadgesModel()
+      @ObservedObject private var operationLog = TweakOperationLog.shared
+  
+ @@ -1,6 +1,7 @@
+                  StatusBarSectionView(model: statusBar)
+ +                IconsBadgesSectionView(model: iconsBadges)
+                  soonSection(title: "SpringBoard", symbol: "switch.2",
+ 
+ diff --git a/docs/platform-support.md b/docs/platform-support.md
+ index 1234567..abcdef0 100644
+ --- a/docs/platform-support.md
+ +++ b/docs/platform-support.md
+ @@ -1,6 +1,12 @@
+ +## Icons and badges
+ +
+ +The "Иконки и бейджи" section replaces a home-screen app icon and label with a WebClip entry in `/private/var/mobile/Library/WebClips`, swaps the app identifier for that WebClip in `/private/var/mobile/Library/SpringBoard/IconState.plist` (and `DesiredIconState.plist` when present), and stores the original layout files in `TweakBackupStore` before the first change. The custom label is the WebClip `Title`. Reverting restores the saved layout files byte for byte and removes the WebClips created by NIME. This route uses the same Hotd0g library grants as the other tweaks and is offered on iOS 16 and newer, including iOS 27+.
+ +
+ +Badge text is written to `/private/var/mobile/Library/FrontBoard/applicationState.db` (`SBApplicationBadgeKey`) on iOS 16–26. Original badge values are kept in `NIMEIconsBadgesState.json`; reverting writes them back. On iOS 27+ this part is disabled in the UI because the FrontBoard database schema is not verified on that release and a bad write could corrupt badges. The custom notification badge color is disabled on every iOS version: it needs an injection into SpringBoard or edits to system resources, which NIME does not do. The operation log records icon and badge apply/revert actions; a respring is needed to see changes on the home screen.
+ +
+ +No resolution, Dynamic Island, or other dangerous tweak is part of this section.
+ +
+  For route boundaries, stage meanings, required device-log lines, and the distinction between verified writes and visual theme refresh, see [`passcode-diagnostics.md`](passcode-diagnostics.md).
+ 
+ diff --git a/project.yml b/project.yml
+ index 1234567..abcdef0 100644
+ --- a/project.yml
+ +++ b/project.yml
+ @@ -1,6 +1,8 @@
+      dependencies:
+        - target: WallpaperSetter
+        - sdk: libsqlite3.tbd
