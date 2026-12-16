@@ -338,13 +338,11 @@ passcodeSummary = L("Добавь хотя бы одну клавишу пере
 return
 }
 let targetVersion = editor.targetVersion.code
-let language = editor.languageTarget
-let bold = editor.boldTarget
 busy = true
 passcodeSummary = L("Устанавливаю тему из редактора и проверяю запись…", "Applying editor theme and verifying writes…")
 DispatchQueue.global(qos: .userInitiated).async {
 do {
-let report = try self.passcodeThemeInstaller.apply(keys: keys, telephonyVersion: targetVersion, language: language, bold: bold)
+let report = try self.passcodeThemeInstaller.apply(keys: keys, telephonyVersion: targetVersion, language: .all, bold: .both)
 DispatchQueue.main.async {
 self.busy = false
 self.engineConnected = Engine.connected
@@ -357,6 +355,29 @@ DispatchQueue.main.async {
 self.busy = false
 self.passcodeSummary = error.localizedDescription
 self.append("Тема из редактора не применена: \(error.localizedDescription)")
+}
+}
+}
+}
+func loadCurrentPasscodeIntoEditor(editor: PasscodeThemeEditorModel) {
+guard !busy else { return }
+busy = true
+passcodeSummary = L("Загружаю текущие клавиши из TelephonyUI…", "Loading current keys from TelephonyUI…")
+DispatchQueue.global(qos: .userInitiated).async {
+do {
+let result = try self.passcodeThemeInstaller.loadCurrentKeys()
+DispatchQueue.main.async {
+self.busy = false
+self.engineConnected = Engine.connected
+editor.adopt(keys: result.keys)
+self.passcodeSummary = "Загружено клавиш: \(result.keys.count) из TelephonyUI-\(result.version)."
+self.append("Текущие клавиши код-пароля загружены из TelephonyUI-\(result.version): \(result.keys.count)")
+}
+} catch {
+DispatchQueue.main.async {
+self.busy = false
+self.passcodeSummary = error.localizedDescription
+self.append("Не удалось загрузить текущие клавиши: \(error.localizedDescription)")
 }
 }
 }
@@ -523,6 +544,16 @@ break
 }
 func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
 guard gestureRecognizer === recognizer, let view = gestureRecognizer.view else { return false }
+// Never start a back swipe from a slider, switch, stepper, button or text field.
+var candidate = touch.view
+while let current = candidate {
+if current is UIControl { return false }
+let name = String(describing: type(of: current)).lowercased()
+if name.contains("slider") || name.contains("stepper") || name.contains("switch") || name.contains("textfield") {
+return false
+}
+candidate = current.superview
+}
 return touch.location(in: view).x <= view.bounds.width / 2
 }
 func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {

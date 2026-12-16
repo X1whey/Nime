@@ -343,6 +343,32 @@ final class PasscodeThemeInstaller {
         return keyNames.count
     }
 
+    /// Reads the currently installed passcode key images from the active TelephonyUI cache.
+    /// Used by the editor's "Load current from TelephonyUI" action.
+    func loadCurrentKeys() throws -> (version: String, keys: [String: UIImage]) {
+        if !Engine.connected { _ = Engine.connect() }
+        let (cache, grant) = try accessibleCache(matching: "10", allowOtherVersions: true)
+        defer { Engine.releaseGrant(handle: grant.handle) }
+
+        var directoryStat = stat()
+        guard lstat(cache.path, &directoryStat) == 0, (directoryStat.st_mode & S_IFMT) == S_IFDIR,
+              fileManager.isReadableFile(atPath: cache.path) else {
+            throw ThemeError.accessDenied("каталог кэша не подтвердил право чтения")
+        }
+
+        let cacheVersion = String(cache.lastPathComponent.dropFirst("TelephonyUI-".count))
+        var keys: [String: UIImage] = [:]
+        for name in Engine.entries(at: cache.path).sorted() where Self.isSafeTargetName(name) {
+            guard let digit = Self.passcodeDigit(forArchiveImage: name), keys[digit] == nil else { continue }
+            let url = cache.appendingPathComponent(name, isDirectory: false)
+            guard let data = try readRegularFileIfPresent(at: url), let image = UIImage(data: data) else { continue }
+            keys[digit] = image
+        }
+        guard !keys.isEmpty else { throw ThemeError.noKeyFiles }
+        Engine.diagnostic("passcode operation=load-current stage=parsed variant=TelephonyUI-\(cacheVersion) digits=\(keys.keys.sorted().joined(separator: ","))")
+        return (cacheVersion, keys)
+    }
+
     func restoreOriginals() throws -> Report {
         if !Engine.connected { _ = Engine.connect() }
         var existingBackups: [(String, URL, BackupManifest)] = []

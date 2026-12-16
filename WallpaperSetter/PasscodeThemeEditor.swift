@@ -273,6 +273,22 @@ enum PasscodeEditorImageEngine {
         return results
     }
 
+    static func scaled(_ image: UIImage, scaleX: CGFloat, scaleY: CGFloat) -> UIImage {
+        let safeX = max(0.1, scaleX)
+        let safeY = max(0.1, scaleY)
+        if abs(safeX - 1.0) < 0.001 && abs(safeY - 1.0) < 0.001 { return image }
+        let targetSize = CGSize(
+            width: max(1, floor(image.size.width * safeX)),
+            height: max(1, floor(image.size.height * safeY))
+        )
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1.0
+        format.opaque = false
+        return UIGraphicsImageRenderer(size: targetSize, format: format).image { _ in
+            image.draw(in: CGRect(origin: .zero, size: targetSize))
+        }
+    }
+
     static func cropToCircle(image: UIImage, targetSize: CGSize = CGSize(width: 225, height: 225), circleDiameter: CGFloat = 222.0, zoom: CGFloat = 1.0, offset: CGPoint = .zero) -> UIImage? {
         let normalized = normalizeAndDownsample(image, maxDimension: 1024)
         let imgW = normalized.size.width
@@ -492,6 +508,9 @@ struct PasscodeExportItem: Identifiable {
 }
 
 final class PasscodeThemeEditorModel: ObservableObject {
+    static let baseResolutionWidth = 1170
+    static let baseResolutionHeight = 2532
+
     @Published var sliceMode: PasscodeSliceMode = .posterSlice
     @Published var posterImage: UIImage?
     @Published var posterZoom: CGFloat = 1.0
@@ -503,13 +522,46 @@ final class PasscodeThemeEditorModel: ObservableObject {
     @Published var individualOffsets: [String: CGPoint] = [:]
     @Published var individualZooms: [String: CGFloat] = [:]
     @Published var targetVersion: PasscodeTelephonyTarget = .all
-    @Published var languageTarget: PasscodeLanguageTarget = .all
-    @Published var boldTarget: PasscodeBoldTarget = .both
+    @Published var useCustomResolution: Bool = false
+    @Published var customWidthOffset: Int = 0
+    @Published var customHeightOffset: Int = 0
     @Published var exportItem: PasscodeExportItem?
     @Published var errorMessage: String?
 
     var effectiveKeys: [String: UIImage] {
         sliceMode == .posterSlice ? slicedKeys : customKeys
+    }
+
+    var targetResolutionWidth: Int {
+        max(585, Self.baseResolutionWidth + customWidthOffset)
+    }
+
+    var targetResolutionHeight: Int {
+        max(1266, Self.baseResolutionHeight + customHeightOffset)
+    }
+
+    var resolutionScaleX: CGFloat {
+        CGFloat(targetResolutionWidth) / CGFloat(Self.baseResolutionWidth)
+    }
+
+    var resolutionScaleY: CGFloat {
+        CGFloat(targetResolutionHeight) / CGFloat(Self.baseResolutionHeight)
+    }
+
+    var bothOffsetLabel: String {
+        customWidthOffset == customHeightOffset
+            ? "\(customWidthOffset)"
+            : "\(customWidthOffset)/\(customHeightOffset)"
+    }
+
+    private func scaleForResolution(_ image: UIImage) -> UIImage {
+        guard useCustomResolution else { return image }
+        return PasscodeEditorImageEngine.scaled(image, scaleX: resolutionScaleX, scaleY: resolutionScaleY)
+    }
+
+    private func scaleKeys(_ keys: [String: UIImage]) -> [String: UIImage] {
+        guard useCustomResolution else { return keys }
+        return keys.mapValues { scaleForResolution($0) }
     }
 
     func setPosterImage(_ image: UIImage) {
@@ -524,12 +576,13 @@ final class PasscodeThemeEditorModel: ObservableObject {
             slicedKeys = [:]
             return
         }
-        slicedKeys = PasscodeEditorImageEngine.slicePoster(
+        let raw = PasscodeEditorImageEngine.slicePoster(
             image: image,
             zoom: posterZoom,
             offset: posterOffset,
             maskToCircles: maskToCircles
         )
+        slicedKeys = scaleKeys(raw)
     }
 
     func resetPosterPosition() {
@@ -550,7 +603,7 @@ final class PasscodeThemeEditorModel: ObservableObject {
             zoom: 1.0,
             offset: .zero
         ) {
-            customKeys[digit] = cropped
+            customKeys[digit] = scaleForResolution(cropped)
         }
         errorMessage = nil
     }
@@ -560,6 +613,23 @@ final class PasscodeThemeEditorModel: ObservableObject {
         rawIndividualImages.removeValue(forKey: digit)
         individualOffsets.removeValue(forKey: digit)
         individualZooms.removeValue(forKey: digit)
+    }
+
+    func fillTenCirclesFromPoster() {
+        guard posterImage != nil else { return }
+        maskToCircles = true
+        updatePosterSlicing()
+        let keys = slicedKeys
+        guard !keys.isEmpty else { return }
+        for (digit, image) in keys {
+            rawIndividualImages[digit] = image
+            individualOffsets[digit] = .zero
+            individualZooms[digit] = 1.0
+            customKeys[digit] = image
+        }
+        sliceMode = .individualKeys
+        slicedKeys = [:]
+        errorMessage = nil
     }
 
     func adopt(keys: [String: UIImage]) {
@@ -575,10 +645,50 @@ final class PasscodeThemeEditorModel: ObservableObject {
                 zoom: 1.0,
                 offset: .zero
             ) ?? image
-            customKeys[digit] = cropped
+            customKeys[digit] = scaleForResolution(cropped)
         }
         sliceMode = .individualKeys
         errorMessage = nil
+    }
+
+    func refreshForResolutionSettings() {
+        if sliceMode == .posterSlice {
+            updatePosterSlicing()
+        }
+        if sliceMode == .individualKeys {
+            for (digit, normalized) in rawIndividualImages {
+                if let cropped = PasscodeEditorImageEngine.cropToCircle(
+                    image: normalized,
+                    targetSize: CGSize(width: 225, height: 225),
+                    circleDiameter: 222.0,
+                    zoom: 1.0,
+                    offset: .zero
+                ) {
+                    customKeys[digit] = scaleForResolution(cropped)
+                }
+            }
+        }
+    }
+
+    func setCustomResolutionEnabled(_ enabled: Bool) {
+        useCustomResolution = enabled
+        refreshForResolutionSettings()
+    }
+
+    func adjustWidthOffset(by delta: Int) {
+        customWidthOffset = max(-200, min(200, customWidthOffset + delta))
+        refreshForResolutionSettings()
+    }
+
+    func adjustHeightOffset(by delta: Int) {
+        customHeightOffset = max(-400, min(400, customHeightOffset + delta))
+        refreshForResolutionSettings()
+    }
+
+    func adjustBothOffsets(by delta: Int) {
+        customWidthOffset = max(-200, min(200, customWidthOffset + delta))
+        customHeightOffset = max(-400, min(400, customHeightOffset + delta))
+        refreshForResolutionSettings()
     }
 
     func clearAll() {
@@ -591,6 +701,9 @@ final class PasscodeThemeEditorModel: ObservableObject {
         rawIndividualImages = [:]
         individualOffsets = [:]
         individualZooms = [:]
+        useCustomResolution = false
+        customWidthOffset = 0
+        customHeightOffset = 0
         errorMessage = nil
     }
 
@@ -604,8 +717,8 @@ final class PasscodeThemeEditorModel: ObservableObject {
             let data = try PasscodeThemePackager.buildPassthm(
                 keys: keys,
                 telephonyVersion: targetVersion.code,
-                language: languageTarget,
-                bold: boldTarget
+                language: .all,
+                bold: .both
             )
             let url = FileManager.default.temporaryDirectory
                 .appendingPathComponent("Nime-Custom-\(Int(Date().timeIntervalSince1970)).passthm")
@@ -628,366 +741,6 @@ struct PasscodeShareSheet: UIViewControllerRepresentable {
     }
 
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
-}
-
-struct PasscodeThemeEditorView: View {
-    @ObservedObject var editor: PasscodeThemeEditorModel
-    @ObservedObject var model: AppModel
-
-    @State private var showPosterSourceDialog = false
-    @State private var showPosterPhotoPicker = false
-    @State private var showPosterDocumentPicker = false
-    @State private var selectedKeyDigit: String?
-    @State private var showKeySourceDialog = false
-    @State private var showKeyPhotoPicker = false
-    @State private var showKeyDocumentPicker = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            editorCard
-            previewCard
-        }
-        .confirmationDialog(L("Откуда взять постер?", "Choose poster image source"), isPresented: $showPosterSourceDialog, titleVisibility: .visible) {
-            Button(L("Фото", "Photos")) { showPosterPhotoPicker = true }
-            Button(L("Файлы", "Files")) { showPosterDocumentPicker = true }
-            Button(L("Отмена", "Cancel"), role: .cancel) {}
-        }
-        .sheet(isPresented: $showPosterPhotoPicker) {
-            PhotoPicker { image in
-                showPosterPhotoPicker = false
-                if let image { editor.setPosterImage(image) }
-            }
-        }
-        .sheet(isPresented: $showPosterDocumentPicker) {
-            TendiesDocumentPicker { selection in
-                showPosterDocumentPicker = false
-                if case .selected(let url) = selection {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                        if let data = try? Data(contentsOf: url),
-                           let image = PasscodeEditorImageEngine.safeImageFromData(data, maxDimension: 2560) {
-                            editor.setPosterImage(image)
-                        } else {
-                            editor.errorMessage = L("Не удалось открыть выбранное изображение.", "Could not open the selected image.")
-                        }
-                    }
-                }
-            }
-        }
-        .confirmationDialog(L("Картинка для клавиши \(selectedKeyDigit ?? "")", "Image for key \(selectedKeyDigit ?? "")"), isPresented: $showKeySourceDialog, titleVisibility: .visible) {
-            Button(L("Фото", "Photos")) { showKeyPhotoPicker = true }
-            Button(L("Файлы", "Files")) { showKeyDocumentPicker = true }
-            Button(L("Отмена", "Cancel"), role: .cancel) { selectedKeyDigit = nil }
-        }
-        .sheet(isPresented: $showKeyPhotoPicker) {
-            PhotoPicker { image in
-                showKeyPhotoPicker = false
-                if let image, let digit = selectedKeyDigit {
-                    editor.setIndividualKey(digit: digit, image: image)
-                }
-                selectedKeyDigit = nil
-            }
-        }
-        .sheet(isPresented: $showKeyDocumentPicker) {
-            TendiesDocumentPicker { selection in
-                showKeyDocumentPicker = false
-                let digit = selectedKeyDigit
-                selectedKeyDigit = nil
-                if case .selected(let url) = selection, let digit {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                        if let data = try? Data(contentsOf: url),
-                           let image = PasscodeEditorImageEngine.safeImageFromData(data, maxDimension: 1024) {
-                            editor.setIndividualKey(digit: digit, image: image)
-                        } else {
-                            editor.errorMessage = L("Не удалось открыть выбранное изображение.", "Could not open the selected image.")
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private var editorCard: some View {
-        GlassCard(surface: .quiet) {
-            VStack(alignment: .leading, spacing: 14) {
-                editorHeading(L("РЕДАКТОР ТЕМЫ", "THEME EDITOR"), symbol: "slider.horizontal.3")
-                Picker(L("Режим редактора", "Editor mode"), selection: $editor.sliceMode) {
-                    ForEach(PasscodeSliceMode.allCases) { mode in
-                        Text(mode.title).tag(mode)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .accessibilityIdentifier("passcode-editor-mode-picker")
-
-                if editor.sliceMode == .posterSlice {
-                    posterSection
-                } else {
-                    individualKeysSection
-                }
-            }
-        }
-    }
-
-    private var posterSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            GlassButton(prominent: editor.posterImage == nil) {
-                editorHaptic()
-                showPosterSourceDialog = true
-            } label: {
-                Label(editor.posterImage == nil ? L("Выбрать фото для клавиатуры", "Choose keypad photo") : L("Заменить фото", "Change photo"), systemImage: "photo")
-                    .nimeFont(size: 13, weight: .semibold)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-            }
-            .accessibilityIdentifier("passcode-editor-poster-picker")
-
-            if editor.posterImage != nil {
-                VStack(alignment: .leading, spacing: 7) {
-                    Text(L("Стиль нарезки", "Slicing style"))
-                        .nimeFont(size: 11, weight: .semibold, design: .rounded)
-                        .foregroundStyle(.secondary)
-                    Picker(L("Стиль нарезки", "Slicing style"), selection: $editor.maskToCircles) {
-                        Text(L("Бесшовный постер", "Seamless Poster")).tag(false)
-                        Text(L("Круглые кнопки", "Circle Buttons")).tag(true)
-                    }
-                    .pickerStyle(.segmented)
-                    .accessibilityIdentifier("passcode-editor-slice-style-picker")
-                    .onChange(of: editor.maskToCircles) { _ in
-                        editor.updatePosterSlicing()
-                    }
-                    Text(editor.maskToCircles
-                         ? L("Рисунок обрезается в отдельные круглые кнопки.", "Artwork is clipped into individual circular buttons.")
-                         : L("Рисунок проходит сквозь клавиши без круглых вырезов.", "Artwork spans across the keys without circular cuts."))
-                        .nimeFont(size: 10, weight: .medium, design: .rounded)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        Text(L("Масштаб и положение", "Zoom and framing"))
-                            .nimeFont(size: 11, weight: .semibold, design: .rounded)
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        Button(L("Сбросить", "Reset position")) {
-                            editorHaptic()
-                            editor.resetPosterPosition()
-                        }
-                        .nimeFont(size: 11, weight: .semibold, design: .rounded)
-                        .foregroundStyle(.primary)
-                        .accessibilityIdentifier("passcode-editor-reset-position")
-                    }
-                    HStack(spacing: 8) {
-                        Image(systemName: "minus.magnifyingglass")
-                            .foregroundStyle(.secondary)
-                            .font(.caption)
-                        Slider(value: $editor.posterZoom, in: 0.5...3.0, step: 0.05)
-                            .onChange(of: editor.posterZoom) { _ in
-                                editor.updatePosterSlicing()
-                            }
-                            .accessibilityIdentifier("passcode-editor-zoom-slider")
-                        Image(systemName: "plus.magnifyingglass")
-                            .foregroundStyle(.secondary)
-                            .font(.caption)
-                        Text(String(format: "%.1fx", editor.posterZoom))
-                            .nimeFont(size: 11, weight: .semibold, design: .monospaced)
-                            .frame(width: 38, alignment: .trailing)
-                    }
-                    Text(L("Перетаскивай палец по превью, чтобы двигать постер.", "Drag on the preview to reposition the poster."))
-                        .nimeFont(size: 10, weight: .medium, design: .rounded)
-                        .foregroundStyle(.secondary)
-                }
-            }
-        }
-    }
-
-    private var individualKeysSection: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            Text(L("Нажми на клавишу, чтобы выбрать картинку из Фото или Файлов.", "Tap a key to assign an image from Photos or Files."))
-                .nimeFont(size: 11, weight: .medium, design: .rounded)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-
-            ForEach(PasscodeEditorLayout.buttons, id: \.digit) { btn in
-                HStack(spacing: 12) {
-                    ZStack {
-                        Circle()
-                            .fill(Color.primary.opacity(0.08))
-                            .frame(width: 42, height: 42)
-                        if let image = editor.customKeys[btn.digit] {
-                            Image(uiImage: image)
-                                .resizable()
-                                .scaledToFill()
-                                .frame(width: 42, height: 42)
-                                .clipShape(Circle())
-                        } else {
-                            Text(btn.digit)
-                                .nimeFont(size: 18, weight: .semibold, design: .rounded)
-                                .foregroundStyle(.primary)
-                        }
-                    }
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(L("Клавиша \(btn.digit)", "Key \(btn.digit)"))
-                            .nimeFont(size: 13, weight: .semibold, design: .rounded)
-                            .foregroundStyle(.primary)
-                        if !btn.letters.isEmpty {
-                            Text(btn.letters)
-                                .nimeFont(size: 10, weight: .medium, design: .rounded)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    Spacer()
-                    if editor.customKeys[btn.digit] != nil {
-                        Button {
-                            editorHaptic()
-                            editor.clearIndividualKey(digit: btn.digit)
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .foregroundStyle(.secondary)
-                                .font(.title3)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(L("Убрать картинку клавиши \(btn.digit)", "Clear image for key \(btn.digit)"))
-                    } else {
-                        Image(systemName: "plus.circle.fill")
-                            .foregroundStyle(.secondary)
-                            .font(.title3)
-                    }
-                }
-                .padding(.vertical, 3)
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    editorHaptic()
-                    selectedKeyDigit = btn.digit
-                    showKeySourceDialog = true
-                }
-                .accessibilityIdentifier("passcode-editor-key-\(btn.digit)")
-            }
-        }
-    }
-
-    private var previewCard: some View {
-        GlassCard(surface: .featured) {
-            VStack(alignment: .leading, spacing: 13) {
-                editorHeading(L("ПРЕДПРОСМОТР И ЭКСПОРТ", "PREVIEW AND EXPORT"), symbol: "eye.fill")
-                PasscodeEditorPreviewView(editor: editor)
-
-                VStack(spacing: 0) {
-                    optionRow(title: L("Версия TelephonyUI", "TelephonyUI version")) {
-                        Picker(L("Версия TelephonyUI", "TelephonyUI version"), selection: $editor.targetVersion) {
-                            ForEach(PasscodeTelephonyTarget.allCases) { option in
-                                Text(option.title).tag(option)
-                            }
-                        }
-                        .pickerStyle(.menu)
-                        .labelsHidden()
-                    }
-                    Divider().opacity(0.35)
-                    optionRow(title: L("Язык", "Language")) {
-                        Picker(L("Язык", "Language"), selection: $editor.languageTarget) {
-                            ForEach(PasscodeLanguageTarget.allCases) { option in
-                                Text(option.title).tag(option)
-                            }
-                        }
-                        .pickerStyle(.menu)
-                        .labelsHidden()
-                    }
-                    Divider().opacity(0.35)
-                    optionRow(title: L("Жирность", "Weight")) {
-                        Picker(L("Жирность", "Weight"), selection: $editor.boldTarget) {
-                            ForEach(PasscodeBoldTarget.allCases) { option in
-                                Text(option.title).tag(option)
-                            }
-                        }
-                        .pickerStyle(.menu)
-                        .labelsHidden()
-                    }
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 4)
-                .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-
-                if let error = editor.errorMessage {
-                    Text(error)
-                        .nimeFont(size: 11, weight: .medium, design: .rounded)
-                        .foregroundStyle(.red)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
-                GlassButton(prominent: true) {
-                    editorHaptic()
-                    model.applyCreatedPasscodeTheme(editor: editor)
-                } label: {
-                    HStack(spacing: 8) {
-                        if model.busy {
-                            ProgressView()
-                        } else {
-                            Image(systemName: "checkmark.circle.fill")
-                        }
-                        Text(model.busy ? L("Устанавливаю…", "Applying…") : L("Применить тему", "Apply theme"))
-                            .nimeFont(size: 13, weight: .semibold)
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 46)
-                }
-                .disabled(model.busy || editor.effectiveKeys.isEmpty)
-                .accessibilityIdentifier("passcode-editor-apply-button")
-
-                GlassButton {
-                    editorHaptic()
-                    if let url = editor.exportPassthm() {
-                        model.append("Тема .passthm экспортирована: \(url.lastPathComponent)")
-                    } else if let error = editor.errorMessage {
-                        model.append("Экспорт темы не удался: \(error)")
-                    }
-                } label: {
-                    Label(L("Экспорт .passthm", "Export .passthm"), systemImage: "square.and.arrow.up")
-                        .nimeFont(size: 12, weight: .semibold)
-                        .frame(maxWidth: .infinity, minHeight: 42)
-                }
-                .disabled(model.busy || editor.effectiveKeys.isEmpty)
-                .accessibilityIdentifier("passcode-editor-export-button")
-
-                if !editor.effectiveKeys.isEmpty {
-                    GlassButton {
-                        editorHaptic()
-                        editor.clearAll()
-                    } label: {
-                        Label(L("Очистить всё", "Clear all"), systemImage: "trash")
-                            .nimeFont(size: 12, weight: .semibold)
-                            .frame(maxWidth: .infinity, minHeight: 40)
-                    }
-                    .disabled(model.busy)
-                    .accessibilityIdentifier("passcode-editor-clear-button")
-                }
-
-                Text(L("Клавиш в теме: \(editor.effectiveKeys.count) из 10", "Keys in theme: \(editor.effectiveKeys.count) of 10"))
-                    .nimeFont(size: 10, weight: .medium, design: .rounded)
-                    .foregroundStyle(.secondary)
-            }
-        }
-    }
-
-    private func optionRow<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
-        HStack(spacing: 10) {
-            Text(title)
-                .nimeFont(size: 12, weight: .semibold, design: .rounded)
-                .foregroundStyle(.primary)
-            Spacer()
-            content()
-        }
-        .frame(minHeight: 42)
-    }
-
-    private func editorHeading(_ title: String, symbol: String) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: symbol)
-                .nimeFont(size: 14, weight: .semibold)
-                .foregroundStyle(.secondary)
-                .accessibilityHidden(true)
-            Text(title)
-                .kerning(0.9)
-                .nimeFont(size: 11, weight: .bold, design: .rounded)
-                .foregroundStyle(.secondary)
-        }
-    }
 }
 
 struct PasscodeEditorPreviewView: View {

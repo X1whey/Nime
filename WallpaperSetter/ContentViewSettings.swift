@@ -188,7 +188,19 @@ Text(model.passcodeSummary)
 }
 }
 if passcodeScreenMode == .editor {
-PasscodeThemeEditorView(editor: passcodeEditor, model: model)
+PasscodeThemeEditorView(
+editor: passcodeEditor,
+model: model,
+accentColor: accentColor,
+onImportTheme: {
+passcodeScreenMode = .apply
+showPasscodeImporter = true
+},
+onOpenArchive: { url in
+passcodeScreenMode = .apply
+model.inspectPasscodeTheme(archive: url)
+}
+)
 if !model.passcodeSummary.isEmpty {
 Text(model.passcodeSummary)
 .nimeFont(size: 11, weight: .medium, design: .rounded)
