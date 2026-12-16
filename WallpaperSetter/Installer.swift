@@ -238,6 +238,7 @@ final class Installer {
         if !writePosterBoardRefreshPreferences() {
             report.warnings.append("не удалось записать флаги обновления PosterBoard; может потребоваться респринг")
         }
+        Engine.diagnostic("wallpaper operation=apply stage=verified result=all-content-match")
         return report
     }
 
