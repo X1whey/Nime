@@ -13,6 +13,10 @@ enum PasscodeGrantStrategy: String, CaseIterable, Identifiable {
     case fidParent = "fidParent"
     case bookmark = "bookmark"
     case libraryRoute = "libraryRoute"
+    case mobilePhoneContainer = "mobilePhoneContainer"
+    case icloudDriveCarrier = "icloudDriveCarrier"
+    case appGroupContainer = "appGroupContainer"
+    case mediaTraversal = "mediaTraversal"
 
     var id: String { rawValue }
     var title: String {
@@ -24,6 +28,10 @@ enum PasscodeGrantStrategy: String, CaseIterable, Identifiable {
         case .fidParent: return "LocalStorage fid · Caches"
         case .bookmark: return "Bookmark · TelephonyUI"
         case .libraryRoute: return "Mobile Documents → Library → Caches (как SwissKnife)"
+        case .mobilePhoneContainer: return "Hotd0g · контейнер com.apple.mobilephone (Erosion)"
+        case .icloudDriveCarrier: return "iCloud Drive carrier · Mobile Documents → Library → Caches"
+        case .appGroupContainer: return "App Group carrier · Containers/Shared/AppGroup"
+        case .mediaTraversal: return "PhotosFileProvider · путь через /private/var/mobile/Media"
         }
     }
 }
@@ -85,6 +93,8 @@ final class PasscodeThemeInstaller {
     func apply(archive: URL) throws -> Report {
         let payload = try loadPayload(archive: archive)
         Engine.diagnostic("passcode operation=apply stage=payload-verified variant=TelephonyUI-\(payload.version) files=\(payload.files.count)")
+        // The XPC diagnostic may time out even while Hotd0g can still grant a scoped path.
+        // Warm the connection, but judge access by the actual grant and filesystem checks.
         if !Engine.connected { _ = Engine.connect() }
         let (cache, grant) = try accessibleCache(matching: payload.version)
         defer { Engine.releaseGrant(handle: grant.handle) }
@@ -127,6 +137,7 @@ final class PasscodeThemeInstaller {
             preOperation[name] = existing
         }
 
+        // Preserve untouched stock images once, before the first replacement.
         var originalNames = Set(manifest.originalNames)
         for name in newNames where !manifest.touchedNames.contains(name) {
             let target = cache.appendingPathComponent(name, isDirectory: false)
@@ -137,6 +148,8 @@ final class PasscodeThemeInstaller {
         }
 
         do {
+            // Remove old-theme overlays that are not part of the new theme by restoring
+            // their saved original or deleting them if they did not exist before NIME.
             for name in previouslyTouched.subtracting(newNames) {
                 let target = cache.appendingPathComponent(name, isDirectory: false)
                 if originalNames.contains(name) {
@@ -161,6 +174,7 @@ final class PasscodeThemeInstaller {
             let encoded = try JSONEncoder().encode(manifest)
             try encoded.write(to: manifestURL, options: .atomic)
         } catch {
+            // Roll back only this operation to the exact pre-operation state and verify it.
             var rollbackFailures: [String] = []
             Engine.diagnostic("passcode operation=apply stage=rollback-start files=\(affectedNames.count)")
             for name in affectedNames {
@@ -188,13 +202,16 @@ final class PasscodeThemeInstaller {
         }
 
         Engine.diagnostic("passcode operation=apply stage=verified path=\(cache.path) files=\(payload.files.count) result=all-content-match")
-        return Report(variant: "TelephonyUI-\(payload.version)",
+        return Report(variant: cache.lastPathComponent,
                       installedFiles: payload.files.count,
                       detail: "Доступ и запись проверены; оригиналы сохранены в NIME для восстановления. Подсказка: перезагрузи iPhone (громкость + включение, выйти из меню) или нажми «Перезапустить рабочий стол».")
     }
 
+    /// Clears only existing passcode-key cache files so TelephonyUI can regenerate stock assets.
+    /// Unlike restoring NIME's backup, this also works after another app changed those files.
     func restoreAppleTheme() throws -> Report {
         if !Engine.connected { _ = Engine.connect() }
+
         var removedTotal = 0
         var sawCache = false
         var accessErrors: [String] = []
@@ -214,6 +231,7 @@ final class PasscodeThemeInstaller {
                 continue
             }
         }
+
         guard removedTotal > 0 else {
             if let error = accessErrors.first { throw ThemeError.accessDenied(error) }
             if sawCache { throw ThemeError.noKeyFiles }
@@ -227,11 +245,13 @@ final class PasscodeThemeInstaller {
     private func clearPasscodeKeyCache(version: String) throws -> Int? {
         let (cache, grant) = try accessibleCache(matching: version)
         defer { Engine.releaseGrant(handle: grant.handle) }
+
         var directoryStat = stat()
         guard lstat(cache.path, &directoryStat) == 0, (directoryStat.st_mode & S_IFMT) == S_IFDIR,
               fileManager.isWritableFile(atPath: cache.path) else {
             throw ThemeError.accessDenied("каталог TelephonyUI-\(version) не является доступной для записи директорией")
         }
+
         let keyNames = Engine.entries(at: cache.path).filter(Self.isSafeTargetName).sorted()
         guard !keyNames.isEmpty else { return 0 }
         var originals: [String: Data] = [:]
@@ -242,6 +262,7 @@ final class PasscodeThemeInstaller {
             }
             originals[name] = data
         }
+
         do {
             for name in keyNames {
                 let target = cache.appendingPathComponent(name, isDirectory: false)
@@ -274,9 +295,11 @@ final class PasscodeThemeInstaller {
             existingBackups.append((version, root, manifest))
         }
         guard !existingBackups.isEmpty else { throw ThemeError.noBackup }
+
         for (version, backupRoot, manifest) in existingBackups {
             try restore(version: version, backupRoot: backupRoot, manifest: manifest)
         }
+
         return Report(variant: "TelephonyUI", installedFiles: existingBackups.reduce(0) { $0 + $1.2.touchedNames.count },
                       detail: "Сохранённые оригиналы восстановлены; созданные NIME файлы удалены.")
     }
@@ -289,6 +312,7 @@ final class PasscodeThemeInstaller {
               fileManager.isWritableFile(atPath: cache.path) else {
             throw ThemeError.accessDenied("каталог \(cache.lastPathComponent) не доступен для записи")
         }
+
         var before: [String: Data] = [:]
         var absentBefore = Set<String>()
         var originals: [String: Data] = [:]
@@ -307,6 +331,7 @@ final class PasscodeThemeInstaller {
                 originals[name] = original
             }
         }
+
         do {
             for name in manifest.touchedNames {
                 let target = cache.appendingPathComponent(name, isDirectory: false)
@@ -333,6 +358,7 @@ final class PasscodeThemeInstaller {
         }
     }
 
+    /// Standard telephone-keypad letters for a digit, as used in iOS passcode key names.
     static func passcodeKeyLetters(for digit: Int) -> String {
         switch digit {
         case 0: return "+"
@@ -348,12 +374,17 @@ final class PasscodeThemeInstaller {
         default: return ""
         }
     }
+
+    /// Alias used by some callers/tests for the keypad label.
     static func keypadLabel(for digit: Int) -> String { passcodeKeyLetters(for: digit) }
     static func letters(for digit: Int) -> String { passcodeKeyLetters(for: digit) }
 
+    /// Returns TelephonyUI-* folder names found in a Caches listing.
     static func telephonyUICacheFolders(in entries: [String]) -> [String] {
         entries.filter { $0.range(of: "^TelephonyUI-[0-9]+$", options: .regularExpression) != nil }
     }
+
+    /// Picks a TelephonyUI folder from a Caches listing, preferring the requested version.
     static func discoverTelephonyUICache(in entries: [String], preferredVersion: String? = nil) -> String? {
         let folders = telephonyUICacheFolders(in: entries)
         if let preferredVersion, folders.contains("TelephonyUI-\(preferredVersion)") {
@@ -366,6 +397,8 @@ final class PasscodeThemeInstaller {
         guard let highest = versions.max() else { return nil }
         return "TelephonyUI-\(highest)"
     }
+
+    /// Creates the target TelephonyUI directory after a successful grant if needed.
     static func ensureTelephonyUIDirectory(at url: URL, fileManager: FileManager = .default) -> Bool {
         do {
             try fileManager.createDirectory(at: url, withIntermediateDirectories: true)
@@ -378,9 +411,10 @@ final class PasscodeThemeInstaller {
     private func accessibleCache(matching version: String) throws -> (URL, GrantOutcome) {
         let root = URL(fileURLWithPath: "/private/var/mobile/Library/Caches", isDirectory: true)
         guard Self.supportedVersions.contains(version) else { throw ThemeError.noCompatibleCache }
-        let candidate = root.appendingPathComponent("TelephonyUI-\(version)", isDirectory: true)
+        var candidate = root.appendingPathComponent("TelephonyUI-\(version)", isDirectory: true)
         let selected = PasscodeGrantStrategy(rawValue: UserDefaults.standard.string(forKey: "passcodeGrantStrategy") ?? "automatic") ?? .automatic
         Engine.diagnostic("passcode operation=access stage=route-selected route=\(selected.rawValue) path=\(candidate.path)")
+
         let grant: GrantOutcome
         let accessiblePath: String
         func pathFor(_ outcome: GrantOutcome, fallback: String) -> String {
@@ -400,13 +434,20 @@ final class PasscodeThemeInstaller {
             } else {
                 Engine.diagnostic("passcode operation=access stage=telephonyui-discovered found=none preferred=\(version)")
             }
+            // Do not require the target to already exist in the parent listing: create it after grant.
             Engine.diagnostic("passcode operation=access stage=parent-verified path=\(resolvedParent) child=\(candidate.lastPathComponent) result=ready")
             return URL(fileURLWithPath: resolvedParent, isDirectory: true)
                 .appendingPathComponent(candidate.lastPathComponent, isDirectory: true).path
         }
+
+        // Inspect the Caches root once for discovery/logging before trying routes.
         let rootListing = Engine.inspectDirectory(at: root.path)
         let rootFound = Self.telephonyUICacheFolders(in: rootListing.entries)
         Engine.diagnostic("passcode operation=access stage=caches-root-listing path=\(root.path) entries=\(rootListing.entryCount) telephonyUI=\(rootFound.joined(separator: ","))")
+        if rootListing.listOK, let discovered = Self.discoverTelephonyUICache(in: rootListing.entries, preferredVersion: version) {
+            candidate = root.appendingPathComponent(discovered, isDirectory: true)
+            Engine.diagnostic("passcode operation=access stage=telephonyui-selected path=\(candidate.path) discovered=\(discovered) preferred=\(version)")
+        }
 
         switch selected {
         case .bookmarkParent:
@@ -432,7 +473,50 @@ final class PasscodeThemeInstaller {
         case .libraryRoute:
             grant = Engine.grantLibraryRoute(path: candidate.path)
             accessiblePath = pathFor(grant, fallback: candidate.path)
+        case .icloudDriveCarrier:
+            grant = Engine.grantLibraryRoute(path: candidate.path)
+            accessiblePath = pathFor(grant, fallback: candidate.path)
+        case .mobilePhoneContainer:
+            let sweep = Engine.inodeSweep()
+            let containerPath = sweep.compactMap { $0["path"] as? String }
+                .first { $0.localizedCaseInsensitiveContains("mobilephone") }
+            guard let foundContainer = containerPath else {
+                throw ThemeError.accessDenied("inode sweep did not reveal a com.apple.mobilephone container")
+            }
+            let containerGrant = Engine.grantByInode(path: foundContainer)
+            guard containerGrant.ok else {
+                Engine.releaseGrant(handle: containerGrant.handle)
+                throw ThemeError.accessDenied("mobilephone container [\(containerGrant.stage)]: \(containerGrant.detail)")
+            }
+            Engine.releaseGrant(handle: containerGrant.handle)
+            let mobileCandidate = URL(fileURLWithPath: foundContainer, isDirectory: true)
+                .appendingPathComponent("Library/Caches/TelephonyUI-\(version)", isDirectory: true)
+            candidate = mobileCandidate
+            grant = Engine.grantByInode(path: mobileCandidate.path)
+            accessiblePath = pathFor(grant, fallback: mobileCandidate.path)
+        case .appGroupContainer:
+            let sweep = Engine.inodeSweep()
+            let groupPath = sweep.compactMap { $0["path"] as? String }
+                .first { $0.localizedCaseInsensitiveContains("AppGroup") }
+            guard let foundGroup = groupPath else {
+                throw ThemeError.accessDenied("inode sweep did not reveal an App Group container")
+            }
+            let groupGrant = Engine.grantByInode(path: foundGroup)
+            guard groupGrant.ok else {
+                Engine.releaseGrant(handle: groupGrant.handle)
+                throw ThemeError.accessDenied("app group container [\(groupGrant.stage)]: \(groupGrant.detail)")
+            }
+            Engine.releaseGrant(handle: groupGrant.handle)
+            let groupCandidate = URL(fileURLWithPath: foundGroup, isDirectory: true)
+                .appendingPathComponent("Library/Caches/TelephonyUI-\(version)", isDirectory: true)
+            candidate = groupCandidate
+            grant = Engine.grantByInode(path: groupCandidate.path)
+            accessiblePath = pathFor(grant, fallback: groupCandidate.path)
+        case .mediaTraversal:
+            grant = Engine.grantByPhotos(path: candidate.path)
+            accessiblePath = pathFor(grant, fallback: candidate.path)
         case .automatic:
+            // Try routes in the order requested by the user.
             let parentBookmark = Engine.grant(path: root.path)
             if parentBookmark.ok {
                 grant = parentBookmark
@@ -485,10 +569,15 @@ final class PasscodeThemeInstaller {
             Engine.releaseGrant(handle: grant.handle)
             throw ThemeError.accessDenied("Способ «\(selected.title)» отказал на стадии \(grant.stage): \(grant.detail)")
         }
+        // Target check: whichever route granted access, the path we are about to write to must
+        // be exactly the TelephonyUI-<version> directory that was requested. A parent grant
+        // resolves to Caches and is joined with the candidate name, so this also verifies the
+        // resolved parent. A mismatch stops the install before any file is touched.
         guard Self.samePath(accessiblePath, candidate.path) else {
             Engine.releaseGrant(handle: grant.handle)
             throw ThemeError.accessDenied("система вернула путь \(accessiblePath), а не \(candidate.path); запись остановлена")
         }
+
         let target = Engine.inspectDirectory(at: accessiblePath)
         guard target.exists, target.isDirectory else {
             Engine.releaseGrant(handle: grant.handle)
@@ -511,6 +600,8 @@ final class PasscodeThemeInstaller {
         return (URL(fileURLWithPath: accessiblePath, isDirectory: true), grant)
     }
 
+    /// Compares two paths after standardizing them and dropping the `/private` prefix, so that
+    /// `/var/mobile/...` and `/private/var/mobile/...` are treated as the same location.
     static func samePath(_ a: String, _ b: String) -> Bool {
         func normalized(_ path: String) -> String {
             var value = URL(fileURLWithPath: path).standardizedFileURL.path
@@ -532,6 +623,7 @@ final class PasscodeThemeInstaller {
         let result = try ZipExtractor.extract(archive: archive, to: tempRoot, expectedExtension: "passthm")
         let archiveName = archive.lastPathComponent
         guard result.extractedCount > 0 else { throw ThemeError.invalidArchive("«\(archiveName)»: архив пуст") }
+
         var payloads: [String: [String: Data]] = [:]
         for relative in result.entryNames {
             let name = relative.replacingOccurrences(of: "\\", with: "/")
@@ -559,6 +651,7 @@ final class PasscodeThemeInstaller {
             }
             payloads[version, default: [:]][targetName] = image
         }
+
         let viable = payloads.filter { !$0.value.isEmpty }.sorted { $0.key > $1.key }
         guard viable.count == 1, let (version, files) = viable.first else {
             throw ThemeError.invalidArchive(viable.isEmpty ? "«\(archiveName)»: не найдено поддерживаемых PNG" : "«\(archiveName)»: архив должен содержать одну версию TelephonyUI")
@@ -612,6 +705,9 @@ final class PasscodeThemeInstaller {
         "TelephonyUI-8": "8"
     ]
 
+    /// Resolves a supported archive entry path to its TelephonyUI version and image file name.
+    /// Both real layouts are accepted: `TelephonyUI-N/<file>` and
+    /// `CustomPasscodeTheme/TelephonyUI-N/<file>`. Everything else returns nil.
     static func archiveLocation(forRelativePath relative: String) -> (version: String, leaf: String)? {
         let components = relative.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
         let directory: String
@@ -629,6 +725,8 @@ final class PasscodeThemeInstaller {
         return (version, leaf)
     }
 
+    // Unicode letters, digits and combining marks (for example Cyrillic), plus spaces and a few
+    // safe ASCII symbols. Slashes, extra dots and emoji are rejected.
     private static let imageBasePattern = #"[\p{L}\p{N}\p{M} _+()-]+"#
 
     static func targetFileName(forArchiveImage name: String) -> String? {
