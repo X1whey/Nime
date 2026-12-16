@@ -1,10 +1,12 @@
 import SwiftUI
 import UIKit
 import Combine
+import LocalAuthentication
 
 struct ContentView: View {
 @Environment(\.accessibilityReduceMotion) var reduceMotion
 @Environment(\.colorScheme) var colorScheme
+@Environment(\.scenePhase) var scenePhase
 @StateObject var model = AppModel()
 @StateObject var themeManager = ThemeManager()
 @State var showImporter = false
@@ -29,6 +31,8 @@ struct ContentView: View {
 @AppStorage("autoOpenPosterBoard") var autoOpenPosterBoard = true
 @AppStorage("confirmReset") var confirmReset = true
 @AppStorage("saveLogs") var saveLogs = true
+@AppStorage("faceIDEnabled") var faceIDEnabled = false
+@State var isPasscodeUnlocked = false
 var installEngine: InstallEngine { .hotd0g }
 var accentColor: Color { themeManager.accentColor }
 var customAccentBinding: Binding<Color> {
@@ -165,7 +169,10 @@ case .cancelled: break
 .ignoresSafeArea()
 }
 .sheet(item: $passcodeEditor.exportItem) { item in
-PasscodeShareSheet(items: [item.url])
+PasscodeShareSheet(items: item.urls)
+}
+.sheet(item: $model.wallpaperExportItem) { item in
+PasscodeShareSheet(items: item.urls)
 }
 .alert(L("Открыть PosterBoard","Open PosterBoard"), isPresented: $model.showRefreshHelp) {
 Button(L("Открыть PosterBoard","Open PosterBoard")) {
@@ -195,6 +202,12 @@ toolSwipeProgress = 0
 }
 selectionHaptic()
 }
+.onChange(of: activeTool) { tool in
+if tool != .passcode { isPasscodeUnlocked = false }
+}
+.onChange(of: scenePhase) { phase in
+if phase != .active { isPasscodeUnlocked = false }
+}
 .onReceive(NotificationCenter.default.publisher(for: .nimeBackupsChanged)) { _ in
 model.refreshBackupAvailability()
 backupWallet.objectWillChange.send()
@@ -217,6 +230,52 @@ if !enabled { UserDefaults.standard.removeObject(forKey: "savedLogs") }
 .onChange(of: model.summary) { summary in
 guard !summary.isEmpty else { return }
 UIAccessibility.post(notification: .announcement, argument: summary)
+}
+}
+func setFaceIDEnabled(_ enabled: Bool) {
+if !enabled {
+faceIDEnabled = false
+isPasscodeUnlocked = false
+return
+}
+let context = LAContext()
+var error: NSError?
+guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error) else {
+model.summary = L("Face ID недоступен на этом устройстве.", "Face ID is not available on this device.")
+faceIDEnabled = false
+return
+}
+context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics,
+                       localizedReason: L("Включить защиту тем код-пароля", "Enable passcode theme protection")) { success, authError in
+DispatchQueue.main.async {
+if success {
+faceIDEnabled = true
+isPasscodeUnlocked = true
+model.summary = L("Защита Face ID включена.", "Face ID protection enabled.")
+} else {
+faceIDEnabled = false
+model.summary = authError?.localizedDescription ?? L("Face ID не подтверждён.", "Face ID was not confirmed.")
+}
+}
+}
+}
+func authenticateForPasscode() {
+let context = LAContext()
+var error: NSError?
+guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error) else {
+model.summary = L("Face ID недоступен на этом устройстве.", "Face ID is not available on this device.")
+return
+}
+context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics,
+                       localizedReason: L("Открыть темы код-пароля", "Open passcode themes")) { success, authError in
+DispatchQueue.main.async {
+if success {
+isPasscodeUnlocked = true
+} else {
+isPasscodeUnlocked = false
+model.summary = authError?.localizedDescription ?? L("Face ID не подтверждён.", "Face ID was not confirmed.")
+}
+}
 }
 }
 var header: some View {
@@ -313,7 +372,12 @@ removal: .move(edge: .leading).combined(with: .opacity)
 func toolDetail(_ tool: ToolPage) -> some View {
 switch tool {
 case .wallpapers: homeScreen
-case .passcode: passwordsScreen
+case .passcode:
+if faceIDEnabled && !isPasscodeUnlocked {
+faceIDLockScreen
+} else {
+passwordsScreen
+}
 case .tweaks:
 TweaksView(
 topInset: floatingHeaderClearance,

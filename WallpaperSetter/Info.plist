@@ -110,5 +110,7 @@
 				</dict>
 			</dict>
 		</array>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Face ID защищает темы код-пароля в NIME</string>
 	</dict>
 </plist>

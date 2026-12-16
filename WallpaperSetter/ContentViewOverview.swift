@@ -323,6 +323,10 @@ smallAction(title: L("Очистить","Clear"), icon: "trash", tint: Color(red
 haptic(.light)
 if confirmReset { showResetConfirmation = true } else { model.reset(engine: installEngine) }
 }
+smallAction(title: L("Экспорт","Export"), icon: "square.and.arrow.up", tint: accentColor, accessibilityID: "home-export-wallpapers-button") {
+haptic(.light)
+model.exportImportedWallpapers()
+}
 smallAction(title: "PosterBoard", icon: "rectangle.stack.fill", tint: accentColor, accessibilityID: "home-posterboard-button") {
 haptic(.light)
 let opened = Engine.openPosterBoard()

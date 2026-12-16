@@ -1,0 +1,598 @@
+import SwiftUI
+import UIKit
+import Combine
+
+struct PasscodeExportItem: Identifiable {
+    let id = UUID()
+    let urls: [URL]
+}
+
+struct PasscodeFlatLayer: Identifiable {
+    let id: UUID
+    let digit: String?
+    let layer: PasscodeEditorLayer
+}
+
+final class PasscodeThemeEditorModel: ObservableObject {
+    static let baseResolutionWidth = 1170
+    static let baseResolutionHeight = 2532
+
+    @Published var sliceMode: PasscodeSliceMode = .posterSlice
+    @Published var imageLayers: [PasscodeEditorLayer] = []
+    @Published var circleLayers: [String: [PasscodeEditorLayer]] = [:]
+    @Published var selectedLayerID: UUID?
+    @Published var selectedDigit: String?
+    @Published var maskToCircles: Bool = true
+    @Published var stretchImage: Bool = false
+    @Published var targetVersion: PasscodeTelephonyTarget = .all
+    @Published var languageTarget: PasscodeLanguageTarget = .all
+    @Published var boldTarget: PasscodeBoldTarget = .both
+    @Published var useCustomResolution: Bool = false
+    @Published var customWidthOffset: Int = 0
+    @Published var customHeightOffset: Int = 0
+    @Published var exportItem: PasscodeExportItem?
+    @Published var errorMessage: String?
+    @Published var slicedKeys: [String: UIImage] = [:]
+    @Published var customKeys: [String: UIImage] = [:]
+    @Published var posterPreview: UIImage?
+    @Published var canUndo = false
+    @Published var canRedo = false
+    @Published var busyRemovingBackground = false
+
+    private struct Snapshot {
+        var imageLayers: [PasscodeEditorLayer]
+        var circleLayers: [String: [PasscodeEditorLayer]]
+        var selectedLayerID: UUID?
+        var selectedDigit: String?
+        var sliceMode: PasscodeSliceMode
+        var maskToCircles: Bool
+        var stretchImage: Bool
+    }
+
+    private var undoStack: [Snapshot] = []
+    private var redoStack: [Snapshot] = []
+
+    var effectiveKeys: [String: UIImage] {
+        sliceMode == .posterSlice ? slicedKeys : customKeys
+    }
+
+    var flatLayers: [PasscodeFlatLayer] {
+        if sliceMode == .posterSlice {
+            return imageLayers.map { PasscodeFlatLayer(id: $0.id, digit: nil, layer: $0) }
+        }
+        var result: [PasscodeFlatLayer] = []
+        for button in PasscodeEditorLayout.buttons {
+            guard let layers = circleLayers[button.digit] else { continue }
+            for layer in layers {
+                result.append(PasscodeFlatLayer(id: layer.id, digit: button.digit, layer: layer))
+            }
+        }
+        return result
+    }
+
+    var layerCount: Int { flatLayers.count }
+
+    var selectedLayer: PasscodeEditorLayer? {
+        guard let selectedLayerID else { return nil }
+        for layers in circleLayers.values {
+            if let layer = layers.first(where: { $0.id == selectedLayerID }) { return layer }
+        }
+        return imageLayers.first(where: { $0.id == selectedLayerID })
+    }
+
+    var selectedLayerDigit: String? {
+        guard let selectedLayerID else { return nil }
+        for (digit, layers) in circleLayers where layers.contains(where: { $0.id == selectedLayerID }) {
+            return digit
+        }
+        return nil
+    }
+
+    var targetResolutionWidth: Int {
+        max(585, Self.baseResolutionWidth + customWidthOffset)
+    }
+
+    var targetResolutionHeight: Int {
+        max(1266, Self.baseResolutionHeight + customHeightOffset)
+    }
+
+    var resolutionScaleX: CGFloat {
+        CGFloat(targetResolutionWidth) / CGFloat(Self.baseResolutionWidth)
+    }
+
+    var resolutionScaleY: CGFloat {
+        CGFloat(targetResolutionHeight) / CGFloat(Self.baseResolutionHeight)
+    }
+
+    var bothOffsetLabel: String {
+        customWidthOffset == customHeightOffset
+            ? "\(customWidthOffset)"
+            : "\(customWidthOffset)/\(customHeightOffset)"
+    }
+
+    private var currentSnapshot: Snapshot {
+        Snapshot(imageLayers: imageLayers,
+                 circleLayers: circleLayers,
+                 selectedLayerID: selectedLayerID,
+                 selectedDigit: selectedDigit,
+                 sliceMode: sliceMode,
+                 maskToCircles: maskToCircles,
+                 stretchImage: stretchImage)
+    }
+
+    private func syncUndoFlags() {
+        canUndo = !undoStack.isEmpty
+        canRedo = !redoStack.isEmpty
+    }
+
+    private func apply(_ snapshot: Snapshot) {
+        imageLayers = snapshot.imageLayers
+        circleLayers = snapshot.circleLayers
+        selectedLayerID = snapshot.selectedLayerID
+        selectedDigit = snapshot.selectedDigit
+        sliceMode = snapshot.sliceMode
+        maskToCircles = snapshot.maskToCircles
+        stretchImage = snapshot.stretchImage
+        refreshRendering()
+    }
+
+    func recordUndo() {
+        undoStack.append(currentSnapshot)
+        if undoStack.count > 40 { undoStack.removeFirst(undoStack.count - 40) }
+        redoStack.removeAll()
+        syncUndoFlags()
+    }
+
+    func undo() {
+        guard let snapshot = undoStack.popLast() else { return }
+        redoStack.append(currentSnapshot)
+        apply(snapshot)
+        syncUndoFlags()
+    }
+
+    func redo() {
+        guard let snapshot = redoStack.popLast() else { return }
+        undoStack.append(currentSnapshot)
+        apply(snapshot)
+        syncUndoFlags()
+    }
+
+    private func scaleForResolution(_ image: UIImage) -> UIImage {
+        guard useCustomResolution else { return image }
+        return PasscodeEditorImageEngine.scaled(image, scaleX: resolutionScaleX, scaleY: resolutionScaleY)
+    }
+
+    private func scaleKeys(_ keys: [String: UIImage]) -> [String: UIImage] {
+        guard useCustomResolution else { return keys }
+        return keys.mapValues { scaleForResolution($0) }
+    }
+
+    func refreshRendering() {
+        if sliceMode == .posterSlice {
+            guard !imageLayers.isEmpty,
+                  let poster = PasscodeLayerRenderer.renderPoster(layers: imageLayers, stretch: stretchImage) else {
+                posterPreview = nil
+                slicedKeys = [:]
+                customKeys = [:]
+                return
+            }
+            posterPreview = poster
+            let raw = PasscodeLayerRenderer.slicePoster(poster, maskToCircles: maskToCircles)
+            slicedKeys = scaleKeys(raw)
+            customKeys = [:]
+        } else {
+            posterPreview = nil
+            slicedKeys = [:]
+            var rendered: [String: UIImage] = [:]
+            for digit in circleLayers.keys.sorted() {
+                guard let layers = circleLayers[digit], !layers.isEmpty,
+                      let key = PasscodeLayerRenderer.renderKey(layers: layers, stretch: stretchImage, maskCircle: maskToCircles) else { continue }
+                rendered[digit] = scaleForResolution(key)
+            }
+            customKeys = rendered
+        }
+    }
+
+    func selectLayer(id: UUID, digit: String?) {
+        selectedLayerID = id
+        selectedDigit = digit
+    }
+
+    func addLayer(image: UIImage, digit: String?) {
+        recordUndo()
+        let normalized = PasscodeEditorImageEngine.normalizeAndDownsample(image, maxDimension: 2048)
+        var layer = PasscodeEditorLayer(name: "", image: normalized)
+        if let digit {
+            let next = (circleLayers[digit]?.count ?? 0) + 1
+            layer.name = "\(L("Кружок", "Circle")) \(digit)\(next > 1 ? " · \(next)" : "")"
+            circleLayers[digit, default: []].append(layer)
+            sliceMode = .individualKeys
+            selectedDigit = digit
+        } else {
+            let next = imageLayers.count + 1
+            layer.name = "\(L("Слой", "Layer")) \(next)"
+            imageLayers.append(layer)
+            sliceMode = .posterSlice
+            selectedDigit = nil
+        }
+        selectedLayerID = layer.id
+        errorMessage = nil
+        refreshRendering()
+    }
+
+    func setPosterImage(_ image: UIImage) {
+        addLayer(image: image, digit: nil)
+    }
+
+    func setIndividualKey(digit: String, image: UIImage) {
+        recordUndo()
+        let normalized = PasscodeEditorImageEngine.normalizeAndDownsample(image, maxDimension: 1024)
+        let layer = PasscodeEditorLayer(name: "\(L("Кружок", "Circle")) \(digit)", image: normalized)
+        circleLayers[digit] = [layer]
+        sliceMode = .individualKeys
+        selectedDigit = digit
+        selectedLayerID = layer.id
+        errorMessage = nil
+        refreshRendering()
+    }
+
+    func clearIndividualKey(digit: String) {
+        recordUndo()
+        circleLayers.removeValue(forKey: digit)
+        if selectedLayerDigit == digit || selectedLayerID == nil {
+            selectedLayerID = nil
+            selectedDigit = nil
+        }
+        refreshRendering()
+    }
+
+    func fillTenCirclesFromPoster() {
+        guard !imageLayers.isEmpty else {
+            errorMessage = L("Сначала добавь изображение.", "Add an image first.")
+            return
+        }
+        guard let poster = PasscodeLayerRenderer.renderPoster(layers: imageLayers, stretch: stretchImage) else { return }
+        let tiles = PasscodeLayerRenderer.slicePoster(poster, maskToCircles: true)
+        guard !tiles.isEmpty else { return }
+        recordUndo()
+        var newLayers: [String: [PasscodeEditorLayer]] = [:]
+        var firstID: UUID?
+        var firstDigit: String?
+        for button in PasscodeEditorLayout.buttons {
+            guard let tile = tiles[button.digit] else { continue }
+            let layer = PasscodeEditorLayer(name: "\(L("Кружок", "Circle")) \(button.digit)", image: tile)
+            newLayers[button.digit] = [layer]
+            if firstID == nil { firstID = layer.id; firstDigit = button.digit }
+        }
+        circleLayers = newLayers
+        sliceMode = .individualKeys
+        selectedLayerID = firstID
+        selectedDigit = firstDigit
+        errorMessage = nil
+        refreshRendering()
+    }
+
+    func convertToImage() {
+        if sliceMode == .individualKeys {
+            let keys = customKeys
+            guard !keys.isEmpty, let poster = PasscodeLayerRenderer.composePosterFromKeys(keys) else {
+                errorMessage = L("Сначала добавь картинки на кружки.", "Add images to the circles first.")
+                return
+            }
+            recordUndo()
+            let layer = PasscodeEditorLayer(name: L("Изображение", "Image"), image: poster)
+            imageLayers = [layer]
+            sliceMode = .posterSlice
+            selectedLayerID = layer.id
+            selectedDigit = nil
+            errorMessage = nil
+            refreshRendering()
+        } else {
+            guard !imageLayers.isEmpty,
+                  let poster = PasscodeLayerRenderer.renderPoster(layers: imageLayers, stretch: stretchImage) else { return }
+            recordUndo()
+            let layer = PasscodeEditorLayer(name: L("Изображение", "Image"), image: poster)
+            imageLayers = [layer]
+            selectedLayerID = layer.id
+            selectedDigit = nil
+            errorMessage = nil
+            refreshRendering()
+        }
+    }
+
+    func switchMode(to mode: PasscodeSliceMode) {
+        if mode == sliceMode { return }
+        if mode == .individualKeys, circleLayers.isEmpty, !imageLayers.isEmpty {
+            sliceMode = .individualKeys
+            fillTenCirclesFromPoster()
+            return
+        }
+        if mode == .posterSlice, imageLayers.isEmpty, !circleLayers.isEmpty {
+            sliceMode = .posterSlice
+            convertToImage()
+            return
+        }
+        recordUndo()
+        sliceMode = mode
+        selectedLayerID = nil
+        selectedDigit = nil
+        refreshRendering()
+    }
+
+    private func mutateSelected(_ body: (inout PasscodeEditorLayer) -> Void) {
+        guard let selectedLayerID else { return }
+        for digit in Array(circleLayers.keys) {
+            guard var layers = circleLayers[digit], let index = layers.firstIndex(where: { $0.id == selectedLayerID }) else { continue }
+            body(&layers[index])
+            circleLayers[digit] = layers
+            refreshRendering()
+            return
+        }
+        if let index = imageLayers.firstIndex(where: { $0.id == selectedLayerID }) {
+            body(&imageLayers[index])
+            refreshRendering()
+        }
+    }
+
+    func beginTransformGesture() {
+        recordUndo()
+    }
+
+    func setSelectedOffset(_ offset: CGPoint) {
+        mutateSelected { $0.offset = offset }
+    }
+
+    func setSelectedScale(_ scale: CGFloat) {
+        let clamped = max(0.2, min(8.0, scale))
+        mutateSelected { $0.scale = clamped }
+    }
+
+    func setSelectedRotation(_ rotation: CGFloat) {
+        mutateSelected { $0.rotation = rotation }
+    }
+
+    func setSelectedOpacity(_ opacity: Double) {
+        let clamped = max(0.0, min(1.0, opacity))
+        mutateSelected { $0.opacity = clamped }
+    }
+
+    func setSelectedBrightness(_ value: Double) {
+        mutateSelected { layer in
+            layer.brightness = value
+            PasscodeLayerRenderer.refreshProcessedImage(&layer)
+        }
+    }
+
+    func setSelectedContrast(_ value: Double) {
+        mutateSelected { layer in
+            layer.contrast = value
+            PasscodeLayerRenderer.refreshProcessedImage(&layer)
+        }
+    }
+
+    func setSelectedSaturation(_ value: Double) {
+        mutateSelected { layer in
+            layer.saturation = value
+            PasscodeLayerRenderer.refreshProcessedImage(&layer)
+        }
+    }
+
+    func setSelectedBlur(_ value: Double) {
+        mutateSelected { layer in
+            layer.blur = value
+            PasscodeLayerRenderer.refreshProcessedImage(&layer)
+        }
+    }
+
+    func resetSelectedCalibration() {
+        recordUndo()
+        mutateSelected { layer in
+            layer.offset = .zero
+            layer.scale = 1.0
+            layer.rotation = 0.0
+            layer.opacity = 1.0
+            layer.brightness = 0.0
+            layer.contrast = 1.0
+            layer.saturation = 1.0
+            layer.blur = 0.0
+            PasscodeLayerRenderer.refreshProcessedImage(&layer)
+        }
+    }
+
+    func deleteLayer(id: UUID, digit: String?) {
+        recordUndo()
+        if let digit, var layers = circleLayers[digit] {
+            layers.removeAll { $0.id == id }
+            if layers.isEmpty { circleLayers.removeValue(forKey: digit) } else { circleLayers[digit] = layers }
+        } else {
+            imageLayers.removeAll { $0.id == id }
+        }
+        if selectedLayerID == id {
+            if let last = flatLayers.last {
+                selectedLayerID = last.id
+                selectedDigit = last.digit
+            } else {
+                selectedLayerID = nil
+                selectedDigit = nil
+            }
+        }
+        refreshRendering()
+    }
+
+    func deleteSelectedLayer() {
+        guard let id = selectedLayerID else { return }
+        deleteLayer(id: id, digit: selectedLayerDigit)
+    }
+
+    func moveLayer(id: UUID, to targetID: UUID, digit: String?) {
+        guard id != targetID else { return }
+        recordUndo()
+        if let digit, var layers = circleLayers[digit],
+           let from = layers.firstIndex(where: { $0.id == id }),
+           let to = layers.firstIndex(where: { $0.id == targetID }) {
+            let item = layers.remove(at: from)
+            layers.insert(item, at: min(to, layers.count))
+            circleLayers[digit] = layers
+        } else if let from = imageLayers.firstIndex(where: { $0.id == id }),
+                  let to = imageLayers.firstIndex(where: { $0.id == targetID }) {
+            let item = imageLayers.remove(at: from)
+            imageLayers.insert(item, at: min(to, imageLayers.count))
+        }
+        refreshRendering()
+    }
+
+    func removeBackgroundFromSelectedLayer() {
+        guard let layer = selectedLayer, !busyRemovingBackground else { return }
+        if #available(iOS 17.0, *) {
+            busyRemovingBackground = true
+            errorMessage = nil
+            let original = layer.originalImage
+            DispatchQueue.global(qos: .userInitiated).async {
+                let cut = PasscodeLayerRenderer.removeForeground(from: original)
+                DispatchQueue.main.async {
+                    self.busyRemovingBackground = false
+                    if let cut {
+                        self.recordUndo()
+                        self.mutateSelected { layer in
+                            layer.originalImage = cut
+                            PasscodeLayerRenderer.refreshProcessedImage(&layer)
+                        }
+                    } else {
+                        self.errorMessage = L("Не удалось удалить фон. Попробуй другое фото.", "Could not remove the background. Try another photo.")
+                    }
+                }
+            }
+        } else {
+            errorMessage = L("Удаление фона доступно на iOS 17 и новее.", "Background removal requires iOS 17 or newer.")
+        }
+    }
+
+    func refreshForResolutionSettings() {
+        refreshRendering()
+    }
+
+    func setCustomResolutionEnabled(_ enabled: Bool) {
+        useCustomResolution = enabled
+        refreshRendering()
+    }
+
+    func adjustWidthOffset(by delta: Int) {
+        customWidthOffset = max(-200, min(200, customWidthOffset + delta))
+        refreshRendering()
+    }
+
+    func adjustHeightOffset(by delta: Int) {
+        customHeightOffset = max(-400, min(400, customHeightOffset + delta))
+        refreshRendering()
+    }
+
+    func adjustBothOffsets(by delta: Int) {
+        customWidthOffset = max(-200, min(200, customWidthOffset + delta))
+        customHeightOffset = max(-400, min(400, customHeightOffset + delta))
+        refreshRendering()
+    }
+
+    func setMaskToCircles(_ value: Bool) {
+        maskToCircles = value
+        refreshRendering()
+    }
+
+    func setStretchImage(_ value: Bool) {
+        stretchImage = value
+        refreshRendering()
+    }
+
+    func adopt(keys: [String: UIImage]) {
+        recordUndo()
+        imageLayers = []
+        circleLayers = [:]
+        selectedLayerID = nil
+        selectedDigit = nil
+        for button in PasscodeEditorLayout.buttons {
+            guard let image = keys[button.digit] else { continue }
+            let normalized = PasscodeEditorImageEngine.normalizeAndDownsample(image, maxDimension: 1024)
+            let layer = PasscodeEditorLayer(name: "\(L("Кружок", "Circle")) \(button.digit)", image: normalized)
+            circleLayers[button.digit] = [layer]
+            if selectedLayerID == nil { selectedLayerID = layer.id; selectedDigit = button.digit }
+        }
+        sliceMode = .individualKeys
+        maskToCircles = true
+        errorMessage = nil
+        refreshRendering()
+    }
+
+    func clearAll() {
+        recordUndo()
+        imageLayers = []
+        circleLayers = [:]
+        selectedLayerID = nil
+        selectedDigit = nil
+        stretchImage = false
+        maskToCircles = true
+        slicedKeys = [:]
+        customKeys = [:]
+        posterPreview = nil
+        useCustomResolution = false
+        customWidthOffset = 0
+        customHeightOffset = 0
+        errorMessage = nil
+        refreshRendering()
+    }
+
+    private func buildPassthmURL() -> URL? {
+        let keys = effectiveKeys
+        guard !keys.isEmpty else {
+            errorMessage = L("Добавь хотя бы одну клавишу перед экспортом.", "Add at least one key before export.")
+            return nil
+        }
+        do {
+            let data = try PasscodeThemePackager.buildPassthm(
+                keys: keys,
+                telephonyVersion: targetVersion.code,
+                language: languageTarget,
+                bold: boldTarget
+            )
+            let url = FileManager.default.temporaryDirectory
+                .appendingPathComponent("Nime-Custom-\(Int(Date().timeIntervalSince1970)).passthm")
+            try data.write(to: url, options: .atomic)
+            errorMessage = nil
+            return url
+        } catch {
+            errorMessage = error.localizedDescription
+            return nil
+        }
+    }
+
+    private func buildWallpaperURL() -> URL? {
+        let keys = effectiveKeys
+        guard !keys.isEmpty,
+              let image = PasscodeLayerRenderer.renderWallpaper(keys: keys, width: targetResolutionWidth, height: targetResolutionHeight),
+              let data = image.pngData() else { return nil }
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("Nime-Wallpaper-\(Int(Date().timeIntervalSince1970)).png")
+        do {
+            try data.write(to: url, options: .atomic)
+            return url
+        } catch {
+            return nil
+        }
+    }
+
+    func exportPassthm() -> [URL]? {
+        guard let passthm = buildPassthmURL() else { return nil }
+        var urls = [passthm]
+        if let wallpaper = buildWallpaperURL() { urls.append(wallpaper) }
+        exportItem = PasscodeExportItem(urls: urls)
+        return urls
+    }
+}
+
+struct PasscodeShareSheet: UIViewControllerRepresentable {
+    let items: [Any]
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    }
+
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+}

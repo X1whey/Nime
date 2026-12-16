@@ -1,5 +1,33 @@
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
+
+final class PasscodeLayerDragState: ObservableObject {
+    @Published var draggingID: UUID?
+}
+
+struct PasscodeLayerDropDelegate: DropDelegate {
+    let targetID: UUID
+    let targetDigit: String?
+    let editor: PasscodeThemeEditorModel
+    let dragState: PasscodeLayerDragState
+
+    func dropEntered(info: DropInfo) {
+        guard let draggingID = dragState.draggingID, draggingID != targetID,
+              let dragged = editor.flatLayers.first(where: { $0.id == draggingID }),
+              dragged.digit == targetDigit else { return }
+        editor.moveLayer(id: draggingID, to: targetID, digit: targetDigit)
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        DropProposal(operation: .move)
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        dragState.draggingID = nil
+        return true
+    }
+}
 
 struct PasscodeThemeEditorView: View {
     @ObservedObject var editor: PasscodeThemeEditorModel
@@ -8,83 +36,43 @@ struct PasscodeThemeEditorView: View {
     var onImportTheme: () -> Void = {}
     var onOpenArchive: (URL) -> Void = { _ in }
 
-    @State private var showPosterSourceDialog = false
-    @State private var showPosterPhotoPicker = false
-    @State private var showPosterDocumentPicker = false
-    @State private var selectedKeyDigit: String?
-    @State private var showKeySourceDialog = false
-    @State private var showKeyPhotoPicker = false
-    @State private var showKeyDocumentPicker = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showCatalog = false
+    @State private var showPhotoPicker = false
+    @State private var pendingDigit: String?
+    @State private var showLayers = true
+    @State private var showEditSection = true
+    @State private var showFilters = false
+    @StateObject private var dragState = PasscodeLayerDragState()
 
     private var customResolutionBinding: Binding<Bool> {
-        Binding(
-            get: { editor.useCustomResolution },
-            set: { value in editor.setCustomResolutionEnabled(value) }
-        )
+        Binding(get: { editor.useCustomResolution },
+                set: { editorHaptic(); editor.setCustomResolutionEnabled($0) })
+    }
+
+    private var disableCropBinding: Binding<Bool> {
+        Binding(get: { !editor.maskToCircles },
+                set: { editorHaptic(); editor.setMaskToCircles(!$0) })
+    }
+
+    private var stretchBinding: Binding<Bool> {
+        Binding(get: { editor.stretchImage },
+                set: { editorHaptic(); editor.setStretchImage($0) })
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            editorCard
             resourcesCard
+            layersCard
             previewCard
+            actionsCard
         }
-        .confirmationDialog(L("Откуда взять постер?", "Choose poster image source"), isPresented: $showPosterSourceDialog, titleVisibility: .visible) {
-            Button(L("Фото", "Photos")) { showPosterPhotoPicker = true }
-            Button(L("Файлы", "Files")) { showPosterDocumentPicker = true }
-            Button(L("Отмена", "Cancel"), role: .cancel) {}
-        }
-        .sheet(isPresented: $showPosterPhotoPicker) {
+        .sheet(isPresented: $showPhotoPicker) {
             PhotoPicker { image in
-                showPosterPhotoPicker = false
-                if let image { editor.setPosterImage(image) }
-            }
-        }
-        .sheet(isPresented: $showPosterDocumentPicker) {
-            TendiesDocumentPicker { selection in
-                showPosterDocumentPicker = false
-                if case .selected(let url) = selection {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                        if let data = try? Data(contentsOf: url),
-                           let image = PasscodeEditorImageEngine.safeImageFromData(data, maxDimension: 2560) {
-                            editor.setPosterImage(image)
-                        } else {
-                            editor.errorMessage = L("Не удалось открыть выбранное изображение.", "Could not open the selected image.")
-                        }
-                    }
-                }
-            }
-        }
-        .confirmationDialog(L("Картинка для клавиши \(selectedKeyDigit ?? "")", "Image for key \(selectedKeyDigit ?? "")"), isPresented: $showKeySourceDialog, titleVisibility: .visible) {
-            Button(L("Фото", "Photos")) { showKeyPhotoPicker = true }
-            Button(L("Файлы", "Files")) { showKeyDocumentPicker = true }
-            Button(L("Отмена", "Cancel"), role: .cancel) { selectedKeyDigit = nil }
-        }
-        .sheet(isPresented: $showKeyPhotoPicker) {
-            PhotoPicker { image in
-                showKeyPhotoPicker = false
-                if let image, let digit = selectedKeyDigit {
-                    editor.setIndividualKey(digit: digit, image: image)
-                }
-                selectedKeyDigit = nil
-            }
-        }
-        .sheet(isPresented: $showKeyDocumentPicker) {
-            TendiesDocumentPicker { selection in
-                showKeyDocumentPicker = false
-                let digit = selectedKeyDigit
-                selectedKeyDigit = nil
-                if case .selected(let url) = selection, let digit {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                        if let data = try? Data(contentsOf: url),
-                           let image = PasscodeEditorImageEngine.safeImageFromData(data, maxDimension: 1024) {
-                            editor.setIndividualKey(digit: digit, image: image)
-                        } else {
-                            editor.errorMessage = L("Не удалось открыть выбранное изображение.", "Could not open the selected image.")
-                        }
-                    }
-                }
+                showPhotoPicker = false
+                let digit = pendingDigit
+                pendingDigit = nil
+                if let image { editor.addLayer(image: image, digit: digit) }
             }
         }
         .sheet(isPresented: $showCatalog) {
@@ -94,173 +82,10 @@ struct PasscodeThemeEditorView: View {
         }
     }
 
-    private var editorCard: some View {
-        GlassCard(surface: .quiet) {
-            VStack(alignment: .leading, spacing: 14) {
-                editorHeading(L("РЕДАКТОР ТЕМЫ", "THEME EDITOR"), symbol: "slider.horizontal.3")
-                Picker(L("Режим редактора", "Editor mode"), selection: $editor.sliceMode) {
-                    ForEach(PasscodeSliceMode.allCases) { mode in
-                        Text(mode.title).tag(mode)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .accessibilityIdentifier("passcode-editor-mode-picker")
-
-                if editor.sliceMode == .posterSlice {
-                    posterSection
-                } else {
-                    individualKeysSection
-                }
-            }
-        }
-    }
-
-    private var posterSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            GlassButton(prominent: editor.posterImage == nil) {
-                editorHaptic()
-                showPosterSourceDialog = true
-            } label: {
-                Label(editor.posterImage == nil ? L("Выбрать фото для клавиатуры", "Choose keypad photo") : L("Заменить фото", "Change photo"), systemImage: "photo")
-                    .nimeFont(size: 13, weight: .semibold)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-            }
-            .accessibilityIdentifier("passcode-editor-poster-picker")
-
-            if editor.posterImage != nil {
-                VStack(alignment: .leading, spacing: 7) {
-                    Text(L("Стиль нарезки", "Slicing style"))
-                        .nimeFont(size: 11, weight: .semibold, design: .rounded)
-                        .foregroundStyle(.secondary)
-                    Picker(L("Стиль нарезки", "Slicing style"), selection: $editor.maskToCircles) {
-                        Text(L("Бесшовный постер", "Seamless Poster")).tag(false)
-                        Text(L("Круглые кнопки", "Circle Buttons")).tag(true)
-                    }
-                    .pickerStyle(.segmented)
-                    .accessibilityIdentifier("passcode-editor-slice-style-picker")
-                    .onChange(of: editor.maskToCircles) { _ in
-                        editor.updatePosterSlicing()
-                    }
-                    Text(editor.maskToCircles
-                         ? L("Рисунок обрезается в отдельные круглые кнопки.", "Artwork is clipped into individual circular buttons.")
-                         : L("Рисунок проходит сквозь клавиши без круглых вырезов.", "Artwork spans across the keys without circular cuts."))
-                        .nimeFont(size: 10, weight: .medium, design: .rounded)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        Text(L("Масштаб и положение", "Zoom and framing"))
-                            .nimeFont(size: 11, weight: .semibold, design: .rounded)
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        Button(L("Сбросить", "Reset position")) {
-                            editorHaptic()
-                            editor.resetPosterPosition()
-                        }
-                        .nimeFont(size: 11, weight: .semibold, design: .rounded)
-                        .foregroundStyle(.primary)
-                        .accessibilityIdentifier("passcode-editor-reset-position")
-                    }
-                    HStack(spacing: 8) {
-                        Image(systemName: "minus.magnifyingglass")
-                            .foregroundStyle(.secondary)
-                            .font(.caption)
-                        Slider(value: $editor.posterZoom, in: 0.5...3.0, step: 0.05)
-                            .tint(accentColor)
-                            .onChange(of: editor.posterZoom) { _ in
-                                editor.updatePosterSlicing()
-                            }
-                            .accessibilityIdentifier("passcode-editor-zoom-slider")
-                        Image(systemName: "plus.magnifyingglass")
-                            .foregroundStyle(.secondary)
-                            .font(.caption)
-                        Text(String(format: "%.1fx", editor.posterZoom))
-                            .nimeFont(size: 11, weight: .semibold, design: .monospaced)
-                            .frame(width: 38, alignment: .trailing)
-                    }
-                    Text(L("Перетаскивай палец по превью, чтобы двигать постер.", "Drag on the preview to reposition the poster."))
-                        .nimeFont(size: 10, weight: .medium, design: .rounded)
-                        .foregroundStyle(.secondary)
-                }
-
-                GlassButton {
-                    editorHaptic()
-                    editor.fillTenCirclesFromPoster()
-                } label: {
-                    Label(L("Заполнить 10 кружков", "Fill 10 circles"), systemImage: "circle.grid.3x3.fill")
-                        .nimeFont(size: 12, weight: .semibold)
-                        .frame(maxWidth: .infinity, minHeight: 40)
-                }
-                .accessibilityIdentifier("passcode-editor-fill-circles")
-            }
-        }
-    }
-
-    private var individualKeysSection: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            Text(L("Нажми на клавишу, чтобы выбрать картинку из Фото или Файлов.", "Tap a key to assign an image from Photos or Files."))
-                .nimeFont(size: 11, weight: .medium, design: .rounded)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-
-            ForEach(PasscodeEditorLayout.buttons, id: \.digit) { btn in
-                HStack(spacing: 12) {
-                    ZStack {
-                        Circle()
-                            .fill(Color.primary.opacity(0.08))
-                            .frame(width: 42, height: 42)
-                        if let image = editor.customKeys[btn.digit] {
-                            Image(uiImage: image)
-                                .resizable()
-                                .scaledToFill()
-                                .frame(width: 42, height: 42)
-                                .clipShape(Circle())
-                        } else {
-                            Text(btn.digit)
-                                .nimeFont(size: 18, weight: .semibold, design: .rounded)
-                                .foregroundStyle(.primary)
-                        }
-                    }
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(L("Клавиша \(btn.digit)", "Key \(btn.digit)"))
-                            .nimeFont(size: 13, weight: .semibold, design: .rounded)
-                            .foregroundStyle(.primary)
-                        if !btn.letters.isEmpty {
-                            Text(btn.letters)
-                                .nimeFont(size: 10, weight: .medium, design: .rounded)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    Spacer()
-                    if editor.customKeys[btn.digit] != nil {
-                        Button {
-                            editorHaptic()
-                            editor.clearIndividualKey(digit: btn.digit)
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .foregroundStyle(.secondary)
-                                .font(.title3)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(L("Убрать картинку клавиши \(btn.digit)", "Clear image for key \(btn.digit)"))
-                    } else {
-                        Image(systemName: "plus.circle.fill")
-                            .foregroundStyle(.secondary)
-                            .font(.title3)
-                    }
-                }
-                .padding(.vertical, 3)
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    editorHaptic()
-                    selectedKeyDigit = btn.digit
-                    showKeySourceDialog = true
-                }
-                .accessibilityIdentifier("passcode-editor-key-\(btn.digit)")
-            }
-        }
+    private func openPhotoPicker(digit: String?) {
+        editorHaptic()
+        pendingDigit = digit
+        showPhotoPicker = true
     }
 
     private var resourcesCard: some View {
@@ -268,65 +93,61 @@ struct PasscodeThemeEditorView: View {
             VStack(alignment: .leading, spacing: 2) {
                 editorHeading(L("КАТАЛОГ И РЕСУРСЫ", "CATALOG AND RESOURCES"), symbol: "square.grid.2x2.fill")
                     .padding(.bottom, 4)
-                resourceRow(
-                    symbol: "square.grid.2x2.fill",
-                    tint: Color(red: 0.20, green: 0.52, blue: 1.0),
-                    title: L("Каталог тем пароля", "Passcode theme catalog"),
-                    detail: L("Готовые темы из репозитория", "Ready themes from the repository")
-                ) {
+                resourceRow(symbol: "square.grid.2x2.fill", tint: Color(red: 0.20, green: 0.52, blue: 1.0),
+                            title: L("Каталог тем пароля", "Passcode theme catalog"),
+                            detail: L("Готовые темы из репозиториев", "Ready themes from repositories")) {
                     editorHaptic()
                     showCatalog = true
                 }
                 .accessibilityIdentifier("passcode-editor-catalog-row")
                 resourceDivider
-                resourceRow(
-                    symbol: "square.and.arrow.down.fill",
-                    tint: Color(red: 0.48, green: 0.40, blue: 1.0),
-                    title: L("Импорт темы .passthm", "Import .passthm theme"),
-                    detail: L("Открыть файл темы из Файлов", "Open a theme file from Files")
-                ) {
+                resourceRow(symbol: "square.and.arrow.down.fill", tint: Color(red: 0.48, green: 0.40, blue: 1.0),
+                            title: L("Импорт темы .passthm", "Import .passthm theme"),
+                            detail: L("Открыть файл темы из Файлов", "Open a theme file from Files")) {
                     editorHaptic()
                     onImportTheme()
                 }
                 .accessibilityIdentifier("passcode-editor-import-row")
                 resourceDivider
-                resourceRow(
-                    symbol: "arrow.down.doc.fill",
-                    tint: Color(red: 0.18, green: 0.78, blue: 0.38),
-                    title: L("Загрузить текущие из TelephonyUI", "Load current from TelephonyUI"),
-                    detail: L("Взять клавиши из кэша телефона", "Take keys from the phone cache")
-                ) {
+                resourceRow(symbol: "arrow.down.doc.fill", tint: Color(red: 0.18, green: 0.78, blue: 0.38),
+                            title: L("Загрузить текущие из TelephonyUI", "Load current from TelephonyUI"),
+                            detail: L("Взять клавиши из кэша телефона", "Take keys from the phone cache")) {
                     editorHaptic()
                     model.loadCurrentPasscodeIntoEditor(editor: editor)
                 }
                 .accessibilityIdentifier("passcode-editor-load-current-row")
                 resourceDivider
-                resourceRow(
-                    symbol: "photo.badge.plus.fill",
-                    tint: Color(red: 0.10, green: 0.68, blue: 0.86),
-                    title: L("Добавить изображение", "Add image"),
-                    detail: L("Фото или файл для постера", "Photo or file for the poster")
-                ) {
-                    editorHaptic()
-                    editor.sliceMode = .posterSlice
-                    showPosterSourceDialog = true
+                resourceRow(symbol: "photo.badge.plus.fill", tint: Color(red: 0.10, green: 0.68, blue: 0.86),
+                            title: L("Добавить изображение", "Add image"),
+                            detail: L("Выбрать фото из галереи", "Pick a photo from the gallery")) {
+                    openPhotoPicker(digit: nil)
                 }
                 .accessibilityIdentifier("passcode-editor-add-image-row")
+                if !editor.imageLayers.isEmpty {
+                    resourceDivider
+                    resourceRow(symbol: "circle.grid.3x3.fill", tint: Color(red: 0.20, green: 0.52, blue: 1.0),
+                                title: L("Заполнить 10 кружков", "Fill 10 circles"),
+                                detail: L("Нарезать изображение на круглые клавиши", "Slice the image into circular keys")) {
+                        editorHaptic()
+                        editor.fillTenCirclesFromPoster()
+                    }
+                    .accessibilityIdentifier("passcode-editor-fill-circles")
+                }
                 resourceDivider
-                resourceRow(
-                    symbol: "circle.grid.3x3.fill",
-                    tint: Color(red: 0.20, green: 0.52, blue: 1.0),
-                    title: editor.maskToCircles
-                        ? L("Режим кружков включён", "Circle mode is on")
-                        : L("Перейти в режим кружков", "Switch to circle mode"),
-                    detail: editor.maskToCircles
-                        ? L("Рисунок режется на круглые кнопки", "Artwork is clipped into circular buttons")
-                        : L("Включить круглые кнопки", "Enable circular buttons")
-                ) {
+                resourceRow(symbol: editor.sliceMode == .posterSlice ? "circle.grid.3x3.fill" : "photo.fill",
+                            tint: Color(red: 0.25, green: 0.62, blue: 1.0),
+                            title: editor.sliceMode == .posterSlice
+                                ? L("Перейти в режим кружков", "Switch to circle mode")
+                                : L("Перейти в режим изображения", "Switch to image mode"),
+                            detail: editor.sliceMode == .posterSlice
+                                ? L("Редактировать каждый кружок отдельно", "Edit every circle separately")
+                                : L("Собрать кружки в одно изображение", "Combine circles into one image")) {
                     editorHaptic()
-                    editor.sliceMode = .posterSlice
-                    editor.maskToCircles = true
-                    editor.updatePosterSlicing()
+                    if editor.sliceMode == .posterSlice {
+                        editor.switchMode(to: .individualKeys)
+                    } else {
+                        editor.convertToImage()
+                    }
                 }
                 .accessibilityIdentifier("passcode-editor-circle-mode-row")
             }
@@ -337,8 +158,7 @@ struct PasscodeThemeEditorView: View {
         Button(action: action) {
             HStack(spacing: 12) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(tint.opacity(0.20))
+                    RoundedRectangle(cornerRadius: 10, style: .continuous).fill(tint.opacity(0.20))
                     Image(systemName: symbol)
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(tint)
@@ -374,103 +194,211 @@ struct PasscodeThemeEditorView: View {
             .padding(.leading, 46)
     }
 
+    private var layersCard: some View {
+        GlassCard(surface: .quiet) {
+            VStack(alignment: .leading, spacing: 12) {
+                editorHeading(L("УПРАВЛЕНИЕ СЛОЯМИ", "LAYER MANAGEMENT"), symbol: "square.3.layers.3d")
+                Button {
+                    editorHaptic()
+                    withAnimation(NIMEAnimation.spring(reduceMotion: reduceMotion)) {
+                        showLayers.toggle()
+                    }
+                } label: {
+                    HStack(spacing: 12) {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.blue.opacity(0.20))
+                            Image(systemName: "square.3.layers.3d")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(Color.blue)
+                        }
+                        .frame(width: 34, height: 34)
+                        Text(L("Слои", "Layers"))
+                            .nimeFont(size: 14, weight: .semibold, design: .rounded)
+                            .foregroundStyle(.primary)
+                        Spacer()
+                        Text("\(editor.layerCount)/10")
+                            .nimeFont(size: 11, weight: .bold, design: .monospaced)
+                            .foregroundStyle(.primary)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 5)
+                            .background(Color.primary.opacity(0.08), in: Capsule())
+                        Image(systemName: showLayers ? "chevron.down" : "chevron.right")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                if showLayers {
+                    if editor.flatLayers.isEmpty {
+                        Text(editor.sliceMode == .posterSlice
+                             ? L("Добавь изображение, затем двигай, масштабируй и вращай его в превью.", "Add an image, then move, scale and rotate it in the preview.")
+                             : L("Нажми на плюс в кружке или «Добавить изображение», чтобы начать.", "Tap the plus in a circle or Add image to begin."))
+                            .nimeFont(size: 11, weight: .medium, design: .rounded)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.vertical, 4)
+                    } else {
+                        VStack(spacing: 0) {
+                            ForEach(editor.flatLayers) { item in
+                                layerRow(item)
+                                if item.id != editor.flatLayers.last?.id {
+                                    Rectangle().fill(Color.primary.opacity(0.08)).frame(height: 1)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func layerRow(_ item: PasscodeFlatLayer) -> some View {
+        let isSelected = editor.selectedLayerID == item.id
+        HStack(spacing: 10) {
+            Image(systemName: "line.3.horizontal")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Color.blue.opacity(0.85))
+                .frame(width: 24, height: 44)
+                .contentShape(Rectangle())
+                .onDrag {
+                    editorHaptic()
+                    dragState.draggingID = item.id
+                    return NSItemProvider(object: item.id.uuidString as NSString)
+                }
+            Button {
+                editorHaptic()
+                editor.selectLayer(id: item.id, digit: item.digit)
+            } label: {
+                HStack(spacing: 10) {
+                    ZStack {
+                        Circle().stroke(Color.blue.opacity(isSelected ? 1.0 : 0.45), lineWidth: 2)
+                        Image(uiImage: item.layer.image)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: 40, height: 40)
+                            .clipShape(Circle())
+                    }
+                    .frame(width: 44, height: 44)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(item.layer.name)
+                            .nimeFont(size: 13, weight: .bold, design: .rounded)
+                            .foregroundStyle(isSelected ? Color.blue : Color.primary)
+                            .lineLimit(1)
+                        Text(L("Масштаб: ", "Scale: ") + String(format: "%.2fx", item.layer.scale))
+                            .nimeFont(size: 10, weight: .medium, design: .rounded)
+                            .foregroundStyle(.secondary)
+                        Text(L("· Прозрачность: ", "· Opacity: ") + "\(Int((item.layer.opacity * 100).rounded()))%")
+                            .nimeFont(size: 10, weight: .medium, design: .rounded)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 4)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            Button {
+                editorHaptic()
+                editor.deleteLayer(id: item.id, digit: item.digit)
+            } label: {
+                Image(systemName: "trash.fill")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Color(red: 1.0, green: 0.30, blue: 0.34))
+                    .frame(width: 34, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(L("Удалить слой \(item.layer.name)", "Delete layer \(item.layer.name)"))
+        }
+        .padding(.vertical, 3)
+        .background(isSelected ? Color.blue.opacity(0.07) : Color.clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .onDrop(of: [UTType.text], delegate: PasscodeLayerDropDelegate(targetID: item.id,
+                                                                         targetDigit: item.digit,
+                                                                         editor: editor,
+                                                                         dragState: dragState))
+    }
+
     private var previewCard: some View {
         GlassCard(surface: .featured) {
             VStack(alignment: .leading, spacing: 13) {
                 HStack(alignment: .center, spacing: 8) {
                     editorHeading(L("ИНТЕРАКТИВНОЕ ПРЕВЬЮ", "INTERACTIVE PREVIEW"), symbol: "eye.fill")
                     Spacer()
-                    Text("iPhone \(editor.targetResolutionWidth)×\(editor.targetResolutionHeight)")
-                        .nimeFont(size: 9, weight: .semibold, design: .rounded)
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 4)
-                        .background(Color.primary.opacity(0.07), in: Capsule())
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
+                    Text("iPhone")
+                        .nimeFont(size: 10, weight: .bold, design: .rounded)
+                        .foregroundStyle(.primary)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(Color.primary.opacity(0.09), in: Capsule())
                 }
 
-                PasscodeEditorPreviewView(editor: editor)
-
                 VStack(alignment: .leading, spacing: 10) {
-                    HStack(spacing: 10) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(L("Кастомное разрешение (res)", "Custom resolution (res)"))
-                                .nimeFont(size: 13, weight: .semibold, design: .rounded)
-                                .foregroundStyle(.primary)
-                            Text(L("Размер, под который собирается тема", "Output size for generated theme images"))
-                                .nimeFont(size: 10, weight: .medium, design: .rounded)
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer(minLength: 8)
-                        Toggle("", isOn: customResolutionBinding)
-                            .labelsHidden()
-                            .tint(accentColor)
-                            .accessibilityLabel(L("Кастомное разрешение", "Custom resolution"))
-                            .accessibilityIdentifier("passcode-editor-resolution-toggle")
-                    }
+                    toggleRow(title: L("Кастомное разрешение (res)", "Custom resolution (res)"),
+                              subtitle: L("Размер, под который собирается тема", "Output size for generated theme images"),
+                              isOn: customResolutionBinding,
+                              identifier: "passcode-editor-resolution-toggle")
                     if editor.useCustomResolution {
                         VStack(spacing: 8) {
-                            resolutionStepperRow(
-                                title: L("Высота", "Height"),
-                                value: "\(editor.customHeightOffset)",
-                                onMinus: { editorHaptic(); editor.adjustHeightOffset(by: -10) },
-                                onPlus: { editorHaptic(); editor.adjustHeightOffset(by: 10) }
-                            )
-                            resolutionStepperRow(
-                                title: L("Ширина", "Width"),
-                                value: "\(editor.customWidthOffset)",
-                                onMinus: { editorHaptic(); editor.adjustWidthOffset(by: -10) },
-                                onPlus: { editorHaptic(); editor.adjustWidthOffset(by: 10) }
-                            )
-                            resolutionStepperRow(
-                                title: L("Оба", "Both"),
-                                value: editor.bothOffsetLabel,
-                                onMinus: { editorHaptic(); editor.adjustBothOffsets(by: -10) },
-                                onPlus: { editorHaptic(); editor.adjustBothOffsets(by: 10) }
-                            )
+                            resolutionStepperRow(title: L("Высота", "Height"),
+                                                 value: "\(editor.customHeightOffset)",
+                                                 onMinus: { editorHaptic(); editor.adjustHeightOffset(by: -10) },
+                                                 onPlus: { editorHaptic(); editor.adjustHeightOffset(by: 10) })
+                            resolutionStepperRow(title: L("Ширина", "Width"),
+                                                 value: "\(editor.customWidthOffset)",
+                                                 onMinus: { editorHaptic(); editor.adjustWidthOffset(by: -10) },
+                                                 onPlus: { editorHaptic(); editor.adjustWidthOffset(by: 10) })
+                            resolutionStepperRow(title: L("Оба", "Both"),
+                                                 value: editor.bothOffsetLabel,
+                                                 onMinus: { editorHaptic(); editor.adjustBothOffsets(by: -10) },
+                                                 onPlus: { editorHaptic(); editor.adjustBothOffsets(by: 10) })
                         }
                         HStack(spacing: 8) {
                             Text(L("База: 1170×2532", "Base: 1170×2532"))
                                 .nimeFont(size: 10, weight: .medium, design: .rounded)
                                 .foregroundStyle(.secondary)
                             Spacer()
-                            Text(L("Итого: \(editor.targetResolutionWidth) × \(editor.targetResolutionHeight)", "Total: \(editor.targetResolutionWidth) × \(editor.targetResolutionHeight)"))
+                            Text(L("Итого: \(editor.targetResolutionWidth) × \(editor.targetResolutionHeight)",
+                                   "Total: \(editor.targetResolutionWidth) × \(editor.targetResolutionHeight)"))
                                 .nimeFont(size: 10, weight: .bold, design: .rounded)
                                 .foregroundStyle(accentColor)
                         }
+                    }
+                    toggleRow(title: L("Выключить обрезку", "Disable cropping"),
+                              subtitle: L("Не обрезать картинку под круг клавиши", "Keep the image outside the circular key crop"),
+                              isOn: disableCropBinding,
+                              identifier: "passcode-editor-disable-crop-toggle")
+                    if editor.sliceMode == .individualKeys {
+                        toggleRow(title: L("Растянуть", "Stretch"),
+                                  subtitle: L("Растягивать картинку на весь кружок", "Stretch the image to fill the circle"),
+                                  isOn: stretchBinding,
+                                  identifier: "passcode-editor-stretch-toggle")
                     }
                 }
                 .padding(12)
                 .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
 
-                optionRow(title: L("Версия TelephonyUI", "TelephonyUI version")) {
-                    Menu {
-                        ForEach(PasscodeTelephonyTarget.allCases) { option in
-                            Button {
-                                editorHaptic()
-                                editor.targetVersion = option
-                            } label: {
-                                Text(option.title)
-                            }
-                        }
-                    } label: {
-                        HStack(spacing: 6) {
-                            Text(editor.targetVersion.title)
-                                .nimeFont(size: 12, weight: .semibold, design: .rounded)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.7)
-                            Image(systemName: "chevron.up.chevron.down")
-                                .font(.system(size: 9, weight: .semibold))
-                                .foregroundStyle(.secondary)
-                        }
-                        .foregroundStyle(.primary)
-                        .padding(.horizontal, 11)
-                        .frame(minHeight: 32)
-                        .background(Color.primary.opacity(0.07), in: Capsule())
+                GlassButton(prominent: true) {
+                    editorHaptic()
+                    if editor.sliceMode == .posterSlice {
+                        editor.convertToImage()
+                    } else {
+                        editor.fillTenCirclesFromPoster()
                     }
-                    .accessibilityLabel(L("Версия TelephonyUI", "TelephonyUI version"))
+                } label: {
+                    Label(editor.sliceMode == .posterSlice
+                          ? L("Превратить в изображение", "Convert to image")
+                          : L("Нарезать на кружочки", "Slice into circles"),
+                          systemImage: editor.sliceMode == .posterSlice ? "photo.fill" : "circle.grid.3x3.fill")
+                        .nimeFont(size: 13, weight: .semibold)
+                        .frame(maxWidth: .infinity, minHeight: 44)
                 }
+                .accessibilityIdentifier("passcode-editor-convert-button")
+
+                PasscodeEditorPreviewView(editor: editor, onAddImage: { digit in
+                    openPhotoPicker(digit: digit)
+                })
 
                 if let error = editor.errorMessage {
                     Text(error)
@@ -479,69 +407,30 @@ struct PasscodeThemeEditorView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
-                GlassButton(prominent: true) {
-                    editorHaptic()
-                    model.applyCreatedPasscodeTheme(editor: editor)
-                } label: {
-                    HStack(spacing: 8) {
-                        if model.busy {
-                            ProgressView()
-                        } else {
-                            Image(systemName: "checkmark.circle.fill")
-                        }
-                        Text(model.busy ? L("Устанавливаю…", "Applying…") : L("Применить тему", "Apply theme"))
-                            .nimeFont(size: 13, weight: .semibold)
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 46)
-                }
-                .disabled(model.busy || editor.effectiveKeys.isEmpty)
-                .accessibilityIdentifier("passcode-editor-apply-button")
-
-                GlassButton {
-                    editorHaptic()
-                    if let url = editor.exportPassthm() {
-                        model.append("Тема .passthm экспортирована: \(url.lastPathComponent)")
-                    } else if let error = editor.errorMessage {
-                        model.append("Экспорт темы не удался: \(error)")
-                    }
-                } label: {
-                    Label(L("Экспорт .passthm", "Export .passthm"), systemImage: "square.and.arrow.up")
-                        .nimeFont(size: 12, weight: .semibold)
-                        .frame(maxWidth: .infinity, minHeight: 42)
-                }
-                .disabled(model.busy || editor.effectiveKeys.isEmpty)
-                .accessibilityIdentifier("passcode-editor-export-button")
-
-                GlassButton {
-                    editorHaptic()
-                    model.restorePasscodeTheme()
-                } label: {
-                    Label(L("Восстановить оригинал системы", "Restore system original"), systemImage: "arrow.counterclockwise.circle.fill")
-                        .nimeFont(size: 12, weight: .semibold)
-                        .foregroundStyle(.orange)
-                        .frame(maxWidth: .infinity, minHeight: 42)
-                }
-                .disabled(model.busy)
-                .accessibilityIdentifier("passcode-editor-restore-button")
-
-                if !editor.effectiveKeys.isEmpty {
-                    GlassButton {
-                        editorHaptic()
-                        editor.clearAll()
-                    } label: {
-                        Label(L("Очистить всё", "Clear all"), systemImage: "trash")
-                            .nimeFont(size: 12, weight: .semibold)
-                            .frame(maxWidth: .infinity, minHeight: 40)
-                    }
-                    .disabled(model.busy)
-                    .accessibilityIdentifier("passcode-editor-clear-button")
-                }
-
-                Text(L("Клавиш в теме: \(editor.effectiveKeys.count) из 10", "Keys in theme: \(editor.effectiveKeys.count) of 10"))
-                    .nimeFont(size: 10, weight: .medium, design: .rounded)
-                    .foregroundStyle(.secondary)
+                editSection
             }
         }
+    }
+
+    private func toggleRow(title: String, subtitle: String, isOn: Binding<Bool>, identifier: String) -> some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .nimeFont(size: 13, weight: .semibold, design: .rounded)
+                    .foregroundStyle(.primary)
+                Text(subtitle)
+                    .nimeFont(size: 10, weight: .medium, design: .rounded)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            Toggle("", isOn: isOn)
+                .labelsHidden()
+                .tint(accentColor)
+                .accessibilityLabel(title)
+                .accessibilityIdentifier(identifier)
+        }
+        .padding(.vertical, 2)
     }
 
     private func resolutionStepperRow(title: String, value: String, onMinus: @escaping () -> Void, onPlus: @escaping () -> Void) -> some View {
@@ -573,15 +462,325 @@ struct PasscodeThemeEditorView: View {
         }
     }
 
-    private func optionRow<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
+    @ViewBuilder
+    private var editSection: some View {
+        if let layer = editor.selectedLayer {
+            VStack(alignment: .leading, spacing: 11) {
+                Button {
+                    editorHaptic()
+                    withAnimation(NIMEAnimation.spring(reduceMotion: reduceMotion)) {
+                        showEditSection.toggle()
+                    }
+                } label: {
+                    HStack {
+                        Text(L("Редактировать", "Edit"))
+                            .nimeFont(size: 14, weight: .bold, design: .rounded)
+                            .foregroundStyle(.primary)
+                        Spacer()
+                        Image(systemName: showEditSection ? "chevron.down" : "chevron.right")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                if showEditSection {
+                    HStack(spacing: 8) {
+                        Text(layer.name)
+                            .nimeFont(size: 12, weight: .semibold, design: .rounded)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                        Spacer(minLength: 6)
+                        Text("X: \(Int(layer.offset.x.rounded())) Y: \(Int(layer.offset.y.rounded())) · \(String(format: "%.2fx", layer.scale)) · \(Int(layer.rotation.rounded()))°")
+                            .nimeFont(size: 10, weight: .bold, design: .monospaced)
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 5)
+                            .background(Color.primary.opacity(0.08), in: Capsule())
+                    }
+
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .fill(Color(red: 0.09, green: 0.10, blue: 0.13))
+                        Image(uiImage: layer.image)
+                            .resizable()
+                            .scaledToFit()
+                            .padding(8)
+                    }
+                    .frame(height: 118)
+                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(accentColor.opacity(0.75), lineWidth: 1.5))
+
+                    HStack(spacing: 10) {
+                        editUndoButton(title: L("Отменить", "Undo"), icon: "arrow.uturn.backward", enabled: editor.canUndo) { editor.undo() }
+                        editUndoButton(title: L("Повторить", "Redo"), icon: "arrow.uturn.forward", enabled: editor.canRedo) { editor.redo() }
+                    }
+
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack {
+                            Text(L("Прозрачность", "Opacity"))
+                                .nimeFont(size: 11, weight: .semibold, design: .rounded)
+                                .foregroundStyle(.primary)
+                            Spacer()
+                            Text("\(Int((layer.opacity * 100).rounded()))%")
+                                .nimeFont(size: 11, weight: .semibold, design: .monospaced)
+                                .foregroundStyle(.secondary)
+                        }
+                        Slider(value: Binding(get: { editor.selectedLayer?.opacity ?? 1.0 },
+                                              set: { editor.setSelectedOpacity($0) }),
+                               in: 0...1,
+                               onEditingChanged: { editing in if editing { editor.recordUndo() } })
+                            .tint(accentColor)
+                    }
+
+                    DisclosureGroup(isExpanded: $showFilters) {
+                        VStack(alignment: .leading, spacing: 10) {
+                            filterSlider(title: L("Яркость", "Brightness"),
+                                         value: Binding(get: { editor.selectedLayer?.brightness ?? 0 },
+                                                        set: { editor.setSelectedBrightness($0) }),
+                                         range: -1...1)
+                            filterSlider(title: L("Контраст", "Contrast"),
+                                         value: Binding(get: { editor.selectedLayer?.contrast ?? 1 },
+                                                        set: { editor.setSelectedContrast($0) }),
+                                         range: 0.5...2.0)
+                            filterSlider(title: L("Насыщенность", "Saturation"),
+                                         value: Binding(get: { editor.selectedLayer?.saturation ?? 1 },
+                                                        set: { editor.setSelectedSaturation($0) }),
+                                         range: 0...2.0)
+                            filterSlider(title: L("Размытие", "Blur"),
+                                         value: Binding(get: { editor.selectedLayer?.blur ?? 0 },
+                                                        set: { editor.setSelectedBlur($0) }),
+                                         range: 0...20)
+                            GlassButton {
+                                editorHaptic()
+                                editor.removeBackgroundFromSelectedLayer()
+                            } label: {
+                                HStack(spacing: 8) {
+                                    if editor.busyRemovingBackground { ProgressView() }
+                                    else { Image(systemName: "person.crop.rectangle.badge.minus") }
+                                    Text(editor.busyRemovingBackground
+                                         ? L("Удаляю фон…", "Removing background…")
+                                         : L("Удалить фон", "Remove background"))
+                                        .nimeFont(size: 12, weight: .semibold)
+                                }
+                                .frame(maxWidth: .infinity, minHeight: 40)
+                            }
+                            .disabled(editor.busyRemovingBackground)
+                        }
+                        .padding(.top, 8)
+                    } label: {
+                        Text(L("Фильтры и фон", "Filters and background"))
+                            .nimeFont(size: 12, weight: .semibold, design: .rounded)
+                            .foregroundStyle(.primary)
+                    }
+                    .tint(accentColor)
+
+                    GlassButton {
+                        editorHaptic()
+                        editor.resetSelectedCalibration()
+                    } label: {
+                        Label(L("Сбросить калибровку", "Reset calibration"), systemImage: "arrow.counterclockwise")
+                            .nimeFont(size: 12, weight: .semibold)
+                            .foregroundStyle(.orange)
+                            .frame(maxWidth: .infinity, minHeight: 40)
+                    }
+                    .accessibilityIdentifier("passcode-editor-reset-position")
+
+                    GlassButton {
+                        editorHaptic()
+                        editor.clearAll()
+                    } label: {
+                        Label(L("Удалить всё", "Delete all"), systemImage: "trash.fill")
+                            .nimeFont(size: 12, weight: .semibold)
+                            .foregroundStyle(Color(red: 1.0, green: 0.32, blue: 0.36))
+                            .frame(maxWidth: .infinity, minHeight: 40)
+                    }
+                    .accessibilityIdentifier("passcode-editor-clear-button")
+                }
+            }
+            .padding(12)
+            .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+    }
+
+    private func editUndoButton(title: String, icon: String, enabled: Bool, action: @escaping () -> Void) -> some View {
+        Button {
+            editorHaptic()
+            action()
+        } label: {
+            HStack(spacing: 7) {
+                Image(systemName: icon)
+                Text(title)
+                    .nimeFont(size: 11, weight: .semibold, design: .rounded)
+            }
+            .foregroundStyle(enabled ? Color.primary : Color.secondary.opacity(0.45))
+            .frame(maxWidth: .infinity, minHeight: 40)
+            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+    }
+
+    private func filterSlider(title: String, value: Binding<Double>, range: ClosedRange<Double>) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(title)
+                    .nimeFont(size: 11, weight: .semibold, design: .rounded)
+                    .foregroundStyle(.primary)
+                Spacer()
+                Text(String(format: "%.2f", value.wrappedValue))
+                    .nimeFont(size: 10, weight: .semibold, design: .monospaced)
+                    .foregroundStyle(.secondary)
+            }
+            Slider(value: value, in: range, onEditingChanged: { editing in
+                if editing { editor.recordUndo() }
+            })
+                .tint(accentColor)
+        }
+    }
+
+    private var actionsCard: some View {
+        GlassCard(surface: .quiet) {
+            VStack(alignment: .leading, spacing: 12) {
+                editorHeading(L("ДЕЙСТВИЯ", "ACTIONS"), symbol: "bolt.fill")
+                optionMenuRow(title: L("Язык код-пароля", "Passcode language"),
+                              selection: editor.languageTarget.title,
+                              identifier: "passcode-editor-language-menu") {
+                    ForEach(PasscodeLanguageTarget.allCases) { option in
+                        Button {
+                            editorHaptic()
+                            editor.languageTarget = option
+                        } label: {
+                            if option == editor.languageTarget {
+                                Label(option.title, systemImage: "checkmark")
+                            } else {
+                                Text(option.title)
+                            }
+                        }
+                    }
+                }
+                resourceDivider
+                optionMenuRow(title: L("Шрифт", "Font weight"),
+                              selection: editor.boldTarget.title,
+                              identifier: "passcode-editor-bold-menu") {
+                    ForEach(PasscodeBoldTarget.allCases) { option in
+                        Button {
+                            editorHaptic()
+                            editor.boldTarget = option
+                        } label: {
+                            if option == editor.boldTarget {
+                                Label(option.title, systemImage: "checkmark")
+                            } else {
+                                Text(option.title)
+                            }
+                        }
+                    }
+                }
+                resourceDivider
+                optionMenuRow(title: L("Версия TelephonyUI", "TelephonyUI version"),
+                              selection: editor.targetVersion.title,
+                              identifier: "passcode-editor-version-menu") {
+                    ForEach(PasscodeTelephonyTarget.allCases) { option in
+                        Button {
+                            editorHaptic()
+                            editor.targetVersion = option
+                        } label: {
+                            if option == editor.targetVersion {
+                                Label(option.title, systemImage: "checkmark")
+                            } else {
+                                Text(option.title)
+                            }
+                        }
+                    }
+                }
+
+                if let error = editor.errorMessage {
+                    Text(error)
+                        .nimeFont(size: 11, weight: .medium, design: .rounded)
+                        .foregroundStyle(.red)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                GlassButton(prominent: true) {
+                    editorHaptic()
+                    model.applyCreatedPasscodeTheme(editor: editor)
+                } label: {
+                    HStack(spacing: 8) {
+                        if model.busy { ProgressView() }
+                        else { Image(systemName: "checkmark.circle.fill") }
+                        Text(model.busy ? L("Устанавливаю…", "Applying…") : L("Применить тему", "Apply theme"))
+                            .nimeFont(size: 13, weight: .semibold)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 46)
+                }
+                .disabled(model.busy || editor.effectiveKeys.isEmpty)
+                .accessibilityIdentifier("passcode-editor-apply-button")
+
+                GlassButton {
+                    editorHaptic()
+                    if let urls = editor.exportPassthm() {
+                        let names = urls.map(\.lastPathComponent).joined(separator: ", ")
+                        model.append(L("Экспорт: \(names)", "Export: \(names)"))
+                    } else if let error = editor.errorMessage {
+                        model.append(L("Экспорт не удался: \(error)", "Export failed: \(error)"))
+                    }
+                } label: {
+                    Label(L("Экспорт .passthm и обоев", "Export .passthm and wallpaper"), systemImage: "square.and.arrow.up")
+                        .nimeFont(size: 12, weight: .semibold)
+                        .frame(maxWidth: .infinity, minHeight: 42)
+                }
+                .disabled(model.busy || editor.effectiveKeys.isEmpty)
+                .accessibilityIdentifier("passcode-editor-export-button")
+
+                GlassButton {
+                    editorHaptic()
+                    model.restorePasscodeTheme()
+                } label: {
+                    Label(L("Восстановить оригинал системы", "Restore system original"), systemImage: "arrow.counterclockwise.circle.fill")
+                        .nimeFont(size: 12, weight: .semibold)
+                        .foregroundStyle(.orange)
+                        .frame(maxWidth: .infinity, minHeight: 42)
+                }
+                .disabled(model.busy)
+                .accessibilityIdentifier("passcode-editor-restore-button")
+
+                Text(L("Клавиш в теме: \(editor.effectiveKeys.count) из 10", "Keys in theme: \(editor.effectiveKeys.count) of 10"))
+                    .nimeFont(size: 10, weight: .medium, design: .rounded)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func optionMenuRow<Content: View>(title: String, selection: String, identifier: String, @ViewBuilder content: () -> Content) -> some View {
         HStack(spacing: 10) {
             Text(title)
                 .nimeFont(size: 12, weight: .semibold, design: .rounded)
                 .foregroundStyle(.primary)
+                .lineLimit(2)
             Spacer(minLength: 8)
-            content()
+            Menu {
+                content()
+            } label: {
+                HStack(spacing: 6) {
+                    Text(selection)
+                        .nimeFont(size: 11, weight: .semibold, design: .rounded)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                }
+                .foregroundStyle(.primary)
+                .padding(.horizontal, 10)
+                .frame(minHeight: 32)
+                .background(Color.primary.opacity(0.07), in: Capsule())
+            }
+            .accessibilityLabel(title)
+            .accessibilityIdentifier(identifier)
         }
-        .frame(minHeight: 42)
+        .frame(minHeight: 40)
     }
 
     private func editorHeading(_ title: String, symbol: String) -> some View {

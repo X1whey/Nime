@@ -57,6 +57,7 @@ final class AppModel: ObservableObject {
 @Published var showRefreshHelp = false
 @Published var passcodeSummary = L("Поддерживаются архивы .passthm с проверенными PNG клавиш.","Supported: .passthm archives with validated key PNGs.")
 @Published var passcodePreview: PasscodeThemeInstaller.Preview?
+@Published var wallpaperExportItem: PasscodeExportItem?
 var statusIsError: Bool {
 ["Hotd0g недоступен", "файл не поддерживается", "не вышло"].contains(status)
 }
@@ -118,6 +119,21 @@ UserDefaults.standard.set(self.logText, forKey: "savedLogs")
 func clearLogs() {
 logText = ""
 UserDefaults.standard.removeObject(forKey: "savedLogs")
+}
+func exportImportedWallpapers() {
+guard let importedURL = importedURL, let importedName = importedName else { return }
+let fm = FileManager.default
+let temp = fm.temporaryDirectory
+let safeName = importedName.isEmpty ? "Nime-wallpapers.tendies" : importedName
+let destination = temp.appendingPathComponent(safeName)
+do {
+    if fm.fileExists(atPath: destination.path) { try fm.removeItem(at: destination) }
+    try fm.copyItem(at: importedURL, to: destination)
+    wallpaperExportItem = PasscodeExportItem(urls: [destination])
+    append("обои подготовлены к экспорту: \(safeName)")
+} catch {
+    summary = L("Не удалось подготовить обои к экспорту: \(error.localizedDescription)", "Could not prepare wallpapers for export: \(error.localizedDescription)")
+}
 }
 func connect() {
 guard !busy else { return }
@@ -338,11 +354,13 @@ passcodeSummary = L("Добавь хотя бы одну клавишу пере
 return
 }
 let targetVersion = editor.targetVersion.code
+let language = editor.languageTarget
+let bold = editor.boldTarget
 busy = true
 passcodeSummary = L("Устанавливаю тему из редактора и проверяю запись…", "Applying editor theme and verifying writes…")
 DispatchQueue.global(qos: .userInitiated).async {
 do {
-let report = try self.passcodeThemeInstaller.apply(keys: keys, telephonyVersion: targetVersion, language: .all, bold: .both)
+let report = try self.passcodeThemeInstaller.apply(keys: keys, telephonyVersion: targetVersion, language: language, bold: bold)
 DispatchQueue.main.async {
 self.busy = false
 self.engineConnected = Engine.connected
