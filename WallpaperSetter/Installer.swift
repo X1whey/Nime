@@ -236,9 +236,9 @@ final class Installer {
             report.warnings.append("дескрипторов \(report.descriptorsTotal), PosterBoard держит примерно \(Posterboard.softLimit) — лишние могут не отобразиться")
         }
         if !writePosterBoardRefreshPreferences() {
-            report.warnings.append("не удалось записать флаги обновления PosterBoard; может потребоваться респринг")
+            report.warnings.append("не удалось записать флаги обновления PosterBoard; может потребовать респринг")
         }
-        Engine.diagnostic("wallpaper operation=apply stage=verified result=all-content-match")
+        Engine.diagnostic("wallpaper operation=apply stage=verified descriptors=\(report.installed) total=\(report.descriptorsTotal) providers=\(report.providers.joined(separator: \",\")) result=all-content-match")
         return report
     }
 
@@ -311,7 +311,7 @@ final class Installer {
             try saveManagedDescriptors(remaining)
             log("удалён дескриптор, установленный приложением: \(record.folderName)")
         }
-        log("сброс завершён: удалено управляемых дескрипторов \(removed); чужие и системные не затронуты")
+        log("сброс завершён: удалено управляемых дескрипторов \(removed); чужие и системные не тронуты")
         return removed
     }
 
