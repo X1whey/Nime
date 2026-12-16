@@ -1,12 +1,10 @@
 import SwiftUI
 
-/// Small reusable action that uses system glass button styles when available.
+/// Uses Apple's native glass button styles where available and standard SwiftUI button styles elsewhere.
 struct GlassButton<Label: View>: View {
     let prominent: Bool
     let action: () -> Void
     let label: Label
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @AppStorage("animationSmoothness") private var animationSmoothness = 0.72
 
     init(prominent: Bool = false, action: @escaping () -> Void, @ViewBuilder label: () -> Label) {
         self.prominent = prominent
@@ -14,21 +12,24 @@ struct GlassButton<Label: View>: View {
         self.label = label()
     }
 
+    @ViewBuilder
     var body: some View {
         if #available(iOS 26.0, *) {
             if prominent {
                 Button(action: action, label: { label })
                     .buttonStyle(.glassProminent)
-                    .transaction { $0.animation = NIMEAnimation.spring(smoothness: animationSmoothness, reduceMotion: reduceMotion) }
             } else {
                 Button(action: action, label: { label })
                     .buttonStyle(.glass)
-                    .transaction { $0.animation = NIMEAnimation.spring(smoothness: animationSmoothness, reduceMotion: reduceMotion) }
             }
+        } else if prominent {
+            Button(action: action, label: { label })
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.capsule)
         } else {
             Button(action: action, label: { label })
-                .buttonStyle(GlassButtonStyle())
-                .background(.ultraThinMaterial, in: Capsule())
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
         }
     }
 }

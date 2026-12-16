@@ -3,8 +3,7 @@
 #import <dlfcn.h>
 #import <objc/message.h>
 
-/// Ask LaunchServices to open Apple's PosterBoard application, matching KAMUI's
-/// explicit post-import action. This does not claim that wallpaper discovery succeeded.
+/// Ask LaunchServices to open Apple's PosterBoard application after a supported import. This does not claim that wallpaper discovery succeeded.
 BOOL hd_open_posterboard(void) {
     dlopen("/System/Library/Frameworks/MobileCoreServices.framework/MobileCoreServices", RTLD_NOW);
     Class workspaceClass = NSClassFromString(@"LSApplicationWorkspace");

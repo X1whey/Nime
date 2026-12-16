@@ -26,7 +26,8 @@ targets:
     platform: iOS
     sources:
       - path: WallpaperSetter
-      - path: Hotd0g
+      - path: Hotd0g/Hotd0gShim.m
+      - path: Hotd0g/PosterBoardLaunch.m
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.zaka.wallpapersetter

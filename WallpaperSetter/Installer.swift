@@ -1,25 +1,18 @@
 import Foundation
 
 enum InstallEngine: String, CaseIterable, Identifiable {
-    case automatic
-    case class7
-    case legacy
+    case hotd0g
+
+    init?(rawValue: String) {
+        switch rawValue {
+        case "hotd0g", "automatic", "legacy", "class7": self = .hotd0g
+        default: return nil
+        }
+    }
 
     var id: String { rawValue }
-    var title: String {
-        switch self {
-        case .automatic: return "Авто"
-        case .class7: return "Class-7 · iOS 27.2–27.2.1"
-        case .legacy: return "Legacy · до 27.2 и с iOS 27.3+"
-        }
-    }
-    var detail: String {
-        switch self {
-        case .automatic: return "Подбирает способ доступа по версии iOS"
-        case .class7: return "Для iOS до 27.2.2 · требует App Group entitlement"
-        case .legacy: return "Основной на iOS 27.3 · без App Group entitlement"
-        }
-    }
+    var title: String { "Hotd0g" }
+    var detail: String { "Перед каждой операцией NIME проверяет фактический доступ через Hotd0g" }
 }
 
 struct ManagedDescriptorRecord: Codable, Hashable {
@@ -72,7 +65,6 @@ final class Installer {
 
     private let log: (String) -> Void
     private let fm = FileManager.default
-    private var kamuiAccessHandle: Int64?
     private var managedManifestURL: URL {
         fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("PosterBoardManagedDescriptors.plist")
@@ -103,8 +95,9 @@ final class Installer {
 
             let byInode = Engine.grantByInode(path: candidate)
             if byInode.ok {
+                let resolved = byInode.resolvedPath.isEmpty ? candidate : byInode.resolvedPath
                 log("доступ выдан по inode: \(candidate) [\(byInode.tokenClass)]")
-                return candidate
+                return resolved
             }
             if !byInode.detail.isEmpty {
                 lastDetail = "\(candidate): \(byInode.detail)"
@@ -115,7 +108,10 @@ final class Installer {
 
     // MARK: - установка
 
-    func install(archive: URL, engine: InstallEngine = .automatic) throws -> Report {
+    func install(archive: URL, engine: InstallEngine = .hotd0g) throws -> Report {
+        guard ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 16 else {
+            throw InstallError.failed("Установка обоев PosterBoard требует iOS 16 или новее. На iOS 15 доступна вкладка «Пароли» при подтверждённой поддержке Hotd0g.")
+        }
         log("движок установки: \(engine.title)")
         var report = Report()
         let workRoot = fm.temporaryDirectory.appendingPathComponent("tendie-\(UUID().uuidString)")
@@ -124,7 +120,14 @@ final class Installer {
 
         let extraction = try ZipExtractor.extract(archive: archive, to: workRoot)
         log("ZIP entries: \(extraction.entryNames.count), распаковано файлов: \(extraction.extractedCount)")
-        for name in extraction.entryNames.prefix(30) { log("ZIP: \(name)") }
+        let preview = extraction.entryNames.prefix(5).map { name in
+            let leaf = name.split(separator: "/").last.map(String.init) ?? name
+            return leaf.count > 36 ? "…" + String(leaf.suffix(35)) : leaf
+        }.joined(separator: " · ")
+        if !preview.isEmpty {
+            let remaining = max(0, extraction.entryNames.count - min(5, extraction.entryNames.count))
+            log("Содержимое ZIP (первые \(min(5, extraction.entryNames.count)) из \(extraction.entryNames.count)): \(preview)\(remaining > 0 ? " · ещё \(remaining)" : "")")
+        }
         guard extraction.extractedCount > 0 else {
             throw InstallError.noExtractedFiles(extraction.entryNames)
         }
@@ -145,9 +148,9 @@ final class Installer {
         }
 
         let foundLiveStore = selectPosterBoardStoreRoot(engine: engine)
-        defer { releaseKamuiAccess() }
-        if !foundLiveStore && (engine == .class7 || (engine == .automatic && requiresModernAppGroupEscape)) {
-            throw InstallError.failed("Для Class-7 на iOS 27.2–27.2.1 нужен App Group entitlement и доступ к контейнеру PosterBoard. На iOS 27.3 выбери Legacy.")
+        defer { restorePosterboardStoreRoot() }
+        if !foundLiveStore && requiresLiveStoreDiscovery {
+            throw InstallError.failed("На iOS 27.3+ не найдено активное хранилище PosterBoard. Установка остановлена без записи в устаревший путь.")
         }
         let version = currentVersion()
         let access: String
@@ -233,8 +236,9 @@ final class Installer {
             report.warnings.append("дескрипторов \(report.descriptorsTotal), PosterBoard держит примерно \(Posterboard.softLimit) — лишние могут не отобразиться")
         }
         if !writePosterBoardRefreshPreferences() {
-            report.warnings.append("не удалось записать флаги обновления PosterBoard; может потребоваться респринг")
+            report.warnings.append("не удалось записать флаги обновления PosterBoard; может потребовать респринг")
         }
+        Engine.diagnostic("wallpaper operation=apply stage=verified descriptors=\(report.installed) total=\(report.descriptorsTotal) providers=\(report.providers.joined(separator: ",")) result=all-content-match")
         return report
     }
 
@@ -242,7 +246,7 @@ final class Installer {
     /// Preserve unrelated preferences rather than replacing the entire plist.
     private func writePosterBoardRefreshPreferences() -> Bool {
         guard let containerAccessRoot = Posterboard.activeContainerAccessRoot else {
-            log("PosterBoard refresh prefs skipped: no active class-7 app-container access")
+            log("PosterBoard refresh prefs skipped: active PosterBoard app-container is not accessible")
             return false
         }
         let prefsDir = containerAccessRoot + "/Library/Preferences"
@@ -263,7 +267,10 @@ final class Installer {
     }
 
     /// Removes only descriptor folders recorded by this app. Never sweeps stock or unknown items.
-    func reset(engine: InstallEngine = .automatic) throws -> Int {
+    func reset(engine: InstallEngine = .hotd0g) throws -> Int {
+        guard ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 16 else {
+            throw InstallError.failed("Очистка обоев PosterBoard доступна только на iOS 16 и новее.")
+        }
         let records = try loadManagedDescriptors()
         guard !records.isEmpty else {
             log("сброс пропущен: нет управляемых приложением дескрипторов; системные и неизвестные записи не тронуты")
@@ -271,9 +278,9 @@ final class Installer {
         }
         log("движок очистки: \(engine.title)")
         let foundLiveStore = selectPosterBoardStoreRoot(engine: engine)
-        defer { releaseKamuiAccess() }
-        if !foundLiveStore && (engine == .class7 || (engine == .automatic && requiresModernAppGroupEscape)) {
-            throw InstallError.failed("Для Class-7 на iOS 27.2–27.2.1 нужен App Group entitlement и доступ к контейнеру PosterBoard; очистка не выполнена.")
+        defer { restorePosterboardStoreRoot() }
+        if !foundLiveStore && requiresLiveStoreDiscovery {
+            throw InstallError.failed("На iOS 27.3+ не найдено активное хранилище PosterBoard; очистка не выполнена.")
         }
         let version = currentVersion()
         if !foundLiveStore { _ = try escalate(version: version) }
@@ -304,8 +311,75 @@ final class Installer {
             try saveManagedDescriptors(remaining)
             log("удалён дескриптор, установленный приложением: \(record.folderName)")
         }
-        log("сброс завершён: удалено управляемых дескрипторов \(removed); чужие и системные не затронуты")
+        log("сброс завершён: удалено управляемых дескрипторов \(removed); чужие и системные не тронуты")
         return removed
+    }
+
+    /// Explicit, separately-confirmed wipe of all recognized wallpaper descriptors
+    /// across every known PosterBoard provider, including Apple/system entries.
+    func resetAllWallpapers(engine: InstallEngine = .hotd0g) throws -> Int {
+        guard ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 16 else {
+            throw InstallError.failed("Очистка обоев PosterBoard доступна только на iOS 16 и новее.")
+        }
+        log("движок полной очистки: \(engine.title)")
+        let foundLiveStore = selectPosterBoardStoreRoot(engine: engine)
+        defer { restorePosterboardStoreRoot() }
+        if !foundLiveStore && requiresLiveStoreDiscovery {
+            throw InstallError.failed("На iOS 27.3+ не найдено активное хранилище PosterBoard; полная очистка не выполнена.")
+        }
+        let version = currentVersion()
+        if !foundLiveStore { _ = try escalate(version: version) }
+
+        var removed = 0
+        var skippedEntries = false
+        for provider in Posterboard.providers {
+            let root = URL(fileURLWithPath: Posterboard.descriptorsRoot(version: version, provider: provider.id), isDirectory: true).standardizedFileURL
+            var isDirectory: ObjCBool = false
+            guard fm.fileExists(atPath: root.path, isDirectory: &isDirectory) else { continue }
+            let rootValues = try root.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+            guard isDirectory.boolValue, rootValues.isSymbolicLink != true else {
+                throw InstallError.failed("каталог дескрипторов провайдера \(provider.id) не прошёл проверку безопасности")
+            }
+            let children = try fm.contentsOfDirectory(at: root, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey], options: [])
+            for child in children {
+                let destination = child.standardizedFileURL
+                guard destination.deletingLastPathComponent() == root else {
+                    throw InstallError.failed("обнаружен небезопасный путь при полной очистке; операция остановлена")
+                }
+                guard Self.isRecognizedDescriptorChild(destination, in: root) else {
+                    skippedEntries = true
+                    log("пропущена папка без безопасных признаков дескриптора: \(destination.lastPathComponent)")
+                    continue
+                }
+                try fm.removeItem(at: destination)
+                removed += 1
+                log("удалён дескриптор из \(provider.id): \(destination.lastPathComponent)")
+            }
+        }
+        if !skippedEntries {
+            try saveManagedDescriptors([])
+        } else {
+            log("manifest NIME сохранён: в каталогах остались пропущенные нераспознанные записи")
+        }
+        if !writePosterBoardRefreshPreferences() {
+            log("предупреждение: флаги обновления PosterBoard не записаны после полной очистки")
+        }
+        log("полная очистка завершена: удалено дескрипторов \(removed) во всех провайдерах")
+        return removed
+    }
+
+    static func isRecognizedDescriptorChild(_ destination: URL, in root: URL) -> Bool {
+        let root = root.standardizedFileURL
+        let destination = destination.standardizedFileURL
+        guard destination.deletingLastPathComponent() == root else { return false }
+        guard let values = try? destination.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
+              values.isDirectory == true, values.isSymbolicLink != true else { return false }
+        let marker = destination.appendingPathComponent("com.apple.posterkit.provider.descriptor.identifier")
+        let versions = destination.appendingPathComponent("versions", isDirectory: true)
+        let markerValues = try? marker.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+        let versionsValues = try? versions.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+        return markerValues?.isRegularFile == true && markerValues?.isSymbolicLink != true
+            && versionsValues?.isDirectory == true && versionsValues?.isSymbolicLink != true
     }
 
     static func managedDestination(for record: ManagedDescriptorRecord, storeRoot: String) -> URL? {
@@ -347,105 +421,89 @@ final class Installer {
 
     // MARK: - версия структуры
 
-    /// iOS 27.2–27.2.1 uses the class-7 App Group route; later 27.3 uses Legacy.
-    /// Search the known MCM container roots for the class-7 route.
+    /// Use the Hotd0g route to discover the active PosterBoard store on supported releases.
+    /// If a live store cannot be identified, callers retain the existing guarded fallback rules.
     @discardableResult
     private func selectPosterBoardStoreRoot(engine: InstallEngine) -> Bool {
-        let useLegacy = engine == .legacy || (engine == .automatic && !requiresModernAppGroupEscape)
-        if useLegacy {
-            log("выбран Legacy-движок: class-7 пропущен")
-            Posterboard.selectStoreRoot(Posterboard.storeRoot)
-            return false
+        log("выбран движок \(engine.title): поиск активного хранилища PosterBoard через Hotd0g")
+        if selectHotd0gLiveStoreRoot() { return true }
+        Posterboard.selectStoreRoot(Posterboard.storeRoot)
+        if requiresLiveStoreDiscovery {
+            log("Hotd0g: активное хранилище не найдено; запись в устаревший путь запрещена")
+        } else {
+            log("Hotd0g: live store не найден; используется только штатный совместимый путь \(Posterboard.storeRoot)")
         }
-        guard engine == .class7 || Engine.hasKamuiAppGroup else {
-            log("App Group entitlement отсутствует: выбранный Class-7 маршрут недоступен")
-            Posterboard.selectStoreRoot(Posterboard.storeRoot)
-            return false
-        }
+        return false
+    }
 
-        let roots = [
-            "/private/var/mobile/Containers/Data/Application",
-            "/private/var/mobile/Containers/Shared/AppGroup",
-            "/private/var/containers/Shared/SystemGroup",
-            "/private/var/containers/Data/System",
-            "/private/var/mobile/Containers/Data/InternalDaemon",
-            "/private/var/mobile/Containers/Data/PluginKitPlugin"
+    /// On recent iOS releases the live PosterBoard app-container store must be resolved;
+    /// writing to the similarly named global compatibility path can succeed but remain invisible.
+    private var requiresLiveStoreDiscovery: Bool {
+        let os = ProcessInfo.processInfo.operatingSystemVersion
+        return os.majorVersion > 27 || (os.majorVersion == 27 && os.minorVersion >= 3)
+    }
+
+    static func hotd0gStoreCandidates(from paths: [String]) -> [String] {
+        let marker = "/Library/Application Support/PRBPosterExtensionDataStore"
+        let allowedRoots = [
+            "/private/var/mobile/Containers/Data/Application/",
+            "/private/var/containers/Shared/SystemGroup/",
+            "/private/var/containers/Data/System/",
+            "/private/var/mobile/Containers/Data/PluginKitPlugin/"
         ]
-        guard Engine.hasKamuiAppGroup else {
-            log("App Group entitlement отсутствует: используется Legacy-маршрут")
-            Posterboard.selectStoreRoot(Posterboard.storeRoot)
-            return false
+        let candidates = paths.compactMap { path -> String? in
+            guard allowedRoots.contains(where: { path.hasPrefix($0) }),
+                  let range = path.range(of: marker) else { return nil }
+            let suffix = path[range.upperBound...]
+            guard suffix.isEmpty || suffix.hasPrefix("/") else { return nil }
+            return String(path[..<range.upperBound])
         }
-
-        let paths = Engine.inodeSweep().compactMap { $0["path"] as? String }
-        var candidates = Set<String>()
-        for root in roots {
-            let prefix = root + "/"
-            for path in paths where path.hasPrefix(prefix) {
-                let remainder = path.dropFirst(prefix.count)
-                guard !remainder.isEmpty, !remainder.contains("/") else { continue }
-                candidates.insert(root + "/" + remainder)
-            }
-        }
-        let orderedCandidates = candidates.sorted { left, right in
+        return Array(Set(candidates)).sorted { left, right in
             let leftIsApp = left.contains("/Containers/Data/Application/")
             let rightIsApp = right.contains("/Containers/Data/Application/")
             return leftIsApp == rightIsApp ? left < right : leftIsApp
         }
-        log("KAMUI class-7 поиск: App Group найден, MCM-контейнеров-кандидатов \(orderedCandidates.count)")
+    }
 
-        for candidate in orderedCandidates.prefix(500) {
-            var link: NSString?
-            var detail: NSString?
-            var handle: Int64 = -1
-            let grant = Engine.kamuiGrant(path: candidate)
-            let granted = grant.ok
-            link = grant.resolvedPath as NSString
-            handle = grant.handle
-            detail = grant.detail as NSString
-            guard granted, let appContainer = link as String? else {
-                if candidate == orderedCandidates.first {
-                    log("class-7 пример отказа для \(candidate): \(detail as String? ?? "нет подробностей")")
-                }
-                continue
-            }
+    private func selectHotd0gLiveStoreRoot() -> Bool {
+        guard Engine.connected || Engine.connect().ok else {
+            log("Hotd0g: системный канал недоступен для поиска live store")
+            return false
+        }
+        let paths = Engine.inodeSweep().compactMap { $0["path"] as? String }
+        let candidates = Self.hotd0gStoreCandidates(from: paths)
+        log("Hotd0g inode scan: \(paths.count) путей, \(candidates.count) кандидатов хранилища")
 
-            let store = appContainer + "/Library/Application Support/PRBPosterExtensionDataStore"
+        let marker = "/Library/Application Support/PRBPosterExtensionDataStore"
+        for candidate in candidates.prefix(500) {
+            let grant = Engine.grantByInode(path: candidate)
+            guard grant.ok else { continue }
+            let store = grant.resolvedPath.isEmpty ? candidate : grant.resolvedPath
             let versions = Engine.entries(at: store).filter { !$0.isEmpty && $0.allSatisfy(\.isNumber) }
-            guard let version = versions.max(by: { (Int($0) ?? 0) < (Int($1) ?? 0) }) else {
-                Engine.endKamuiGrant(handle: handle)
-                continue
-            }
-            let extensions = Engine.entries(at: store + "/" + version + "/Extensions")
-            guard extensions.contains(Posterboard.providers[0].id) else {
-                Engine.endKamuiGrant(handle: handle)
-                continue
-            }
+            guard let version = versions.max(by: { (Int($0) ?? 0) < (Int($1) ?? 0) }) else { continue }
+            let providers = Engine.entries(at: "\(store)/\(version)/Extensions")
+            guard providers.contains(Posterboard.providers[0].id) else { continue }
 
-            kamuiAccessHandle = handle
-            Posterboard.selectStoreRoot(store, containerAccessRoot: appContainer)
-            log("KAMUI: найден контейнер PosterBoard \(candidate), active store \(store), структура \(version)")
+            guard let markerRange = candidate.range(of: marker) else { continue }
+            let container = String(candidate[..<markerRange.lowerBound])
+            let containerGrant = Engine.grantByInode(path: container)
+            let accessibleContainer = containerGrant.ok
+                ? (containerGrant.resolvedPath.isEmpty ? container : containerGrant.resolvedPath)
+                : nil
+            Posterboard.selectStoreRoot(store, containerAccessRoot: accessibleContainer)
+            log("Hotd0g: найдено активное хранилище PosterBoard \(store), структура \(version)")
+            if accessibleContainer == nil {
+                log("Hotd0g: каталог настроек контейнера недоступен; обновление может потребовать открыть PosterBoard вручную")
+            }
             return true
         }
-
-        Posterboard.selectStoreRoot(Posterboard.storeRoot)
-        log("KAMUI: ни в одном из \(orderedCandidates.count) контейнеров не найден PRBPosterExtensionDataStore с CollectionsPoster")
         return false
     }
 
-    /// Class-7 is the supported automatic route through iOS 27.2.1.
-    /// iOS 27.3 switches back to Legacy.
-    private var requiresModernAppGroupEscape: Bool {
-        let os = ProcessInfo.processInfo.operatingSystemVersion
-        return os.majorVersion == 27 && os.minorVersion == 2 && os.patchVersion <= 1
-    }
-
-    private func releaseKamuiAccess() {
-        guard let handle = kamuiAccessHandle else { return }
-        Engine.endKamuiGrant(handle: handle)
-        kamuiAccessHandle = nil
-        Posterboard.selectStoreRoot(Posterboard.storeRoot)
-        log("KAMUI: App Group Caches symlink восстановлен, sandbox extension освобождён")
+    private func restorePosterboardStoreRoot() {
+        if Posterboard.activeStoreRoot != Posterboard.storeRoot || Posterboard.activeContainerAccessRoot != nil {
+            Posterboard.selectStoreRoot(Posterboard.storeRoot)
+        }
     }
 
     private func currentVersion() -> String {

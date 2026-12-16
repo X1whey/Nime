@@ -31,7 +31,14 @@
 void hd_set_logger(void (^log)(NSString *line));
 
 NSDictionary *hd_connect(void);
-NSDictionary *hd_grant(NSString *path);         // the bug: resolve a caller bookmark -> scope
+NSDictionary *hd_carrier_status(void); // source name and whether a carrier with fpid is ready
+NSDictionary *hd_prepare_carrier(void); // run carrier discovery now and return its status
+NSDictionary *hd_grant(NSString *path);         // resolve a user-space bookmark and consume its scope
+int hd_release_grant(int64_t handle);            // 0 on success or when there is no handle
+
+// SwissKnife-compatible Library/Caches route: keep a Mobile Documents grant alive,
+// then grant /private/var/mobile/Library, then verify the cache target.
+NSDictionary *hd_grant_library_route(NSString *path);
 
 NSDictionary *hd_status(NSString *path);
 NSDictionary *hd_list(NSString *path);
@@ -40,11 +47,12 @@ NSDictionary *hd_read(NSString *path, unsigned long long offset, unsigned long l
 NSDictionary *hd_identity(void);
 NSDictionary *hd_inode_sweep(unsigned long long maxInodes, double seconds);
 BOOL hd_open_posterboard(void);
-BOOL hd_kamui_grant(NSString *target, NSString **pathOut, int64_t *handleOut, NSString **detailOut);
-void hd_kamui_end(int64_t handle);
-BOOL hd_kamui_has_app_group(void);
 
 NSDictionary *hd_fid_grant(NSString *path);     // LocalStorage route, fid=<inode>
 NSDictionary *hd_photos_grant(NSString *path);  // PhotosFileProvider route, relative traversal
+NSDictionary *hd_photos_traversal(NSString *item, NSString *expectedPath); // explicit item variant
+
+// Tries kill(killall), launchctl kickstart and a Darwin notification in that order.
+NSDictionary *hd_respring(void);
 
 #endif /* Hotd0gShim_h */

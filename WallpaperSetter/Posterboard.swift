@@ -5,13 +5,13 @@ import Foundation
 /// Раскладка на устройстве:
 ///   /var/mobile/Library/Application Support/PRBPosterExtensionDataStore/<N>/
 ///       Extensions/<provider-id>/descriptors/<UUID>/...
-/// где <N> = 59 на iOS 16 и 61 на iOS 17+.
+/// Номер структуры сначала определяется по реально существующему каталогу; fallback-значение зависит от версии системы.
 enum Posterboard {
 
     static let appSupport = "/private/var/mobile/Library/Application Support"
     static let storeRoot  = "/private/var/mobile/Library/Application Support/PRBPosterExtensionDataStore"
-    // On current iOS releases PosterBoard owns a separate MCM app container. KAMUI
-    // locates that live store rather than assuming the legacy global Library path.
+    // On current iOS releases PosterBoard owns a separate app container. Hotd0g
+    // locates the live store rather than assuming the legacy global Library path.
     private(set) static var activeStoreRoot = storeRoot
     private(set) static var activeContainerAccessRoot: String?
     static let library    = "/private/var/mobile/Library"

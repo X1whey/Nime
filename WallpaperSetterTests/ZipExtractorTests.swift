@@ -15,6 +15,22 @@ final class ZipExtractorTests: XCTestCase {
                        Data("wallpaper descriptor".utf8))
     }
 
+    func testPasscodeThemeArchiveUsesDedicatedExtensionValidation() throws {
+        let original = try makeArchive(payload: Data("theme image placeholder".utf8))
+        defer { try? FileManager.default.removeItem(at: original) }
+        let archive = FileManager.default.temporaryDirectory.appendingPathComponent("theme-\(UUID().uuidString).passthm")
+        defer { try? FileManager.default.removeItem(at: archive) }
+        try FileManager.default.copyItem(at: original, to: archive)
+
+        XCTAssertThrowsError(try ZipExtractor.validate(archive: archive))
+        XCTAssertNoThrow(try ZipExtractor.validate(archive: archive, expectedExtension: "passthm"))
+        let destination = FileManager.default.temporaryDirectory.appendingPathComponent("theme-extract-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: destination) }
+        let result = try ZipExtractor.extract(archive: archive, to: destination, expectedExtension: "passthm")
+        XCTAssertEqual(result.extractedCount, 1)
+        XCTAssertEqual(result.entryNames, ["descriptor.txt"])
+    }
+
     func testRawDeflateZipEntryValidatesAndExtracts() throws {
         let expected = Data("valid compressed wallpaper descriptor payload used for ZIP method eight test".utf8)
         let rawDeflate = Data([
@@ -61,6 +77,33 @@ final class ZipExtractorTests: XCTestCase {
         try FileManager.default.copyItem(at: archive, to: wrongType)
         defer { try? FileManager.default.removeItem(at: wrongType) }
         XCTAssertThrowsError(try ZipExtractor.validate(archive: wrongType))
+    }
+
+    func testUTF8NamesWithoutUTF8FlagDecodeAndExtractCyrillicEntries() throws {
+        let payload = Data([137, 80, 78, 71, 13, 10, 26, 10, 0, 0])
+        let names = [
+            "TelephonyUI-10/_big",
+            "TelephonyUI-10/ru-9-Ь Э Ю Я--white-bold.png",
+            "TelephonyUI-10/ru-2-А Б В Г--white-bold.png",
+            "TelephonyUI-10/ru-9-W X Y Z--white-bold.png"
+        ]
+        for utf8Flag in [false, true] {
+            let archive = try TestZipBuilder.make(
+                entries: names.map { TestZipBuilder.Entry($0, $0.hasSuffix("_big") ? Data() : payload) },
+                fileName: "AniPasscode-\(UUID().uuidString).passthm",
+                utf8Flag: utf8Flag
+            )
+            defer { try? FileManager.default.removeItem(at: archive) }
+
+            XCTAssertNoThrow(try ZipExtractor.validate(archive: archive, expectedExtension: "passthm"))
+            let destination = FileManager.default.temporaryDirectory.appendingPathComponent("cyrillic-\(UUID().uuidString)")
+            defer { try? FileManager.default.removeItem(at: destination) }
+            let result = try ZipExtractor.extract(archive: archive, to: destination, expectedExtension: "passthm")
+            XCTAssertEqual(result.entryNames, names)
+            for name in names where !name.hasSuffix("_big") {
+                XCTAssertEqual(try Data(contentsOf: destination.appendingPathComponent(name)), payload)
+            }
+        }
     }
 
     private func makeArchive(

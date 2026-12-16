@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 import UIKit
 
 /// Persisted visual themes. The legacy `accentPalette` key and existing raw values remain stable.

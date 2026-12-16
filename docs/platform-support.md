@@ -1,9 +1,17 @@
-# PosterBoard backend support and provenance
+# Platform support notes
 
-The project again includes the historical engine choices: `automatic`, `class7`, and `legacy`. The automatic route selects Class-7 for the previously targeted iOS 27.2–27.2.1 range and Legacy otherwise; the explicit choice persists in `installEngine`. The active implementation is in `Installer.swift`, `Engine.swift`, and the compiled `Hotd0g/` sources.
+NIME's deployment target is iOS 15. SwiftUI state management, haptics, transitions, and material treatments use compatible implementations on older iOS while retaining the native iOS 17+ behavior paths. PosterBoard wallpaper installation is explicitly limited to iOS 16 and later; iOS 15 remains useful for the passcode-theme flow when Hotd0g access is confirmed on-device.
 
-These routes are **not public iOS APIs**. Hotd0g uses private frameworks, sandbox-extension symbols, container-manager internals, and inode traversal; the KAMUI adaptation manipulates an App Group cache symlink to request container access. App Group presence does not itself grant access. Results depend on the exact OS build, signing entitlements, and private implementation details. Do not interpret CI success as proof of device-level support.
+The app exposes only Hotd0g as its engine. Historical persisted values (`automatic`, `class7`, and `legacy`) are mapped to Hotd0g so upgrades do not leave an unusable selection. The old Class-7/KAMUI source is no longer compiled into the app.
 
-Provenance from included notices: Hotd0g is GPL-3.0-or-later; the KAMUI adaptation is MIT. Re-enabling the backend restores the prior source-linking and distribution obligations; get a full licensing review before redistributing binaries.
+Hotd0g relies on private system services and sandbox-extension behavior, not public iOS APIs. Upstream claims support for iOS 15.0–27.3 RC, but each operation checks actual access and write capability on the device. Neither an iOS version label nor CI build success guarantees runtime compatibility.
 
-This is a record of what the restored code does, not a claim that these techniques are supported by Apple or will work on a given device. Keep explicit access failure, version checks, cleanup/release paths, and diagnostic reporting enabled.
+The `.passthm` importer accepts PNG key assets in `CustomPasscodeTheme/TelephonyUI-8`, `-9`, or `-10`, as present in the supplied sample archive. Static strings in the SwissKnife IPA contain the `PasscodeKey-%s.png` pattern and messages explicitly describing deletion of known-key cache entries so iOS can recreate stock images. NIME limits reset to existing regular `PasscodeKey-*.png` files in the discovered TelephonyUI cache and rolls back a partial deletion. This is evidence for the reset approach, not proof that iOS will regenerate the files on every build/device; runtime validation remains required. Theme application separately snapshots originals for transactional rollback.
+
+The included upstream Hotd0g source is distributed under GPL-3.0-or-later; see [`../Hotd0g/LICENSE.upstream.txt`](../Hotd0g/LICENSE.upstream.txt).
+
+## Respring
+
+The "Перезапустить рабочий стол" section in the Tweaks tab lets the user choose one method and runs it only after an explicit confirmation. Method 1 is NeoSpring through WebKit: a non-persistent `WKWebView` shows a black overlay with a spinner, starts the payload after the view is really shown (double `requestAnimationFrame`), creates 500 layers with `blur(100px)` and `rotateY(90deg)`, and runs `setInterval` with `navigator.share` plus `crypto.getRandomValues` on only 65536 bytes of a 10 MB array, with a 20 second timeout and `stopNeoSpring` guard. Method 2 uses `FBSSystemService` / `SBSRelaunchAction` through private frameworks and reports failure if they are unavailable. Method 3 posts known Darwin notify names for a soft SpringBoard restart. Each result and log entry is shown in the UI. A successful call means only that the call was accepted; it does not prove that SpringBoard visibly restarted. A sandboxed app may be denied every method. There is no automatic respring.
+
+For route boundaries, stage meanings, required device-log lines, and the distinction between verified writes and visual theme refresh, see [`passcode-diagnostics.md`](passcode-diagnostics.md).

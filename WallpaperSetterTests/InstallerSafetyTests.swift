@@ -3,7 +3,9 @@ import XCTest
 
 final class InstallerSafetyTests: XCTestCase {
     func testNamedEnginesAreAvailableAndDescribed() {
-        XCTAssertEqual(Set(InstallEngine.allCases.map(\.rawValue)), ["automatic", "class7", "legacy"])
+        XCTAssertEqual(Set(InstallEngine.allCases.map(\.rawValue)), ["hotd0g"])
+        XCTAssertEqual(InstallEngine(rawValue: "class7"), .hotd0g)
+        XCTAssertEqual(InstallEngine(rawValue: "legacy"), .hotd0g)
         for engine in InstallEngine.allCases {
             XCTAssertFalse(engine.title.isEmpty)
             XCTAssertFalse(engine.detail.isEmpty)
@@ -38,6 +40,35 @@ final class InstallerSafetyTests: XCTestCase {
             for: ManagedDescriptorRecord(version: "61", provider: "com.example.other", folderName: "A03F6517-9A62-49DC-A000-9E80DF8E73BD"),
             storeRoot: root
         ))
+    }
+
+    func testHotd0gStoreCandidatesOnlyKeepKnownContainerStorePaths() {
+        let appStore = "/private/var/mobile/Containers/Data/Application/ABC-123/Library/Application Support/PRBPosterExtensionDataStore"
+        let paths = [
+            appStore + "/61/Extensions/\(Posterboard.providers[0].id)",
+            "/private/var/mobile/Library/Application Support/PRBPosterExtensionDataStore/61/Extensions/\(Posterboard.providers[0].id)",
+            "/tmp/untrusted/Library/Application Support/PRBPosterExtensionDataStore/61"
+        ]
+        XCTAssertEqual(Installer.hotd0gStoreCandidates(from: paths), [appStore])
+    }
+
+    func testFullClearRecognizesOnlyDirectNonSymlinkDescriptorChildren() throws {
+        let fileManager = FileManager.default
+        let root = fileManager.temporaryDirectory.appendingPathComponent("full-clear-safety-\(UUID().uuidString)", isDirectory: true)
+        let descriptors = root.appendingPathComponent("descriptors", isDirectory: true)
+        let valid = descriptors.appendingPathComponent("valid", isDirectory: true)
+        let unrelated = descriptors.appendingPathComponent("unrelated", isDirectory: true)
+        let outside = root.appendingPathComponent("outside", isDirectory: true)
+        defer { try? fileManager.removeItem(at: root) }
+
+        try fileManager.createDirectory(at: valid.appendingPathComponent("versions/1", isDirectory: true), withIntermediateDirectories: true)
+        try fileManager.createDirectory(at: unrelated, withIntermediateDirectories: true)
+        try fileManager.createDirectory(at: outside, withIntermediateDirectories: true)
+        try Data("1".utf8).write(to: valid.appendingPathComponent("com.apple.posterkit.provider.descriptor.identifier"))
+
+        XCTAssertTrue(Installer.isRecognizedDescriptorChild(valid, in: descriptors))
+        XCTAssertFalse(Installer.isRecognizedDescriptorChild(unrelated, in: descriptors))
+        XCTAssertFalse(Installer.isRecognizedDescriptorChild(outside, in: descriptors))
     }
 
     func testDescriptorTreeCopyIncludesHiddenAndNestedResources() throws {
