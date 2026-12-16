@@ -12,8 +12,12 @@ workflows:
         script: xcodegen generate
       - name: Build unsigned app
         script: |
-          set -e
-          xcodebuild -project WallpaperSetter.xcodeproj -scheme WallpaperSetter -sdk iphoneos -configuration Release -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+          set +e
+          xcodebuild -project WallpaperSetter.xcodeproj -scheme WallpaperSetter -sdk iphoneos -configuration Release -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build > xcodebuild.log 2>&1
+          status=$?
+          grep -E " error:|fatal error:|BUILD FAILED|error: " xcodebuild.log | tail -40
+          tail -20 xcodebuild.log
+          exit $status
       - name: Package unsigned ipa
         script: |
           set -e
@@ -25,3 +29,4 @@ workflows:
           ditto -c -k --sequesterRsrc --keepParent Payload Nime-unsigned.ipa
     artifacts:
       - Nime-unsigned.ipa
+      - xcodebuild.log
