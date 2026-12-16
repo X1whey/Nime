@@ -371,33 +371,83 @@ case .settings: return L("Настройки", "Settings")
 }
 }
 }
+final class NIMESwipeBackHostView: UIView {
+var onMoveToWindow: ((UIWindow?) -> Void)?
+override func didMoveToWindow() {
+super.didMoveToWindow()
+onMoveToWindow?(window)
+}
+}
+
+/// Native UIKit right-swipe back over the left half of the screen.
+/// Uses UISwipeGestureRecognizer with Apple's default thresholds and no custom timing.
 struct NIMEEdgeSwipeBack: UIViewRepresentable {
 let onBack: () -> Void
 func makeCoordinator() -> Coordinator { Coordinator(onBack: onBack) }
-func makeUIView(context: Context) -> UIView {
-let view = UIView()
+func makeUIView(context: Context) -> NIMESwipeBackHostView {
+let view = NIMESwipeBackHostView()
 view.backgroundColor = .clear
-let recognizer = UIScreenEdgePanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handle(_:)))
-recognizer.edges = .left
-view.addGestureRecognizer(recognizer)
+view.isUserInteractionEnabled = false
+let coordinator = context.coordinator
+view.onMoveToWindow = { [weak coordinator] window in
+coordinator?.attach(to: window)
+}
+coordinator.attach(to: view.window)
 return view
 }
-func updateUIView(_ uiView: UIView, context: Context) {
+func updateUIView(_ uiView: NIMESwipeBackHostView, context: Context) {
 context.coordinator.onBack = onBack
+let coordinator = context.coordinator
+uiView.onMoveToWindow = { [weak coordinator] window in
+coordinator?.attach(to: window)
 }
-final class Coordinator: NSObject {
+coordinator.attach(to: uiView.window)
+}
+static func dismantleUIView(_ uiView: NIMESwipeBackHostView, coordinator: Coordinator) {
+uiView.onMoveToWindow = nil
+coordinator.detach()
+}
+final class Coordinator: NSObject, UIGestureRecognizerDelegate {
 var onBack: () -> Void
+private weak var attachedWindow: UIWindow?
+private var recognizer: UISwipeGestureRecognizer?
 init(onBack: @escaping () -> Void) { self.onBack = onBack }
-@objc func handle(_ gesture: UIScreenEdgePanGestureRecognizer) {
+func attach(to window: UIWindow?) {
+guard let window else { detach(); return }
+if attachedWindow === window && recognizer != nil { return }
+detach()
+let swipe = UISwipeGestureRecognizer(target: self, action: #selector(handle(_:)))
+swipe.direction = .right
+swipe.numberOfTouchesRequired = 1
+swipe.cancelsTouchesInView = false
+swipe.delaysTouchesBegan = false
+swipe.delegate = self
+window.addGestureRecognizer(swipe)
+attachedWindow = window
+recognizer = swipe
+}
+func detach() {
+if let recognizer, let attachedWindow {
+attachedWindow.removeGestureRecognizer(recognizer)
+}
+recognizer = nil
+attachedWindow = nil
+}
+@objc private func handle(_ gesture: UISwipeGestureRecognizer) {
 guard gesture.state == .ended else { return }
-let translation = gesture.translation(in: gesture.view)
-let velocity = gesture.velocity(in: gesture.view)
-if translation.x > 60 || velocity.x > 500 {
 onBack()
 }
+func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+guard gestureRecognizer === recognizer, let view = gestureRecognizer.view else { return false }
+let location = touch.location(in: view)
+return location.x <= view.bounds.width / 2
+}
+func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+true
 }
 }
 }
+
 enum NIMEHapticEvent: Equatable {
 case light
 case medium
