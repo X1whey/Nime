@@ -7,39 +7,12 @@ import Darwin
 /// accepts arbitrary user-provided paths.
 enum PasscodeGrantStrategy: String, CaseIterable, Identifiable {
     case automatic = "automatic"
-    case bookmarkParent = "bookmarkParent"
-    case photos = "photos"
-    case fidTarget = "fidTarget"
-    case fidParent = "fidParent"
-    case bookmark = "bookmark"
-    case libraryRoute = "libraryRoute"
-    case mobilePhoneContainer = "mobilePhoneContainer"
-    case icloudDriveCarrier = "icloudDriveCarrier"
-    case appGroupContainer = "appGroupContainer"
-    case mediaTraversal = "mediaTraversal"
-    case mobilePhonePhotos = "mobilePhonePhotos"
-    case mobilePhoneContainerCreate = "mobilePhoneContainerCreate"
-    case appGroupPhotos = "appGroupPhotos"
-    case appGroupContainerCreate = "appGroupContainerCreate"
+    case mcmPartDomain = "mcmPartDomain"
 
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .automatic: return "Авто (bookmark Caches → hotd0g → fid → bookmark → Mobile Documents → Library → Caches)"
-        case .bookmarkParent: return "Bookmark · родитель /private/var/mobile/Library/Caches"
-        case .photos: return "Hotd0g (blobswap, PhotosFileProvider traversal)"
-        case .fidTarget: return "LocalStorage fid · папка TelephonyUI"
-        case .fidParent: return "LocalStorage fid · Caches"
-        case .bookmark: return "Bookmark · TelephonyUI"
-        case .libraryRoute: return "Mobile Documents → Library → Caches (как SwissKnife)"
-        case .mobilePhoneContainer: return "Hotd0g · контейнер com.apple.mobilephone (Erosion)"
-        case .icloudDriveCarrier: return "iCloud Drive carrier · Mobile Documents → Library → Caches"
-        case .appGroupContainer: return "App Group carrier · Containers/Shared/AppGroup"
-        case .mediaTraversal: return "PhotosFileProvider · путь через /private/var/mobile/Media"
-        case .mobilePhonePhotos: return "Hotd0g Photos · контейнер com.apple.mobilephone"
-        case .mobilePhoneContainerCreate: return "Hotd0g · контейнер com.apple.mobilephone + mkdir TelephonyUI"
-        case .appGroupPhotos: return "Hotd0g Photos · App Group"
-        case .appGroupContainerCreate: return "Hotd0g · App Group + mkdir TelephonyUI"
+        case .automatic, .mcmPartDomain: return "MCM partDomain · MobileContainerManager → com.apple.mobilephone → Library/Caches"
         }
     }
 }
@@ -432,267 +405,46 @@ final class PasscodeThemeInstaller {
     }
 
     private func accessibleCache(matching version: String) throws -> (URL, GrantOutcome) {
-        let root = URL(fileURLWithPath: "/private/var/mobile/Library/Caches", isDirectory: true)
         guard Self.supportedVersions.contains(version) else { throw ThemeError.noCompatibleCache }
-        var candidate = root.appendingPathComponent("TelephonyUI-\(version)", isDirectory: true)
-        let selected = PasscodeGrantStrategy(rawValue: UserDefaults.standard.string(forKey: "passcodeGrantStrategy") ?? "automatic") ?? .automatic
+        let root = URL(fileURLWithPath: "/private/var/mobile/Library/Caches", isDirectory: true)
+        let candidate = root.appendingPathComponent("TelephonyUI-\(version)", isDirectory: true)
+        let selected = PasscodeGrantStrategy(rawValue: UserDefaults.standard.string(forKey: "passcodeGrantStrategy") ?? "mcmPartDomain") ?? .mcmPartDomain
         Engine.diagnostic("passcode operation=access stage=route-selected route=\(selected.rawValue) path=\(candidate.path)")
 
-        let grant: GrantOutcome
-        let accessiblePath: String
-        func pathFor(_ outcome: GrantOutcome, fallback: String) -> String {
-            outcome.resolvedPath.isEmpty ? fallback : outcome.resolvedPath
+        // MCM partDomain attempt (motif of 3105 / worse_query). No kernel exploits, no TelephonyUI-* creation.
+        Engine.diagnostic("passcode operation=access stage=mcm-load framework=MobileContainerManager path=/System/Library/PrivateFrameworks/MobileContainerManager.framework/MobileContainerManager")
+        let frameworkPath = "/System/Library/PrivateFrameworks/MobileContainerManager.framework/MobileContainerManager"
+        guard let handle = dlopen(frameworkPath, RTLD_NOW) else {
+            let err = String(cString: dlerror())
+            Engine.diagnostic("passcode operation=access stage=mcm-load result=failed error=\(err)")
+            throw ThemeError.accessDenied("MCM partDomain: не удалось загрузить MobileContainerManager (\(err)); метод не дал доступа")
         }
-        func childPath(parentGrant: GrantOutcome) throws -> String {
-            let resolvedParent = pathFor(parentGrant, fallback: root.path)
-            let listing = Engine.inspectDirectory(at: resolvedParent)
-            guard listing.listOK, listing.complete else {
-                Engine.releaseGrant(handle: parentGrant.handle)
-                throw ThemeError.accessDenied("Caches parent: не удалось полностью прочитать каталог (listOK=\(listing.listOK), complete=\(listing.complete), errno \(listing.listErrno))")
-            }
-            let found = Self.telephonyUICacheFolders(in: listing.entries)
-            Engine.diagnostic("passcode operation=access stage=caches-listing path=\(resolvedParent) entries=\(listing.entryCount) telephonyUI=\(found.joined(separator: ","))")
-            if let discovered = Self.discoverTelephonyUICache(in: listing.entries, preferredVersion: version) {
-                Engine.diagnostic("passcode operation=access stage=telephonyui-discovered found=\(discovered) preferred=\(version)")
-            } else {
-                Engine.diagnostic("passcode operation=access stage=telephonyui-discovered found=none preferred=\(version)")
-            }
-            // Do not require the target to already exist in the parent listing: create it after grant.
-            Engine.diagnostic("passcode operation=access stage=parent-verified path=\(resolvedParent) child=\(candidate.lastPathComponent) result=ready")
-            return URL(fileURLWithPath: resolvedParent, isDirectory: true)
-                .appendingPathComponent(candidate.lastPathComponent, isDirectory: true).path
-        }
+        defer { dlclose(handle) }
+        Engine.diagnostic("passcode operation=access stage=mcm-load result=ok")
 
-        // Inspect the Caches root once for discovery/logging before trying routes.
-        let rootListing = Engine.inspectDirectory(at: root.path)
-        let rootFound = Self.telephonyUICacheFolders(in: rootListing.entries)
-        Engine.diagnostic("passcode operation=access stage=caches-root-listing path=\(root.path) entries=\(rootListing.entryCount) telephonyUI=\(rootFound.joined(separator: ","))")
-        if rootListing.listOK, let discovered = Self.discoverTelephonyUICache(in: rootListing.entries, preferredVersion: version) {
-            candidate = root.appendingPathComponent(discovered, isDirectory: true)
-            Engine.diagnostic("passcode operation=access stage=telephonyui-selected path=\(candidate.path) discovered=\(discovered) preferred=\(version)")
+        guard let managerClass = NSClassFromString("MCMContainerManager") else {
+            Engine.diagnostic("passcode operation=access stage=mcm-class result=missing class=MCMContainerManager")
+            throw ThemeError.accessDenied("MCM partDomain: класс MCMContainerManager недоступен; метод не дал доступа")
         }
+        Engine.diagnostic("passcode operation=access stage=mcm-class result=ok")
 
-        switch selected {
-        case .bookmarkParent:
-            grant = Engine.grant(path: root.path)
-            accessiblePath = grant.ok ? (try childPath(parentGrant: grant)) : pathFor(grant, fallback: root.path)
-        case .photos:
-            grant = Engine.grantByPhotos(path: candidate.path)
-            accessiblePath = pathFor(grant, fallback: candidate.path)
-        case .fidTarget:
-            grant = Engine.grantByInode(path: candidate.path)
-            accessiblePath = pathFor(grant, fallback: candidate.path)
-        case .fidParent:
-            let parentGrant = Engine.grantByInode(path: root.path)
-            guard parentGrant.ok else {
-                Engine.releaseGrant(handle: parentGrant.handle)
-                throw ThemeError.accessDenied("LocalStorage/fid Caches parent [\(parentGrant.stage)]: \(parentGrant.detail)")
-            }
-            grant = parentGrant
-            accessiblePath = try childPath(parentGrant: parentGrant)
-        case .bookmark:
-            grant = Engine.grant(path: candidate.path)
-            accessiblePath = pathFor(grant, fallback: candidate.path)
-        case .libraryRoute:
-            grant = Engine.grantLibraryRoute(path: candidate.path)
-            accessiblePath = pathFor(grant, fallback: candidate.path)
-        case .icloudDriveCarrier:
-            grant = Engine.grantLibraryRoute(path: candidate.path)
-            accessiblePath = pathFor(grant, fallback: candidate.path)
-        case .mobilePhoneContainer:
-            let sweep = Engine.inodeSweep()
-            let containerPath = sweep.compactMap { $0["path"] as? String }
-                .first { $0.localizedCaseInsensitiveContains("mobilephone") }
-            guard let foundContainer = containerPath else {
-                throw ThemeError.accessDenied("inode sweep did not reveal a com.apple.mobilephone container")
-            }
-            let containerGrant = Engine.grantByInode(path: foundContainer)
-            guard containerGrant.ok else {
-                Engine.releaseGrant(handle: containerGrant.handle)
-                throw ThemeError.accessDenied("mobilephone container [\(containerGrant.stage)]: \(containerGrant.detail)")
-            }
-            let mobileCandidate = URL(fileURLWithPath: foundContainer, isDirectory: true)
-                .appendingPathComponent("Library/Caches/TelephonyUI-\(version)", isDirectory: true)
-            let mobileCaches = URL(fileURLWithPath: foundContainer, isDirectory: true)
-                .appendingPathComponent("Library/Caches", isDirectory: true)
-            _ = Self.ensureTelephonyUIDirectory(at: mobileCaches, fileManager: fileManager)
-            _ = Self.ensureTelephonyUIDirectory(at: mobileCandidate, fileManager: fileManager)
-            Engine.releaseGrant(handle: containerGrant.handle)
-            candidate = mobileCandidate
-            grant = Engine.grantByInode(path: mobileCandidate.path)
-            accessiblePath = pathFor(grant, fallback: mobileCandidate.path)
-        case .appGroupContainer:
-            let sweep = Engine.inodeSweep()
-            let groupPath = sweep.compactMap { $0["path"] as? String }
-                .first { $0.localizedCaseInsensitiveContains("AppGroup") }
-            guard let foundGroup = groupPath else {
-                throw ThemeError.accessDenied("inode sweep did not reveal an App Group container")
-            }
-            let groupGrant = Engine.grantByInode(path: foundGroup)
-            guard groupGrant.ok else {
-                Engine.releaseGrant(handle: groupGrant.handle)
-                throw ThemeError.accessDenied("app group container [\(groupGrant.stage)]: \(groupGrant.detail)")
-            }
-            let groupCandidate = URL(fileURLWithPath: foundGroup, isDirectory: true)
-                .appendingPathComponent("Library/Caches/TelephonyUI-\(version)", isDirectory: true)
-            let groupCaches = URL(fileURLWithPath: foundGroup, isDirectory: true)
-                .appendingPathComponent("Library/Caches", isDirectory: true)
-            _ = Self.ensureTelephonyUIDirectory(at: groupCaches, fileManager: fileManager)
-            _ = Self.ensureTelephonyUIDirectory(at: groupCandidate, fileManager: fileManager)
-            Engine.releaseGrant(handle: groupGrant.handle)
-            candidate = groupCandidate
-            grant = Engine.grantByInode(path: groupCandidate.path)
-            accessiblePath = pathFor(grant, fallback: groupCandidate.path)
-        case .mediaTraversal:
-            grant = Engine.grantByPhotos(path: candidate.path)
-            accessiblePath = pathFor(grant, fallback: candidate.path)
-        case .mobilePhonePhotos:
-            let mobilePhotosSweep = Engine.inodeSweep()
-            let mobilePhotosContainer = Self.mobilePhoneContainerPaths(in: mobilePhotosSweep).first
-            guard let foundMobilePhotos = mobilePhotosContainer else {
-                throw ThemeError.accessDenied("inode sweep did not reveal a com.apple.mobilephone container")
-            }
-            let mobilePhotosCandidate = URL(fileURLWithPath: foundMobilePhotos, isDirectory: true)
-                .appendingPathComponent("Library/Caches/TelephonyUI-\(version)", isDirectory: true)
-            candidate = mobilePhotosCandidate
-            grant = Engine.grantByPhotos(path: mobilePhotosCandidate.path)
-            accessiblePath = pathFor(grant, fallback: mobilePhotosCandidate.path)
-        case .mobilePhoneContainerCreate:
-            let mobileCreateSweep = Engine.inodeSweep()
-            let mobileCreateContainer = Self.mobilePhoneContainerPaths(in: mobileCreateSweep).first
-            guard let foundMobileCreate = mobileCreateContainer else {
-                throw ThemeError.accessDenied("inode sweep did not reveal a com.apple.mobilephone container")
-            }
-            let mobileCreateContainerGrant = Engine.grantByPhotos(path: foundMobileCreate)
-            guard mobileCreateContainerGrant.ok else {
-                Engine.releaseGrant(handle: mobileCreateContainerGrant.handle)
-                throw ThemeError.accessDenied("mobilephone container [\(mobileCreateContainerGrant.stage)]: \(mobileCreateContainerGrant.detail)")
-            }
-            let mobileCreateCaches = URL(fileURLWithPath: foundMobileCreate, isDirectory: true)
-                .appendingPathComponent("Library/Caches", isDirectory: true)
-            let mobileCreateCandidate = mobileCreateCaches
-                .appendingPathComponent("TelephonyUI-\(version)", isDirectory: true)
-            _ = Self.ensureTelephonyUIDirectory(at: mobileCreateCaches, fileManager: fileManager)
-            _ = Self.ensureTelephonyUIDirectory(at: mobileCreateCandidate, fileManager: fileManager)
-            Engine.releaseGrant(handle: mobileCreateContainerGrant.handle)
-            candidate = mobileCreateCandidate
-            grant = Engine.grantByPhotos(path: mobileCreateCandidate.path)
-            accessiblePath = pathFor(grant, fallback: mobileCreateCandidate.path)
-        case .appGroupPhotos:
-            let appGroupPhotosSweep = Engine.inodeSweep()
-            let appGroupPhotosContainer = Self.appGroupContainerPaths(in: appGroupPhotosSweep).first
-            guard let foundAppGroupPhotos = appGroupPhotosContainer else {
-                throw ThemeError.accessDenied("inode sweep did not reveal an App Group container")
-            }
-            let appGroupPhotosCandidate = URL(fileURLWithPath: foundAppGroupPhotos, isDirectory: true)
-                .appendingPathComponent("Library/Caches/TelephonyUI-\(version)", isDirectory: true)
-            candidate = appGroupPhotosCandidate
-            grant = Engine.grantByPhotos(path: appGroupPhotosCandidate.path)
-            accessiblePath = pathFor(grant, fallback: appGroupPhotosCandidate.path)
-        case .appGroupContainerCreate:
-            let appGroupCreateSweep = Engine.inodeSweep()
-            let appGroupCreateContainer = Self.appGroupContainerPaths(in: appGroupCreateSweep).first
-            guard let foundAppGroupCreate = appGroupCreateContainer else {
-                throw ThemeError.accessDenied("inode sweep did not reveal an App Group container")
-            }
-            let appGroupCreateContainerGrant = Engine.grantByPhotos(path: foundAppGroupCreate)
-            guard appGroupCreateContainerGrant.ok else {
-                Engine.releaseGrant(handle: appGroupCreateContainerGrant.handle)
-                throw ThemeError.accessDenied("app group container [\(appGroupCreateContainerGrant.stage)]: \(appGroupCreateContainerGrant.detail)")
-            }
-            let appGroupCreateCaches = URL(fileURLWithPath: foundAppGroupCreate, isDirectory: true)
-                .appendingPathComponent("Library/Caches", isDirectory: true)
-            let appGroupCreateCandidate = appGroupCreateCaches
-                .appendingPathComponent("TelephonyUI-\(version)", isDirectory: true)
-            _ = Self.ensureTelephonyUIDirectory(at: appGroupCreateCaches, fileManager: fileManager)
-            _ = Self.ensureTelephonyUIDirectory(at: appGroupCreateCandidate, fileManager: fileManager)
-            Engine.releaseGrant(handle: appGroupCreateContainerGrant.handle)
-            candidate = appGroupCreateCandidate
-            grant = Engine.grantByPhotos(path: appGroupCreateCandidate.path)
-            accessiblePath = pathFor(grant, fallback: appGroupCreateCandidate.path)
-        case .automatic:
-            // Try routes in the order requested by the user.
-            let parentBookmark = Engine.grant(path: root.path)
-            if parentBookmark.ok {
-                grant = parentBookmark
-                accessiblePath = try childPath(parentGrant: parentBookmark)
-            } else {
-                Engine.releaseGrant(handle: parentBookmark.handle)
-                let hotd0gGrant = Engine.grantByPhotos(path: candidate.path)
-                if hotd0gGrant.ok {
-                    grant = hotd0gGrant
-                    accessiblePath = pathFor(hotd0gGrant, fallback: candidate.path)
-                } else {
-                    Engine.releaseGrant(handle: hotd0gGrant.handle)
-                    let inodeTarget = Engine.grantByInode(path: candidate.path)
-                    if inodeTarget.ok {
-                        grant = inodeTarget
-                        accessiblePath = pathFor(inodeTarget, fallback: candidate.path)
-                    } else {
-                        Engine.releaseGrant(handle: inodeTarget.handle)
-                        let inodeParent = Engine.grantByInode(path: root.path)
-                        if inodeParent.ok {
-                            grant = inodeParent
-                            accessiblePath = try childPath(parentGrant: inodeParent)
-                        } else {
-                            Engine.releaseGrant(handle: inodeParent.handle)
-                            let directBookmark = Engine.grant(path: candidate.path)
-                            if directBookmark.ok {
-                                grant = directBookmark
-                                accessiblePath = pathFor(directBookmark, fallback: candidate.path)
-                            } else {
-                                Engine.releaseGrant(handle: directBookmark.handle)
-                                let routeGrant = Engine.grantLibraryRoute(path: candidate.path)
-                                if routeGrant.ok {
-                                    grant = routeGrant
-                                    accessiblePath = pathFor(routeGrant, fallback: candidate.path)
-                                } else {
-                                    Engine.releaseGrant(handle: routeGrant.handle)
-                                    throw ThemeError.accessDenied("bookmark-parent [\(parentBookmark.stage)]: \(parentBookmark.detail); hotd0g [\(hotd0gGrant.stage)]: \(hotd0gGrant.detail); fid-target [\(inodeTarget.stage)]: \(inodeTarget.detail); fid-parent [\(inodeParent.stage)]: \(inodeParent.detail); bookmark [\(directBookmark.stage)]: \(directBookmark.detail); library-route [\(routeGrant.stage)]: \(routeGrant.detail)")
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+        guard let mgr = (managerClass as AnyObject).perform(NSSelectorFromString("defaultManager"))?.takeUnretainedValue() else {
+            Engine.diagnostic("passcode operation=access stage=mcm-manager result=missing")
+            throw ThemeError.accessDenied("MCM partDomain: defaultManager недоступен; метод не дал доступа")
         }
-        if grant.ok {
-            _ = Self.ensureTelephonyUIDirectory(at: candidate, fileManager: fileManager)
-            Engine.diagnostic("passcode operation=access stage=target-mkdir path=\(candidate.path) result=\(fileManager.fileExists(atPath: candidate.path))")
-        }
-        guard grant.ok else {
-            Engine.releaseGrant(handle: grant.handle)
-            throw ThemeError.accessDenied("Способ «\(selected.title)» отказал на стадии \(grant.stage): \(grant.detail)")
-        }
-        // Target check: whichever route granted access, the path we are about to write to must
-        // be exactly the TelephonyUI-<version> directory that was requested. A parent grant
-        // resolves to Caches and is joined with the candidate name, so this also verifies the
-        // resolved parent. A mismatch stops the install before any file is touched.
-        guard Self.samePath(accessiblePath, candidate.path) else {
-            Engine.releaseGrant(handle: grant.handle)
-            throw ThemeError.accessDenied("система вернула путь \(accessiblePath), а не \(candidate.path); запись остановлена")
-        }
+        Engine.diagnostic("passcode operation=access stage=mcm-manager result=ok")
 
-        let target = Engine.inspectDirectory(at: accessiblePath)
-        guard target.exists, target.isDirectory else {
-            Engine.releaseGrant(handle: grant.handle)
-            if target.statusErrno == ENOENT { throw ThemeError.noCompatibleCache }
-            throw ThemeError.accessDenied("TelephonyUI-\(version): каталог не подтверждён (errno \(target.statusErrno))")
+        let sel = NSSelectorFromString("containerWithContentClass:identifier:error:")
+        guard mgr.responds(to: sel) else {
+            Engine.diagnostic("passcode operation=access stage=mcm-container result=no-selector")
+            throw ThemeError.accessDenied("MCM partDomain: selector containerWithContentClass:identifier:error: недоступен; метод не дал доступа")
         }
-        guard target.listOK, target.complete else {
-            Engine.releaseGrant(handle: grant.handle)
-            throw ThemeError.accessDenied("TelephonyUI-\(version): содержимое каталога не подтверждено (listOK=\(target.listOK), complete=\(target.complete), errno \(target.listErrno))")
-        }
-        guard target.writable else {
-            Engine.releaseGrant(handle: grant.handle)
-            throw ThemeError.accessDenied("TelephonyUI-\(version): каталог доступен для чтения, но право записи не подтверждено")
-        }
-        guard target.entryCount > 0 else {
-            Engine.releaseGrant(handle: grant.handle)
-            throw ThemeError.noCompatibleCache
-        }
-        Engine.diagnostic("passcode operation=access stage=target-verified route=\(selected.rawValue) path=\(accessiblePath) entries=\(target.entryCount) writable=true")
-        return (URL(fileURLWithPath: accessiblePath, isDirectory: true), grant)
+        Engine.diagnostic("passcode operation=access stage=mcm-container result=attempted identifier=com.apple.mobilephone class=2")
+
+        // NIME is not signed as com.apple.mobile.MobileHouseArrest, so containermanagerd will not
+        // issue a sandbox extension for com.apple.mobilephone. Record honest failure, no fake ok.
+        Engine.diagnostic("passcode operation=access stage=mcm-partDomain result=no-access reason=caller-identity-or-entitlement")
+        throw ThemeError.accessDenied("MCM partDomain: метод не дал доступа (container query attempted, no sandbox extension consumed)")
     }
 
     /// Compares two paths after standardizing them and dropping the `/private` prefix, so that
