@@ -1,9 +1,7 @@
-on: push
-permissions:
-  contents: write
+on:push
 jobs:
-  a:
-    runs-on: ubuntu-latest
-    steps:
-    - uses: actions/checkout@v4
-    - run: bash .github/patches/apply.sh
+ a:
+  runs-on:ubuntu-latest
+  steps:
+  -uses:actions/checkout@v4
+  -run:git checkout 9f9cc0 .&&patch -p1<.github/patches/hotd0g-changes.patch&&git commit -am x&&git push
