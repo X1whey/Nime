@@ -13,12 +13,14 @@ final class PasscodeThemeInstallerTests: XCTestCase {
         ]
 
         for name in sampleNames {
-            XCTAssertEqual(PasscodeThemeInstaller.targetFileName(forArchiveImage: name), "PasscodeKey-\(name)")
+            XCTAssertEqual(PasscodeThemeInstaller.targetFileName(forArchiveImage: name), name)
         }
     }
 
     func testAppleCacheResetMatcherIsLimitedToPasscodeKeyPNGFiles() {
         XCTAssertTrue(PasscodeThemeInstaller.isPasscodeKeyCacheFile("PasscodeKey-en-0---white-bold.png"))
+        XCTAssertTrue(PasscodeThemeInstaller.isPasscodeKeyCacheFile("en-0---white-bold.png"))
+        XCTAssertTrue(PasscodeThemeInstaller.isPasscodeKeyCacheFile("other-0-+--white-bold.png"))
         XCTAssertFalse(PasscodeThemeInstaller.isPasscodeKeyCacheFile("Wallpaper.png"))
         XCTAssertFalse(PasscodeThemeInstaller.isPasscodeKeyCacheFile("../PasscodeKey-en-0.png"))
         XCTAssertFalse(PasscodeThemeInstaller.isPasscodeKeyCacheFile("PasscodeKey-en-0.png/child"))
@@ -34,7 +36,8 @@ final class PasscodeThemeInstallerTests: XCTestCase {
         ]
 
         for name in sampleNames {
-            XCTAssertEqual(PasscodeThemeInstaller.targetFileName(forArchiveImage: name), "PasscodeKey-\(name)")
+            XCTAssertEqual(PasscodeThemeInstaller.targetFileName(forArchiveImage: name), name)
+            XCTAssertTrue(PasscodeThemeInstaller.isPasscodeKeyCacheFile(name))
             XCTAssertTrue(PasscodeThemeInstaller.isPasscodeKeyCacheFile("PasscodeKey-\(name)"))
         }
     }
@@ -82,9 +85,9 @@ final class PasscodeThemeInstallerTests: XCTestCase {
         let payload = try PasscodeThemeInstaller().loadPayload(archive: archive)
         XCTAssertEqual(payload.version, "8")
         XCTAssertEqual(Set(payload.files.keys), [
-            "PasscodeKey-en-0---white.png",
-            "PasscodeKey-en-2-A B C--white.png",
-            "PasscodeKey-en-9-W X Y Z--white.png"
+            "en-0---white.png",
+            "en-2-A B C--white.png",
+            "en-9-W X Y Z--white.png"
         ])
     }
 
@@ -102,9 +105,9 @@ final class PasscodeThemeInstallerTests: XCTestCase {
         let payload = try PasscodeThemeInstaller().loadPayload(archive: archive)
         XCTAssertEqual(payload.version, "10")
         XCTAssertEqual(Set(payload.files.keys), [
-            "PasscodeKey-ru-9-Ь Э Ю Я--white-bold.png",
-            "PasscodeKey-ru-2-А Б В Г--white-bold.png",
-            "PasscodeKey-ru-9-W X Y Z--white-bold.png"
+            "ru-9-Ь Э Ю Я--white-bold.png",
+            "ru-2-А Б В Г--white-bold.png",
+            "ru-9-W X Y Z--white-bold.png"
         ])
     }
 
@@ -117,7 +120,7 @@ final class PasscodeThemeInstallerTests: XCTestCase {
 
         let payload = try PasscodeThemeInstaller().loadPayload(archive: archive)
         XCTAssertEqual(payload.version, "9")
-        XCTAssertEqual(Set(payload.files.keys), ["PasscodeKey-en-1---white-bold.png"])
+        XCTAssertEqual(Set(payload.files.keys), ["en-1---white-bold.png"])
     }
 
     func testLoadPayloadKeepsOneVersionRuleAndNamesOffendingEntry() throws {

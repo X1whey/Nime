@@ -90,7 +90,26 @@ final class PasscodeThemeInstaller {
             manifest = decoded
         }
 
-        let targets = payload.files.mapValues { $0 }
+        // The cache contains only the active locale/weight images (often 10 files),
+        // while a theme package ships many variants. Overwrite only files that
+        // already exist and skip the rest: NIME never creates system files.
+        let allTargets = payload.files
+        let cacheEntries = Set(Engine.entries(at: cache.path))
+        Engine.diagnostic("passcode operation=apply stage=cache-files entries=\(cacheEntries.count) names=\(cacheEntries.sorted().joined(separator: ","))")
+        var targets: [String: Data] = [:]
+        for name in allTargets.keys.sorted() {
+            guard Self.isSafeTargetName(name) else {
+                throw ThemeError.failed("недопустимое имя файла темы: \(name)")
+            }
+            if cacheEntries.contains(name) {
+                targets[name] = allTargets[name]!
+            } else {
+                Engine.diagnostic("passcode operation=apply stage=skip-missing file=\(name)")
+            }
+        }
+        guard !targets.isEmpty else {
+            throw ThemeError.failed("в кэше TelephonyUI-\(cacheVersion) нет ни одного файла из темы (в кэше: \(cacheEntries.sorted().joined(separator: ", ")))")
+        }
         let newNames = Set(targets.keys)
         let previouslyTouched = Set(manifest.touchedNames)
         let affectedNames = previouslyTouched.union(newNames).sorted()
@@ -173,9 +192,9 @@ final class PasscodeThemeInstaller {
             throw ThemeError.failed("\(error.localizedDescription). Откат не подтверждён для: \(rollbackFailures.joined(separator: ", ")). Сохранённые оригиналы не удалялись.")
         }
 
-        Engine.diagnostic("passcode operation=apply stage=verified path=\(cache.path) files=\(payload.files.count) result=all-content-match")
+        Engine.diagnostic("passcode operation=apply stage=verified path=\(cache.path) files=\(targets.count) skipped=\(allTargets.count - targets.count) result=all-content-match")
         return Report(variant: cache.lastPathComponent,
-                      installedFiles: payload.files.count,
+                      installedFiles: targets.count,
                       detail: "Доступ и запись проверены; оригиналы сохранены в NIME для восстановления. Подсказка: перезагрузи iPhone (громкость + включение, выйти из меню) или нажми «Перезапустить рабочий стол».")
     }
 
@@ -628,17 +647,21 @@ final class PasscodeThemeInstaller {
     // safe ASCII symbols. Slashes, extra dots and emoji are rejected.
     private static let imageBasePattern = #"[\p{L}\p{N}\p{M} _+()-]+"#
 
+    /// Real TelephonyUI cache files have no "PasscodeKey-" prefix: they are named
+    /// exactly like the archive leaf, e.g. "en-0---white-bold.png" or
+    /// "other-0-+--white-bold.png". Only existing cache files are replaced.
     static func targetFileName(forArchiveImage name: String) -> String? {
         guard name.lowercased().hasSuffix(".png"),
               !name.lowercased().hasPrefix("passcodekey-"),
               !name.contains("/"), !name.contains("\\"), !name.contains(".."),
               name.range(of: "^\(imageBasePattern)\\.png$", options: .regularExpression) != nil else { return nil }
-        let target = "PasscodeKey-\(name)"
-        return isSafeTargetName(target) ? target : nil
+        return isSafeTargetName(name) ? name : nil
     }
 
     static func isPasscodeKeyCacheFile(_ name: String) -> Bool {
-        name.range(of: "^PasscodeKey-\(imageBasePattern)\\.png$", options: .regularExpression) != nil
+        // Accept both the real unprefixed cache name and a legacy prefixed one,
+        // but only for PNG names that look like keypad key images (--white[-bold]).
+        name.range(of: "^(?:PasscodeKey-)?[\\p{L}\\p{N}]+-[0-9]-[\\p{L}\\p{N}\\p{M} _+()-]*--white(?:-bold)?\\.png$", options: .regularExpression) != nil
     }
 
     private static func isSafeTargetName(_ name: String) -> Bool {
