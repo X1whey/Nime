@@ -1,1 +1,698 @@
-x
+diff --git a/WallpaperSetter/Tweaks/IconsBadgesStore.swift b/WallpaperSetter/Tweaks/IconsBadgesStore.swift
+new file mode 100644
+index 0000000..14e7f89
+--- /dev/null
++++ b/WallpaperSetter/Tweaks/IconsBadgesStore.swift
+@@ -0,0 +1,692 @@
++import Foundation
++import Darwin
++
++/// Features of the "Иконки и бейджи" tweak.
++enum IconsBadgesFeature: String, CaseIterable, Identifiable {
++    case iconImage
++    case iconLabel
++    case badgeText
++    case badgeColor
++
++    var id: String { rawValue }
++}
++
++/// Which icon/badge features are safe to use without injection or system-resource edits.
++enum IconsBadgesAvailability {
++    static func isSupported(_ feature: IconsBadgesFeature, iosMajor: Int) -> Bool {
++        guard iosMajor >= 16 else { return false }
++        switch feature {
++        case .iconImage, .iconLabel:
++            return true
++        case .badgeText:
++            // FrontBoard database schema is only verified for iOS 16-26.
++            return iosMajor < 27
++        case .badgeColor:
++            return false
++        }
++    }
++
++    static func unsupportedReason(_ feature: IconsBadgesFeature, iosMajor: Int) -> String {
++        if iosMajor < 16 {
++            return "Нужна iOS 16 или новее: на iOS 15 NIME не меняет значки рабочего стола."
++        }
++        switch feature {
++        case .iconImage, .iconLabel:
++            return ""
++        case .badgeColor:
++            return "Цвет значка уведомлений задаёт SpringBoard. Для смены нужна инъекция в SpringBoard или правка системных ресурсов; безопасного способа через Hotd0g нет."
++        case .badgeText:
++            return "На iOS 27+ NIME не меняет базу FrontBoard applicationState.db: её схема не проверена, а ошибка может испортить бейджи. Текст бейджа недоступен."
++        }
++    }
++}
++
++struct HomeScreenApp: Identifiable, Equatable {
++    let bundleID: String
++    let displayName: String
++    var id: String { bundleID }
++}
++
++struct ThemedIconRecord: Codable, Equatable, Identifiable {
++    let bundleID: String
++    let webclipID: String
++    let title: String
++    let createdAt: Date
++    var id: String { bundleID }
++}
++
++struct BadgeRecord: Codable, Equatable, Identifiable {
++    let bundleID: String
++    let value: String
++    let originalValue: String?
++    var id: String { bundleID }
++}
++
++struct IconsBadgesState: Codable, Equatable {
++    var icons: [ThemedIconRecord] = []
++    var badges: [BadgeRecord] = []
++
++    var hasChanges: Bool { !icons.isEmpty || !badges.isEmpty }
++}
++
++struct IconsBadgesReport {
++    let record: ThemedIconRecord?
++    let badge: BadgeRecord?
++    let restoredFiles: Int
++}
++
++enum IconsBadgesError: LocalizedError {
++    case unsupported(String)
++    case accessDenied(String)
++    case invalidBundleID(String)
++    case invalidTitle
++    case invalidImage
++    case layoutUnreadable(String)
++    case badgeDatabaseUnavailable(String)
++    case writeFailed(String)
++    case restoreFailed(String)
++    case noBackup(String)
++    case stateFailed(String)
++
++    var errorDescription: String? {
++        switch self {
++        case .unsupported(let reason): return reason
++        case .accessDenied(let detail): return "Нет доступа Hotd0g к значкам и бейджам: \(detail)"
++        case .invalidBundleID(let id): return "Некорректный идентификатор приложения: \(id)"
++        case .invalidTitle: return "Подпись под иконкой пустая или слишком длинная (до 64 символов, без переводов строк)."
++        case .invalidImage: return "Файл значка не подходит: нужен PNG до 4 МБ."
++        case .layoutUnreadable(let detail): return "Не удалось прочитать раскладку рабочего стола IconState.plist: \(detail)"
++        case .badgeDatabaseUnavailable(let detail): return "База бейджей FrontBoard недоступна: \(detail)"
++        case .writeFailed(let detail): return "Не удалось применить настройки значков и бейджей: \(detail)"
++        case .restoreFailed(let detail): return "Не удалось вернуть значки и бейджи как было: \(detail)"
++        case .noBackup(let item): return "Для «\(item)» нет сохранённых данных для возврата."
++        case .stateFailed(let detail): return "Не удалось сохранить состояние значков и бейджей: \(detail)"
++        }
++    }
++}
++
++/// Stores custom home-screen icons (WebClips + IconState.plist) and badge values
++/// (FrontBoard applicationState.db). Original layout files go into TweakBackupStore;
++/// badge originals and icon records live in a separate JSON state file.
++final class IconsBadgesStore {
++    static let tweakID = "iconsbadges"
++    static let layoutItemID = "homescreen-layout"
++    static let webClipsRoot = "/private/var/mobile/Library/WebClips"
++    static let iconStatePath = "/private/var/mobile/Library/SpringBoard/IconState.plist"
++    static let desiredIconStatePath = "/private/var/mobile/Library/SpringBoard/DesiredIconState.plist"
++    static let frontBoardDBPath = "/private/var/mobile/Library/FrontBoard/applicationState.db"
++    static let libraryRoot = "/private/var/mobile/Library"
++
++    let backupStore: TweakBackupStore
++    let iosMajor: Int
++    let webClipsRoot: String
++    let iconStatePath: String
++    let desiredIconStatePath: String
++    let dbPath: String
++    let stateURL: URL
++    let usesGrants: Bool
++
++    private let fileManager = FileManager.default
++
++    static var defaultStateURL: URL {
++        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
++            .appendingPathComponent("NIMEIconsBadgesState.json", isDirectory: false)
++    }
++
++    init(backupStore: TweakBackupStore = TweakBackupStore(),
++         iosMajor: Int = ProcessInfo.processInfo.operatingSystemVersion.majorVersion,
++         webClipsRoot: String = IconsBadgesStore.webClipsRoot,
++         iconStatePath: String = IconsBadgesStore.iconStatePath,
++         desiredIconStatePath: String = IconsBadgesStore.desiredIconStatePath,
++         dbPath: String = IconsBadgesStore.frontBoardDBPath,
++         stateURL: URL? = nil,
++         usesGrants: Bool = true) {
++        self.backupStore = backupStore
++        self.iosMajor = iosMajor
++        self.webClipsRoot = webClipsRoot
++        self.iconStatePath = iconStatePath
++        self.desiredIconStatePath = desiredIconStatePath
++        self.dbPath = dbPath
++        self.stateURL = stateURL ?? Self.defaultStateURL
++        self.usesGrants = usesGrants
++    }
++
++    var assetsDirectory: URL {
++        stateURL.deletingLastPathComponent().appendingPathComponent("NIMEIconsBadgesAssets", isDirectory: true)
++    }
++
++    func isSupported(_ feature: IconsBadgesFeature) -> Bool {
++        IconsBadgesAvailability.isSupported(feature, iosMajor: iosMajor)
++    }
++
++    // MARK: - State
++
++    func loadState() -> IconsBadgesState {
++        guard let data = try? Data(contentsOf: stateURL),
++              let decoded = try? JSONDecoder().decode(IconsBadgesState.self, from: data) else {
++            return IconsBadgesState()
++        }
++        return decoded
++    }
++
++    private func saveState(_ state: IconsBadgesState) throws {
++        do {
++            try fileManager.createDirectory(at: stateURL.deletingLastPathComponent(), withIntermediateDirectories: true)
++            let data = try JSONEncoder().encode(state)
++            try data.write(to: stateURL, options: .atomic)
++        } catch {
++            throw IconsBadgesError.stateFailed(error.localizedDescription)
++        }
++    }
++
++    func previewData(for record: ThemedIconRecord) -> Data? {
++        let url = assetsDirectory.appendingPathComponent("\(record.webclipID).png", isDirectory: false)
++        return try? Data(contentsOf: url)
++    }
++
++    private func savePreview(_ data: Data, webclipID: String) throws {
++        try fileManager.createDirectory(at: assetsDirectory, withIntermediateDirectories: true)
++        try data.write(to: assetsDirectory.appendingPathComponent("\(webclipID).png"), options: .atomic)
++    }
++
++    private func removePreview(webclipID: String) {
++        try? fileManager.removeItem(at: assetsDirectory.appendingPathComponent("\(webclipID).png"))
++    }
++
++    var hasChanges: Bool {
++        let state = loadState()
++        return state.hasChanges || backupStore.hasBackup(tweakID: Self.tweakID, itemID: Self.layoutItemID)
++    }
++
++    // MARK: - Validation
++
++    static func isSafeBundleID(_ value: String) -> Bool {
++        guard !value.isEmpty, value.count <= 160, value.contains(".") else { return false }
++        return value.unicodeScalars.allSatisfy { scalar in
++            (scalar.value >= 48 && scalar.value <= 57)
++                || (scalar.value >= 65 && scalar.value <= 90)
++                || (scalar.value >= 97 && scalar.value <= 122)
++                || scalar == "." || scalar == "-" || scalar == "_"
++        }
++    }
++
++    static func sanitizedTitle(_ text: String, fallback: String) -> String? {
++        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
++        let value = trimmed.isEmpty ? fallback : trimmed
++        guard !value.isEmpty, value.count <= 64,
++              !value.contains("\n"), !value.contains("\r"),
++              !value.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7f }) else {
++            return nil
++        }
++        return value
++    }
++
++    static func isValidPNG(_ data: Data) -> Bool {
++        let signature: [UInt8] = [137, 80, 78, 71, 13, 10, 26, 10]
++        return data.count >= 24 && data.count <= 4 * 1024 * 1024 && Array(data.prefix(8)) == signature
++    }
++
++    static func displayName(for bundleID: String) -> String {
++        let known: [String: String] = [
++            "com.apple.mobilesafari": "Safari",
++            "com.apple.Preferences": "Настройки",
++            "com.apple.mobilephone": "Телефон",
++            "com.apple.MobileSMS": "Сообщения",
++            "com.apple.mobileslideshow": "Фото",
++            "com.apple.camera": "Камера",
++            "com.apple.Music": "Музыка",
++            "com.apple.AppStore": "App Store",
++            "com.apple.Passbook": "Wallet",
++            "com.apple.mobilemail": "Почта",
++            "com.apple.mobilenotes": "Заметки",
++            "com.apple.mobilecal": "Календарь",
++            "com.apple.mobiletimer": "Часы",
++            "com.apple.weather": "Погода",
++            "com.apple.Maps": "Карты",
++            "com.apple.DocumentsApp": "Файлы",
++            "com.apple.calculator": "Калькулятор",
++            "com.apple.Health": "Здоровье",
++            "com.apple.facetime": "FaceTime",
++        ]
++        if let name = known[bundleID] { return name }
++        let last = bundleID.split(separator: ".").last.map(String.init) ?? bundleID
++        return String(last.prefix(1)).uppercased() + String(last.dropFirst())
++    }
++
++    // MARK: - Hotd0g access
++
++    private func withAccess<T>(_ paths: [String], body: () throws -> T) throws -> T {
++        if !usesGrants { return try body() }
++        if !Engine.connected { _ = Engine.connect() }
++        var handles: [Int64] = []
++        defer {
++            for handle in handles where handle >= 0 { Engine.releaseGrant(handle: handle) }
++        }
++        var candidates: [String] = []
++        for path in paths {
++            for candidate in [path, (path as NSString).deletingLastPathComponent] where !candidate.isEmpty {
++                if !candidates.contains(candidate) { candidates.append(candidate) }
++            }
++        }
++        if !candidates.contains(Self.libraryRoot) { candidates.append(Self.libraryRoot) }
++        var details: [String] = []
++        var granted = false
++        for candidate in candidates {
++            let direct = Engine.grant(path: candidate)
++            if direct.ok {
++                if direct.handle >= 0 { handles.append(direct.handle) }
++                granted = true
++                continue
++            }
++            if direct.handle >= 0 { Engine.releaseGrant(handle: direct.handle) }
++            let inode = Engine.grantByInode(path: candidate)
++            if inode.ok {
++                if inode.handle >= 0 { handles.append(inode.handle) }
++                granted = true
++                continue
++            }
++            if inode.handle >= 0 { Engine.releaseGrant(handle: inode.handle) }
++            details.append("\(candidate): \(inode.detail)")
++        }
++        guard granted else {
++            throw IconsBadgesError.accessDenied(details.joined(separator: " | "))
++        }
++        return try body()
++    }
++
++    // MARK: - Scan Home Screen apps
++
++    func scanHomeScreenApps() throws -> [HomeScreenApp] {
++        try withAccess([iconStatePath]) {
++            let layouts = try readLayouts(requirePrimary: true)
++            guard let primary = layouts.first(where: { $0.path == iconStatePath }) else {
++                throw IconsBadgesError.layoutUnreadable("IconState.plist не найден")
++            }
++            var found: [String] = []
++            var seen = Set<String>()
++            func collect(_ value: Any?) {
++                if let text = value as? String {
++                    if Self.isSafeBundleID(text), seen.insert(text).inserted { found.append(text) }
++                } else if let array = value as? [Any] {
++                    for item in array { collect(item) }
++                } else if let dict = value as? [String: Any] {
++                    collect(dict["iconLists"])
++                    collect(dict["buttonBar"])
++                }
++            }
++            collect(primary.dict["iconLists"])
++            collect(primary.dict["buttonBar"])
++            return found.map { HomeScreenApp(bundleID: $0, displayName: Self.displayName(for: $0)) }
++        }
++    }
++
++    private struct LayoutFile {
++        let path: String
++        let data: Data
++        let dict: [String: Any]
++    }
++
++    private func readLayouts(requirePrimary: Bool) throws -> [LayoutFile] {
++        var result: [LayoutFile] = []
++        for path in [iconStatePath, desiredIconStatePath] {
++            guard let data = try? TweakSystemFile.readOptional(atPath: path) else {
++                if path == iconStatePath && requirePrimary {
++                    throw IconsBadgesError.layoutUnreadable("файл не найден")
++                }
++                continue
++            }
++            guard let object = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil),
++                  let dict = object as? [String: Any] else {
++                throw IconsBadgesError.layoutUnreadable("неверный формат \((path as NSString).lastPathComponent)")
++            }
++            result.append(LayoutFile(path: path, data: data, dict: dict))
++        }
++        return result
++    }
++
++    // MARK: - Icons
++
++    @discardableResult
++    func applyIcon(bundleID: String, title: String, iconPNG: Data) throws -> IconsBadgesReport {
++        guard isSupported(.iconImage) else {
++            throw IconsBadgesError.unsupported(IconsBadgesAvailability.unsupportedReason(.iconImage, iosMajor: iosMajor))
++        }
++        guard Self.isSafeBundleID(bundleID) else { throw IconsBadgesError.invalidBundleID(bundleID) }
++        guard let cleanTitle = Self.sanitizedTitle(title, fallback: Self.displayName(for: bundleID)) else {
++            throw IconsBadgesError.invalidTitle
++        }
++        guard Self.isValidPNG(iconPNG) else { throw IconsBadgesError.invalidImage }
++
++        return try withAccess([webClipsRoot, iconStatePath, desiredIconStatePath]) {
++            let hadBackup = backupStore.hasBackup(tweakID: Self.tweakID, itemID: Self.layoutItemID)
++            var state = loadState()
++            let layoutBefore = try readLayouts(requirePrimary: true)
++            let existingIndex = state.icons.firstIndex { $0.bundleID == bundleID }
++            let webclipID = existingIndex.map { state.icons[$0].webclipID }
++                ?? UUID().uuidString.replacingOccurrences(of: "-", with: "").uppercased()
++            let clipDir = "\(webClipsRoot)/\(webclipID).webclip"
++            let iconPath = clipDir + "/icon.png"
++            let infoPath = clipDir + "/Info.plist"
++            let existedDir = fileManager.fileExists(atPath: clipDir)
++            var previousClipFiles: [String: Data] = [:]
++            if let oldIcon = (try? TweakSystemFile.readOptional(atPath: iconPath)) ?? nil {
++                previousClipFiles[iconPath] = oldIcon
++            }
++            if let oldInfo = (try? TweakSystemFile.readOptional(atPath: infoPath)) ?? nil {
++                previousClipFiles[infoPath] = oldInfo
++            }
++
++            do {
++                for layout in layoutBefore {
++                    try backupStore.captureIfNeeded(tweakID: Self.tweakID, itemID: Self.layoutItemID,
++                                                    targetPath: layout.path, original: layout.data)
++                }
++
++                if !fileManager.fileExists(atPath: webClipsRoot) {
++                    try fileManager.createDirectory(atPath: webClipsRoot, withIntermediateDirectories: true)
++                }
++                if !existedDir {
++                    try fileManager.createDirectory(atPath: clipDir, withIntermediateDirectories: true)
++                }
++                try TweakSystemFile.writeVerified(iconPNG, toPath: iconPath)
++
++                let info: [String: Any] = [
++                    "ApplicationBundleIdentifier": bundleID,
++                    "Title": cleanTitle,
++                    "FullScreen": true,
++                    "ClassicMode": false,
++                    "IconIsPrecomposed": true,
++                    "IconIsScreenShotBased": false,
++                    "RemovalDisallowed": false,
++                    "URL": "https://nime.local",
++                ]
++                let infoData = try PropertyListSerialization.data(fromPropertyList: info, format: .binary, options: 0)
++                try TweakSystemFile.writeVerified(infoData, toPath: infoPath)
++
++                for layout in layoutBefore {
++                    var dict = layout.dict
++                    var replaced = false
++                    if let bar = dict["buttonBar"] {
++                        dict["buttonBar"] = Self.replaceIdentifier(bar, from: bundleID, to: webclipID, replaced: &replaced)
++                    }
++                    if let lists = dict["iconLists"] {
++                        dict["iconLists"] = Self.replaceIdentifier(lists, from: bundleID, to: webclipID, replaced: &replaced)
++                    }
++                    if !replaced && !Self.containsIdentifier(dict, id: webclipID) {
++                        Self.appendIdentifier(&dict, id: webclipID)
++                    }
++                    let encoded = try PropertyListSerialization.data(fromPropertyList: dict, format: .binary, options: 0)
++                    try TweakSystemFile.writeVerified(encoded, toPath: layout.path)
++                }
++
++                let record = ThemedIconRecord(
++                    bundleID: bundleID,
++                    webclipID: webclipID,
++                    title: cleanTitle,
++                    createdAt: existingIndex.map { state.icons[$0].createdAt } ?? Date()
++                )
++                if let index = existingIndex {
++                    state.icons[index] = record
++                } else {
++                    state.icons.insert(record, at: 0)
++                }
++                try savePreview(iconPNG, webclipID: webclipID)
++                try saveState(state)
++                Engine.diagnostic("tweaks icons operation=apply bundle=\(bundleID) webclip=\(webclipID) result=verified")
++                return IconsBadgesReport(record: record, badge: nil, restoredFiles: 0)
++            } catch {
++                for layout in layoutBefore {
++                    try? TweakSystemFile.writeVerified(layout.data, toPath: layout.path)
++                }
++                for (path, data) in previousClipFiles {
++                    try? TweakSystemFile.writeVerified(data, toPath: path)
++                }
++                if !existedDir {
++                    try? fileManager.removeItem(atPath: clipDir)
++                }
++                removePreview(webclipID: webclipID)
++                if !hadBackup, backupStore.hasBackup(tweakID: Self.tweakID, itemID: Self.layoutItemID) {
++                    _ = try? backupStore.restore(tweakID: Self.tweakID, itemID: Self.layoutItemID)
++                }
++                throw error
++            }
++        }
++    }
++
++    @discardableResult
++    func revertIcon(bundleID: String) throws -> Int {
++        try withAccess([webClipsRoot, iconStatePath, desiredIconStatePath]) {
++            var state = loadState()
++            guard let index = state.icons.firstIndex(where: { $0.bundleID == bundleID }) else {
++                throw IconsBadgesError.noBackup(bundleID)
++            }
++            let record = state.icons[index]
++            let clipDir = "\(webClipsRoot)/\(record.webclipID).webclip"
++            let layouts = try readLayouts(requirePrimary: false)
++
++            do {
++                if state.icons.count == 1, backupStore.hasBackup(tweakID: Self.tweakID, itemID: Self.layoutItemID) {
++                    try backupStore.restore(tweakID: Self.tweakID, itemID: Self.layoutItemID)
++                } else {
++                    for layout in layouts {
++                        var dict = layout.dict
++                        if let bar = dict["buttonBar"] {
++                            dict["buttonBar"] = Self.replaceIdentifier(bar, from: record.webclipID, to: bundleID)
++                        }
++                        if let lists = dict["iconLists"] {
++                            dict["iconLists"] = Self.replaceIdentifier(lists, from: record.webclipID, to: bundleID)
++                        }
++                        let encoded = try PropertyListSerialization.data(fromPropertyList: dict, format: .binary, options: 0)
++                        try TweakSystemFile.writeVerified(encoded, toPath: layout.path)
++                    }
++                }
++                if fileManager.fileExists(atPath: clipDir) {
++                    try fileManager.removeItem(atPath: clipDir)
++                }
++                state.icons.remove(at: index)
++                try saveState(state)
++                removePreview(webclipID: record.webclipID)
++                Engine.diagnostic("tweaks icons operation=restore bundle=\(bundleID) result=verified")
++                return state.icons.count == 0 ? 1 : 0
++            } catch {
++                throw IconsBadgesError.restoreFailed(error.localizedDescription)
++            }
++        }
++    }
++
++    @discardableResult
++    func revertAllIcons() throws -> Int {
++        try withAccess([webClipsRoot, iconStatePath, desiredIconStatePath]) {
++            var state = loadState()
++            let removed = state.icons.count
++            let layouts = try readLayouts(requirePrimary: false)
++            do {
++                if backupStore.hasBackup(tweakID: Self.tweakID, itemID: Self.layoutItemID) {
++                    try backupStore.restore(tweakID: Self.tweakID, itemID: Self.layoutItemID)
++                } else if !state.icons.isEmpty {
++                    for layout in layouts {
++                        var dict = layout.dict
++                        for record in state.icons {
++                            if let bar = dict["buttonBar"] {
++                                dict["buttonBar"] = Self.replaceIdentifier(bar, from: record.webclipID, to: record.bundleID)
++                            }
++                            if let lists = dict["iconLists"] {
++                                dict["iconLists"] = Self.replaceIdentifier(lists, from: record.webclipID, to: record.bundleID)
++                            }
++                        }
++                        let encoded = try PropertyListSerialization.data(fromPropertyList: dict, format: .binary, options: 0)
++                        try TweakSystemFile.writeVerified(encoded, toPath: layout.path)
++                    }
++                }
++                for record in state.icons {
++                    let clipDir = "\(webClipsRoot)/\(record.webclipID).webclip"
++                    if fileManager.fileExists(atPath: clipDir) {
++                        try fileManager.removeItem(atPath: clipDir)
++                    }
++                    removePreview(webclipID: record.webclipID)
++                }
++                state.icons = []
++                try saveState(state)
++                Engine.diagnostic("tweaks icons operation=restore-all removed=\(removed) result=verified")
++                return removed
++            } catch {
++                throw IconsBadgesError.restoreFailed(error.localizedDescription)
++            }
++        }
++    }
++
++    // MARK: - Badges
++
++    @discardableResult
++    func applyBadge(bundleID: String, value: String) throws -> IconsBadgesReport {
++        guard isSupported(.badgeText) else {
++            throw IconsBadgesError.unsupported(IconsBadgesAvailability.unsupportedReason(.badgeText, iosMajor: iosMajor))
++        }
++        guard Self.isSafeBundleID(bundleID) else { throw IconsBadgesError.invalidBundleID(bundleID) }
++        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
++        guard trimmed.count <= 32, !trimmed.contains("\n"), !trimmed.contains("\r") else {
++            throw IconsBadgesError.writeFailed("текст бейджа слишком длинный или содержит перевод строки")
++        }
++        return try withAccess([dbPath]) {
++            guard fileManager.fileExists(atPath: dbPath) else {
++                throw IconsBadgesError.badgeDatabaseUnavailable("файл applicationState.db не найден")
++            }
++            var state = loadState()
++            let existingIndex = state.badges.firstIndex { $0.bundleID == bundleID }
++            let original: String?
++            if let index = existingIndex {
++                original = state.badges[index].originalValue
++            } else {
++                original = try BadgeDatabase.readBadge(dbPath: dbPath, bundleID: bundleID)
++            }
++            let newValue: String? = (trimmed.isEmpty || trimmed == "0") ? nil : trimmed
++            do {
++                try BadgeDatabase.writeBadge(dbPath: dbPath, bundleID: bundleID, value: newValue)
++                let readBack = try BadgeDatabase.readBadge(dbPath: dbPath, bundleID: bundleID)
++                let expected = newValue == "0" ? nil : newValue
++                guard readBack == expected else {
++                    throw IconsBadgesError.writeFailed("проверка чтением показала «\(readBack ?? "пусто")» вместо «\(expected ?? "пусто")»")
++                }
++            } catch {
++                try? BadgeDatabase.writeBadge(dbPath: dbPath, bundleID: bundleID, value: original)
++                if let error = error as? IconsBadgesError { throw error }
++                throw IconsBadgesError.writeFailed(error.localizedDescription)
++            }
++            let record = BadgeRecord(bundleID: bundleID, value: trimmed, originalValue: original)
++            if let index = existingIndex {
++                state.badges[index] = record
++            } else {
++                state.badges.insert(record, at: 0)
++            }
++            do {
++                try saveState(state)
++            } catch {
++                try? BadgeDatabase.writeBadge(dbPath: dbPath, bundleID: bundleID, value: original)
++                throw error
++            }
++            Engine.diagnostic("tweaks badges operation=apply bundle=\(bundleID) result=verified")
++            return IconsBadgesReport(record: nil, badge: record, restoredFiles: 0)
++        }
++    }
++
++    @discardableResult
++    func revertBadge(bundleID: String) throws -> Int {
++        try withAccess([dbPath]) {
++            var state = loadState()
++            guard let index = state.badges.firstIndex(where: { $0.bundleID == bundleID }) else {
++                throw IconsBadgesError.noBackup(bundleID)
++            }
++            let record = state.badges[index]
++            do {
++                try BadgeDatabase.writeBadge(dbPath: dbPath, bundleID: record.bundleID, value: record.originalValue)
++            } catch {
++                throw IconsBadgesError.restoreFailed(error.localizedDescription)
++            }
++            state.badges.remove(at: index)
++            try saveState(state)
++            Engine.diagnostic("tweaks badges operation=restore bundle=\(bundleID) result=verified")
++            return 1
++        }
++    }
++
++    @discardableResult
++    func revertAllBadges() throws -> Int {
++        try withAccess([dbPath]) {
++            var state = loadState()
++            let records = state.badges
++            var failures: [String] = []
++            var remaining: [BadgeRecord] = []
++            for record in records {
++                do {
++                    try BadgeDatabase.writeBadge(dbPath: dbPath, bundleID: record.bundleID, value: record.originalValue)
++                } catch {
++                    failures.append("\(record.bundleID): \(error.localizedDescription)")
++                    remaining.append(record)
++                }
++            }
++            state.badges = remaining
++            try saveState(state)
++            if !failures.isEmpty {
++                throw IconsBadgesError.restoreFailed(failures.joined(separator: " | "))
++            }
++            Engine.diagnostic("tweaks badges operation=restore-all removed=\(records.count) result=verified")
++            return records.count
++        }
++    }
++
++    /// Restores every icon and badge change made by NIME.
++    @discardableResult
++    func revertAll() throws -> Int {
++        var restored = 0
++        var errors: [String] = []
++        do { restored += try revertAllIcons() } catch { errors.append(error.localizedDescription) }
++        if iosMajor >= 16 && iosMajor < 27 {
++            do { restored += try revertAllBadges() } catch { errors.append(error.localizedDescription) }
++        }
++        if !errors.isEmpty { throw IconsBadgesError.restoreFailed(errors.joined(separator: " | ")) }
++        return restored
++    }
++
++    // MARK: - Plist helpers
++
++    private static func replaceIdentifier(_ value: Any, from oldID: String, to newID: String, replaced: inout Bool) -> Any {
++        if let text = value as? String {
++            if text == oldID {
++                replaced = true
++                return newID
++            }
++            return text
++        }
++        if let array = value as? [Any] {
++            return array.map { replaceIdentifier($0, from: oldID, to: newID, replaced: &replaced) }
++        }
++        if var dict = value as? [String: Any], let lists = dict["iconLists"] {
++            dict["iconLists"] = replaceIdentifier(lists, from: oldID, to: newID, replaced: &replaced)
++            return dict
++        }
++        return value
++    }
++
++    private static func replaceIdentifier(_ value: Any, from oldID: String, to newID: String) -> Any {
++        var ignored = false
++        return replaceIdentifier(value, from: oldID, to: newID, replaced: &ignored)
++    }
++
++    private static func containsIdentifier(_ value: Any, id: String) -> Bool {
++        if let text = value as? String { return text == id }
++        if let array = value as? [Any] { return array.contains { containsIdentifier($0, id: id) } }
++        if let dict = value as? [String: Any] { return dict.values.contains { containsIdentifier($0, id: id) } }
++        return false
++    }
++
++    private static func appendIdentifier(_ dict: inout [String: Any], id: String) {
++        var pages = (dict["iconLists"] as? [Any]) ?? []
++        if var last = pages.last as? [Any] {
++            last.append(id)
++            pages[pages.count - 1] = last
++        } else {
++            pages.append([id])
++        }
++        dict["iconLists"] = pages
++    }
++}
