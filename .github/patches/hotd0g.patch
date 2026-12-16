@@ -1,0 +1,136 @@
+diff --git a/Hotd0g/Hotd0gShim.m b/Hotd0g/Hotd0gShim.m
+index 735605b..06f4ed8 100644
+--- a/Hotd0g/Hotd0gShim.m
++++ b/Hotd0g/Hotd0gShim.m
+@@ -1145,27 +1145,80 @@ static BOOL FPCarrier(NSData **outBM, NSString **outBlob, NSString **outDomain)
+ 
+     // Only successful discovery is cached. A cold daemon or an unavailable CloudDocs
+     // directory must not disable every provider route until the process is restarted.
++    // Try multiple carrier sources in order: own Documents → saved bookmark →
++    // Mobile Documents/com~apple~CloudDocs → AppGroup File Provider Storage →
++    // root Mobile Documents. The first bookmark with a FileProvider identifier (0x2070)
++    // is used. Bookmarks without fpid are rejected and the next source is tried.
+     NSDictionary *carrierGrant = nil;
+     @try {
+-        carrierGrant = hd_grant(@"/private/var/mobile/Library/Mobile Documents");
+-        NSString *e = nil;
+-        NSData *b = BookmarkFor(@"/private/var/mobile/Library/Mobile Documents/com~apple~CloudDocs", &e);
+-        NSData *rec = BMRecordFor(b, 0x2070, NULL);
+-        NSString *fpid = rec ? [[NSString alloc] initWithData:rec encoding:NSUTF8StringEncoding] : nil;
+-        NSArray *p = [fpid componentsSeparatedByString:@"/"];
+-        if (p.count >= 4 && [p[1] length] && [p[3] length]) {
+-            bm = b; blob = p[1]; dom = p[3];
+-            L(@"carrier blob=%@ domain=%@", blob, dom);
+-            L(@"carrier stage=resolved result=ok");
+-        } else {
+-            L(@"carrier stage=bookmark result=error detail=%@",
+-              e.length ? e : @"FileProvider identifier absent");
++        // Build list of candidate carrier paths.
++        NSMutableArray *candidates = [NSMutableArray array];
++        // 1. Own Documents folder (visible in Files app as "On iPhone / Nime").
++        NSArray *docDirs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES);
++        if (docDirs.count) {
++            NSString *docs = docDirs[0];
++            NSString *mounted = [docs stringByAppendingPathComponent:@"mounted"];
++            [[NSFileManager defaultManager] createDirectoryAtPath:mounted
++                                      withIntermediateDirectories:YES attributes:nil error:nil];
++            [candidates addObject:@{ @"source": @"own-documents", @"path": mounted }];
++        }
++        // 2. Saved bookmark from UserDefaults.
++        NSData *savedBM = [[NSUserDefaults standardUserDefaults] dataForKey:@"Hotd0gCarrierBookmark.v1"];
++        if (savedBM.length) {
++            [candidates addObject:@{ @"source": @"saved-bookmark", @"bookmark": savedBM }];
++        }
++        // 3. Mobile Documents/com~apple~CloudDocs (iCloud Drive).
++        [candidates addObject:@{ @"source": @"mobile-documents-cloud", @"path": @"/private/var/mobile/Library/Mobile Documents/com~apple~CloudDocs" }];
++        // 4. AppGroup File Provider Storage.
++        NSString *appGroupPath = nil;
++        for (NSString *name in [[NSFileManager defaultManager] contentsOfDirectoryAtPath:@"/private/var/mobile/Containers/Shared/AppGroup" error:nil]) {
++            NSString *storage = [@"/private/var/mobile/Containers/Shared/AppGroup" stringByAppendingPathComponent:[name stringByAppendingPathComponent:@"File Provider Storage"]];
++            if ([[NSFileManager defaultManager] fileExistsAtPath:storage]) { appGroupPath = storage; break; }
++        }
++        if (appGroupPath) {
++            [candidates addObject:@{ @"source": @"appgroup-fileprovider", @"path": appGroupPath }];
++        }
++        // 5. Root Mobile Documents.
++        [candidates addObject:@{ @"source": @"mobile-documents-root", @"path": @"/private/var/mobile/Library/Mobile Documents" }];
++
++        for (NSDictionary *cand in candidates) {
++            NSString *source = cand[@"source"];
++            NSData *b = nil;
++            NSString *e = nil;
++            if (cand[@"bookmark"]) {
++                b = cand[@"bookmark"];
++            } else {
++                NSString *path = cand[@"path"];
++                carrierGrant = hd_grant(path);
++                b = BookmarkFor(path, &e);
++            }
++            if (!b.length) {
++                L(@"carrier source=%@ result=skip reason=no-bookmark detail=%@", source, e ?: @"empty");
++                continue;
++            }
++            NSData *rec = BMRecordFor(b, 0x2070, NULL);
++            NSString *fpid = rec ? [[NSString alloc] initWithData:rec encoding:NSUTF8StringEncoding] : nil;
++            NSArray *p = [fpid componentsSeparatedByString:@"/"];
++            if (p.count >= 4 && [p[1] length] && [p[3] length]) {
++                bm = b; blob = p[1]; dom = p[3];
++                // Save to UserDefaults.
++                [[NSUserDefaults standardUserDefaults] setObject:bm forKey:@"Hotd0gCarrierBookmark.v1"];
++                L(@"carrier source=%@ result=ok fpid=yes bytes=%lu", source, (unsigned long)bm.length);
++                L(@"carrier blob=%@ domain=%@", blob, dom);
++                L(@"carrier stage=resolved result=ok");
++                break;
++            } else {
++                L(@"carrier source=%@ result=skip reason=no-fpid bytes=%lu", source, (unsigned long)b.length);
++            }
++            NSNumber *handle = carrierGrant[@"handle"];
++            if (handle) { hd_release_grant(handle.longLongValue); carrierGrant = nil; }
++        }
++        if (!bm) {
++            L(@"carrier stage=bookmark result=error detail=no source with fpid");
+         }
+     } @catch (NSException *ex) {
+         L(@"carrier stage=exception result=error name=%@ reason=%@", ex.name, ex.reason ?: @"");
+     } @finally {
+         NSNumber *handle = carrierGrant[@"handle"];
+         if (handle) hd_release_grant(handle.longLongValue);
+         [lock unlock];
+@@ -1633,7 +1686,9 @@ static NSDictionary *TraversalResolve(NSData *carrier, NSString *blob, NSString
+ }
+ 
+ NSDictionary *hd_photos_grant(NSString *path) {
++    NSString *mobileRoot = @"/private/var/mobile";
+     NSString *mediaRoot = @"/private/var/mobile/Media";
++    NSString *libraryRoot = @"/private/var/mobile/Library";
+     NSString *containersRoot = @"/private/var/mobile/Containers";
+     NSString *canonical = NormalizedPrivatePath([path stringByStandardizingPath]);
+ 
+@@ -1641,17 +1696,26 @@ NSDictionary *hd_photos_grant(NSString *path) {
+     // grant on its first call, so rejecting unsupported paths afterwards caused a side effect
+     // for requests that could never succeed.
+     // Containers is reached by climbing one level less than Media.
++    // Library is reached by climbing to /private/var/mobile then into Library.
+     NSString *item = nil;
+     if ([canonical isEqualToString:mediaRoot] || [canonical hasPrefix:[mediaRoot stringByAppendingString:@"/"]]) {
+         item = @"../../../../../Media";
+         if (canonical.length > mediaRoot.length)
+             item = [item stringByAppendingString:[canonical substringFromIndex:mediaRoot.length]];
++    } else if ([canonical isEqualToString:libraryRoot] || [canonical hasPrefix:[libraryRoot stringByAppendingString:@"/"]]) {
++        item = @"../../../../..";
++        if (canonical.length > libraryRoot.length)
++            item = [item stringByAppendingString:[canonical substringFromIndex:libraryRoot.length]];
+     } else if ([canonical hasPrefix:[containersRoot stringByAppendingString:@"/"]]) {
+         item = [@"../../../../" stringByAppendingString:[canonical substringFromIndex:containersRoot.length + 1]];
++    } else if ([canonical isEqualToString:mobileRoot] || [canonical hasPrefix:[mobileRoot stringByAppendingString:@"/"]]) {
++        item = @"../../../../..";
++        if (canonical.length > mobileRoot.length)
++            item = [item stringByAppendingString:[canonical substringFromIndex:mobileRoot.length]];
+     } else {
+         L(@"Photos route: path rejected before any provider call: %@", canonical);
+         return @{ @"ok": @NO, @"stage": @"path-rejected", @"path": canonical, @"handle": @(-1),
+-                  @"error": @"path must be under /private/var/mobile/Media or /private/var/mobile/Containers" };
++                  @"error": @"path must be under /private/var/mobile, Media, Library or Containers" };
+     }
+ 
+     if (!gProxy) {
