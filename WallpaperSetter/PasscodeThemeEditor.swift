@@ -3,6 +3,10 @@ import UIKit
 import ImageIO
 import Combine
 
+private func editorHaptic() {
+    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+}
+
 enum PasscodeScreenMode {
     case apply
     case editor
@@ -726,7 +730,7 @@ struct PasscodeThemeEditorView: View {
     private var posterSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             GlassButton(prominent: editor.posterImage == nil) {
-                haptic(.light)
+                editorHaptic()
                 showPosterSourceDialog = true
             } label: {
                 Label(editor.posterImage == nil ? L("Выбрать фото для клавиатуры", "Choose keypad photo") : L("Заменить фото", "Change photo"), systemImage: "photo")
@@ -764,7 +768,7 @@ struct PasscodeThemeEditorView: View {
                             .foregroundStyle(.secondary)
                         Spacer()
                         Button(L("Сбросить", "Reset position")) {
-                            haptic(.light)
+                            editorHaptic()
                             editor.resetPosterPosition()
                         }
                         .nimeFont(size: 11, weight: .semibold, design: .rounded)
@@ -802,7 +806,7 @@ struct PasscodeThemeEditorView: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
-            ForEach(PasscodeEditorLayout.buttons) { btn in
+            ForEach(PasscodeEditorLayout.buttons, id: \.digit) { btn in
                 HStack(spacing: 12) {
                     ZStack {
                         Circle()
@@ -833,7 +837,7 @@ struct PasscodeThemeEditorView: View {
                     Spacer()
                     if editor.customKeys[btn.digit] != nil {
                         Button {
-                            haptic(.light)
+                            editorHaptic()
                             editor.clearIndividualKey(digit: btn.digit)
                         } label: {
                             Image(systemName: "xmark.circle.fill")
@@ -851,7 +855,7 @@ struct PasscodeThemeEditorView: View {
                 .padding(.vertical, 3)
                 .contentShape(Rectangle())
                 .onTapGesture {
-                    haptic(.light)
+                    editorHaptic()
                     selectedKeyDigit = btn.digit
                     showKeySourceDialog = true
                 }
@@ -909,7 +913,7 @@ struct PasscodeThemeEditorView: View {
                 }
 
                 GlassButton(prominent: true) {
-                    haptic(.light)
+                    editorHaptic()
                     model.applyCreatedPasscodeTheme(editor: editor)
                 } label: {
                     HStack(spacing: 8) {
@@ -927,7 +931,7 @@ struct PasscodeThemeEditorView: View {
                 .accessibilityIdentifier("passcode-editor-apply-button")
 
                 GlassButton {
-                    haptic(.light)
+                    editorHaptic()
                     if let url = editor.exportPassthm() {
                         model.append("Тема .passthm экспортирована: \(url.lastPathComponent)")
                     } else if let error = editor.errorMessage {
@@ -943,7 +947,7 @@ struct PasscodeThemeEditorView: View {
 
                 if !editor.effectiveKeys.isEmpty {
                     GlassButton {
-                        haptic(.light)
+                        editorHaptic()
                         editor.clearAll()
                     } label: {
                         Label(L("Очистить всё", "Clear all"), systemImage: "trash")
@@ -980,7 +984,7 @@ struct PasscodeThemeEditorView: View {
                 .accessibilityHidden(true)
             Text(title)
                 .nimeFont(size: 11, weight: .bold, design: .rounded)
-                .tracking(0.9)
+                .kerning(0.9)
                 .foregroundStyle(.secondary)
         }
     }
@@ -1017,7 +1021,7 @@ struct PasscodeEditorPreviewView: View {
                         posterLayer(poster: poster, gridW: gridW, gridH: gridH, scale: scale)
                     }
 
-                    ForEach(PasscodeEditorLayout.buttons) { btn in
+                    ForEach(PasscodeEditorLayout.buttons, id: \.digit) { btn in
                         let cx = CGFloat(btn.col) * colW + colW / 2.0
                         let cy = CGFloat(btn.row) * rowH + rowH / 2.0
                         keypadButton(btn: btn, btnD: btnD, scale: scale, isSeamless: isSeamless)
@@ -1109,7 +1113,7 @@ struct PasscodeEditorPreviewView: View {
                     if !btn.letters.isEmpty {
                         Text(btn.letters)
                             .font(.system(size: 8.5 * scale, weight: .semibold))
-                            .tracking(0.8 * scale)
+                            .kerning(0.8 * scale)
                             .foregroundStyle(.white.opacity(0.85))
                     }
                 }
@@ -1139,7 +1143,7 @@ struct PasscodeEditorPreviewView: View {
                     if !btn.letters.isEmpty {
                         Text(btn.letters)
                             .font(.system(size: 8.5 * scale, weight: .semibold))
-                            .tracking(0.8 * scale)
+                            .kerning(0.8 * scale)
                             .foregroundStyle(.white.opacity(0.85))
                     }
                 }
