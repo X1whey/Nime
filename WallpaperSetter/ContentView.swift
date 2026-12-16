@@ -396,7 +396,7 @@ struct ContentView: View {
     @AppStorage("autoOpenPosterBoard") private var autoOpenPosterBoard = true
     @AppStorage("confirmReset") private var confirmReset = true
     @AppStorage("saveLogs") private var saveLogs = true
-    @AppStorage("passcodeGrantStrategy") private var passcodeGrantStrategy = PasscodeGrantStrategy.automatic.rawValue
+    @AppStorage("passcodeGrantStrategy") private var passcodeGrantStrategy = PasscodeGrantStrategy.hotd0g.rawValue
     private var installEngine: InstallEngine { .hotd0g }
     private var palette: NIMETheme { themeManager.theme }
     private var accentColor: Color { themeManager.accentColor }
