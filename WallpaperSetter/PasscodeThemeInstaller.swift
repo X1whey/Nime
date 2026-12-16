@@ -20,7 +20,15 @@ final class PasscodeThemeInstaller {
     struct Report {
         let variant: String
         let installedFiles: Int
+        let skippedFiles: Int
         let detail: String
+
+        init(variant: String, installedFiles: Int, skippedFiles: Int = 0, detail: String) {
+            self.variant = variant
+            self.installedFiles = installedFiles
+            self.skippedFiles = skippedFiles
+            self.detail = detail
+        }
     }
 
     enum ThemeError: LocalizedError {
@@ -195,6 +203,7 @@ final class PasscodeThemeInstaller {
         Engine.diagnostic("passcode operation=apply stage=verified path=\(cache.path) files=\(targets.count) skipped=\(allTargets.count - targets.count) result=all-content-match")
         return Report(variant: cache.lastPathComponent,
                       installedFiles: targets.count,
+                      skippedFiles: allTargets.count - targets.count,
                       detail: "Доступ и запись проверены; оригиналы сохранены в NIME для восстановления. Подсказка: перезагрузи iPhone (громкость + включение, выйти из меню) или нажми «Перезапустить рабочий стол».")
     }
 

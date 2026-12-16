@@ -279,8 +279,8 @@ final class AppModel: ObservableObject {
                 DispatchQueue.main.async {
                     self.busy = false
                     self.engineConnected = Engine.connected
-                    self.passcodeSummary = "Применено файлов: \(report.installedFiles) · \(report.variant). \(report.detail)"
-                    self.append("Тема код-пароля применена: \(report.variant), файлов \(report.installedFiles)")
+                    self.passcodeSummary = "Применено файлов: \(report.installedFiles) · пропущено: \(report.skippedFiles) · \(report.variant). \(report.detail)"
+                    self.append("Тема код-пароля применена: \(report.variant), файлов \(report.installedFiles), пропущено \(report.skippedFiles)")
                 }
             } catch {
                 DispatchQueue.main.async {
@@ -310,6 +310,29 @@ final class AppModel: ObservableObject {
                     self.busy = false
                     self.passcodeSummary = error.localizedDescription
                     self.append("Восстановление клавиш не выполнено: \(error.localizedDescription)")
+                }
+            }
+        }
+    }
+
+    func restorePasscodeOriginals() {
+        guard !busy else { return }
+        busy = true
+        passcodeSummary = "Возвращаю сохранённые оригиналы клавиш…"
+        DispatchQueue.global(qos: .userInitiated).async {
+            do {
+                let report = try self.passcodeThemeInstaller.restoreOriginals()
+                DispatchQueue.main.async {
+                    self.busy = false
+                    self.engineConnected = Engine.connected
+                    self.passcodeSummary = report.detail
+                    self.append("Оригиналы клавиш код-пароля восстановлены: \(report.installedFiles)")
+                }
+            } catch {
+                DispatchQueue.main.async {
+                    self.busy = false
+                    self.passcodeSummary = error.localizedDescription
+                    self.append("Восстановление оригиналов не выполнено: \(error.localizedDescription)")
                 }
             }
         }
@@ -875,7 +898,7 @@ struct ContentView: View {
                                 }
                             }
                             .pickerStyle(.menu)
-                            Text("Выбор сохраняется. В этой сборке PhotosFileProvider поддерживает только Media и Containers, поэтому для Library/Caches он завершится на stage=path-rejected до обращения к provider. Установка подтверждается только после проверки содержимого и записи.")
+                            Text("NIME меняет только существующие файлы клавиш в кэше TelephonyUI. Если вариант из темы отсутствует в кэше, он пропускается. Установка подтверждается только после проверки содержимого и записи.")
                                 .nimeFont(size: 10, weight: .medium, design: .rounded)
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -907,6 +930,17 @@ struct ContentView: View {
                             .nimeFont(size: 11, weight: .medium, design: .rounded)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
+                        GlassButton {
+                            haptic(.light)
+                            model.restorePasscodeOriginals()
+                        } label: {
+                            Label("Вернуть оригиналы из копии NIME", systemImage: "arrow.counterclockwise")
+                                .nimeFont(size: 12, weight: .semibold, design: .rounded)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 9)
+                        }
+                        .disabled(model.busy)
+                        .accessibilityIdentifier("passcode-theme-restore-originals-button")
                         GlassButton {
                             haptic(.light)
                             model.restorePasscodeTheme()
