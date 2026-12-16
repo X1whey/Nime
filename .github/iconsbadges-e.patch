@@ -1,1 +1,89 @@
-x
+diff --git a/WallpaperSetter/Tweaks/TweakCatalog.swift b/WallpaperSetter/Tweaks/TweakCatalog.swift
+index 3a46252..db81032 100644
+--- a/WallpaperSetter/Tweaks/TweakCatalog.swift
++++ b/WallpaperSetter/Tweaks/TweakCatalog.swift
+@@ -169,6 +169,16 @@ enum TweakCatalog {
+         }
+     }
+ 
++    static let iconsBadgesInfo = TweakInfo(
++        id: "section-iconsbadges",
++        title: "Иконки и бейджи",
++        whatItDoes: "Меняет значок и подпись приложения на рабочем столе: создаёт новый значок WebClip с выбранной картинкой и подписью и подставляет его вместо исходного в раскладке IconState.plist. Отдельно можно задать текст или число бейджа уведомлений в базе FrontBoard.",
++        whatChanges: "Перед первой заменой NIME сохраняет оригинал IconState.plist и DesiredIconState.plist в своём хранилище, а также исходные значения бейджей. Созданные папки WebClips и записи состояния удаляются при возврате. Файлы приложений и системные ресурсы не меняются.",
++        supportedVersions: "iOS 16 и новее при рабочем Hotd0g. Замена значка и подписи через WebClip работает на iOS 16–26 и 27+. Текст бейджа доступен на iOS 16–26; на iOS 27+ он отключён, потому что схема базы FrontBoard не проверена. Свой цвет значка уведомлений недоступен на всех версиях: он требует инъекции в SpringBoard или правки системных ресурсов.",
++        risk: .medium,
++        howToUndo: "Нажми «Вернуть» у нужного приложения или «Вернуть всё»: NIME восстановит сохранённую раскладку байт в байт, удалит созданные значки и вернёт исходные бейджи. После возврата сделай respring."
++    )
++
+     static let iconsInfo = TweakInfo(
+         id: "section-icons",
+         title: "Иконки приложений",
+
+diff --git a/WallpaperSetter/Tweaks/TweaksView.swift b/WallpaperSetter/Tweaks/TweaksView.swift
+index 971fe52..acdc1b0 100644
+--- a/WallpaperSetter/Tweaks/TweaksView.swift
++++ b/WallpaperSetter/Tweaks/TweaksView.swift
+@@ -146,6 +146,7 @@ struct TweaksView: View {
+     @StateObject private var wallet = WalletTweaksModel()
+     @StateObject private var statusBar = StatusBarTweaksModel()
+     @StateObject private var respring = RespringModel()
++    @StateObject private var iconsBadges = IconsBadgesModel()
+     @ObservedObject private var operationLog = TweakOperationLog.shared
+     @State private var editingCard: WalletCard?
+     @State private var showRestoreAllConfirmation = false
+@@ -162,14 +163,7 @@ struct TweaksView: View {
+                 respringSection
+                 walletSection
+                 StatusBarSectionView(model: statusBar)
+-                soonSection(title: "Иконки", symbol: "app.badge",
+-                            info: TweakCatalog.iconsInfo, rowTitle: "Иконки приложений",
+-                            rowSubtitle: "Своя картинка вместо значка на домашнем экране",
+-                            rowSymbol: "square.grid.2x2.fill", id: "icons")
+-                soonSection(title: "Бейджи", symbol: "circle.badge.fill",
+-                            info: TweakCatalog.badgesInfo, rowTitle: "Бейджи на иконках",
+-                            rowSubtitle: "Свой красный бейдж с числом или текстом",
+-                            rowSymbol: "number.circle.fill", id: "badges")
++                IconsBadgesSectionView(model: iconsBadges)
+                 soonSection(title: "SpringBoard", symbol: "switch.2",
+                             info: TweakCatalog.springBoardInfo, rowTitle: "SpringBoard-мелочи",
+                             rowSubtitle: "Скрыть предупреждения, заморозить часы, Metal HUD и другое",
+
+diff --git a/docs/platform-support.md b/docs/platform-support.md
+index 98f90de..69e3d29 100644
+--- a/docs/platform-support.md
++++ b/docs/platform-support.md
+@@ -14,4 +14,12 @@ The included upstream Hotd0g source is distributed under GPL-3.0-or-later; see [
+ 
+ The "Перезапустить рабочий стол" button in the Tweaks tab runs only after an explicit confirmation. It tries three methods in this order: send `SIGKILL` to SpringBoard (`kill` by PID or `posix_spawn` of `/usr/bin/killall -9 SpringBoard`), run `/bin/launchctl kickstart -k system/com.apple.SpringBoard`, then post the Darwin notification `com.apple.uikit.respring` via `notify_post`. Each attempt is logged as `[hotd0g] respring method=<kill<|channel<|message<|message<|message<|message<|message<|end|>>launchctl<|channel<|message|>>notify> result=<ok<|end<|end|>>error> detail=<...>`. A return code of zero proves only that the call was accepted. It does not prove that SpringBoard visibly restarted, and a sandboxed app may be denied every method. There is no automatic respring.
+ 
++## Icons and badges
++
++The "Иконки и бейджи" section replaces a home-screen app icon and label with a WebClip entry in `/private/var/mobile/Library/WebClips`, swaps the app identifier for that WebClip in `/private/var/mobile/Library/SpringBoard/IconState.plist` (and `DesiredIconState.plist` when present), and stores the original layout files in `TweakBackupStore` before the first change. The custom label is the WebClip `Title`. Reverting restores the saved layout files byte for byte and removes the WebClips created by NIME. This route uses the same Hotd0g library grants as the other tweaks and is offered on iOS 16 and newer, including iOS 27+.
++
++Badge text is written to `/private/var/mobile/Library/FrontBoard/applicationState.db` (`SBApplicationBadgeKey`) on iOS 16–26. Original badge values are kept in `NIMEIconsBadgesState.json`; reverting writes them back. On iOS 27+ this part is disabled in the UI because the FrontBoard database schema is not verified on that release and a bad write could corrupt badges. The custom notification badge color is disabled on every iOS version: it needs an injection into SpringBoard or edits to system resources, which NIME does not do. The operation log records icon and badge apply/revert actions; a respring is needed to see changes on the home screen.
++
++No resolution, Dynamic Island, or other dangerous tweak is part of this section.
++
+ For route boundaries, stage meanings, required device-log lines, and the distinction between verified writes and visual theme refresh, see [`passcode-diagnostics.md`](passcode-diagnostics.md).
+
+diff --git a/project.yml b/project.yml
+index 6d9a02b..811a48d 100644
+--- a/project.yml
++++ b/project.yml
+@@ -47,6 +47,7 @@ targets:
+           - -lcompression
+     dependencies:
+       - sdk: FileProvider.framework
++      - sdk: libsqlite3.tbd
+ 
+   WallpaperSetterTests:
+     type: bundle.unit-test
+@@ -55,6 +56,7 @@ targets:
+       - path: WallpaperSetterTests
+     dependencies:
+       - target: WallpaperSetter
++      - sdk: libsqlite3.tbd
+     settings:
+       base:
+         PRODUCT_BUNDLE_IDENTIFIER: com.zaka.wallpapersetter.tests
