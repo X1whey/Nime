@@ -3,6 +3,9 @@ on:
   push:
     branches: [arena/6ddd5f1a-nime]
     paths: ['.github/patches/hotd0g-changes.patch']
+  workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   apply:
     runs-on: ubuntu-latest
@@ -11,9 +14,10 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           ref: arena/6ddd5f1a-nime
-      - name: Apply patch if needed
+      - name: Restore original files and apply patch
         run: |
           if git apply --check .github/patches/hotd0g-changes.patch 2>/dev/null; then
+            git checkout 9f9cc0e32aa53b343443e6d7b292eac64f055695 -- Hotd0g/Hotd0gShim.m WallpaperSetter/ContentView.swift
             git apply .github/patches/hotd0g-changes.patch
             git config user.name "GitHub Action"
             git config user.email "action@github.com"
