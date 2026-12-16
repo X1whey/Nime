@@ -307,7 +307,6 @@ final class PasscodeThemeInstaller {
             for name in manifest.touchedNames {
                 let target = cache.appendingPathComponent(name, isDirectory: false)
                 if let original = originals[name] {
-                    let original = originals[name]!
                     try original.write(to: target, options: .atomic)
                     guard try Data(contentsOf: target) == original else {
                         throw ThemeError.failed("не удалось проверить восстановление \(name)")
@@ -386,32 +385,96 @@ final class PasscodeThemeInstaller {
         if !Engine.connected { _ = Engine.connect() }
         Engine.diagnostic("passcode operation=access stage=route-selected route=hotd0g path=\(candidate.path)")
 
-        // Hotd0g chain: XPC -> carrier bookmark -> forged LocalStorage fid=<inode>.
-        // 1. Grant the Caches root itself through its inode. A normal bookmark on this
-        //    path always fails, so this is the only way in.
-        Engine.diagnostic("passcode operation=access stage=fid-grant-caches path=/private/var/mobile/Library/Caches")
-        let cachesGrant = Engine.grantByInode(path: "/private/var/mobile/Library/Caches")
-        defer { Engine.releaseGrant(handle: cachesGrant.handle) }
-        let cachesInspection = Engine.inspectDirectory(at: "/private/var/mobile/Library/Caches")
-        Engine.diagnostic("passcode operation=access stage=fid-grant-caches inode=\(cachesGrant.inode) resolved=\(cachesGrant.resolvedPath) tokenClass=\(cachesGrant.tokenClass) writable=\(cachesInspection.writable) entries=\(cachesInspection.entryCount) stage=\(cachesGrant.stage)")
-        if !cachesGrant.ok || !cachesInspection.exists || !cachesInspection.isDirectory || !cachesInspection.writable {
-            Engine.diagnostic("passcode operation=access stage=fid-grant-caches result=no-access inode=\(cachesGrant.inode) stage=\(cachesGrant.stage) errno=\(cachesInspection.listErrno)/\(cachesInspection.statusErrno) detail=\(cachesGrant.detail)")
-            throw ThemeError.accessDenied("Hotd0g fid grant не дал доступа к /private/var/mobile/Library/Caches: inode=\(cachesGrant.inode), stage=\(cachesGrant.stage), errno=\(cachesInspection.listErrno)/\(cachesInspection.statusErrno), detail=\(cachesGrant.detail)")
-        }
-        Engine.diagnostic("passcode operation=access stage=fid-grant-caches result=granted inode=\(cachesGrant.inode) tokenClass=\(cachesGrant.tokenClass) writable=\(cachesInspection.writable) entries=\(cachesInspection.entryCount)")
+        var selectedGrant: GrantOutcome?
+        var selectedName = ""
+        var lastError = "Hotd0g fid grant не дал доступа к \(candidate.path)"
+        var attempts: [(String, GrantOutcome, DirectoryInspection)] = []
 
-        // 2. Grant the TelephonyUI cache directory itself through its own inode.
-        Engine.diagnostic("passcode operation=access stage=fid-grant path=\(candidate.path)")
-        let grant = Engine.grantByInode(path: candidate.path)
-        let inspection = Engine.inspectDirectory(at: candidate.path)
-        Engine.diagnostic("passcode operation=access stage=directory-inspect path=\(candidate.path) exists=\(inspection.exists) isDir=\(inspection.isDirectory) writable=\(inspection.writable) listOK=\(inspection.listOK) entries=\(inspection.entryCount) listErrno=\(inspection.listErrno) statusErrno=\(inspection.statusErrno)")
-        Engine.diagnostic("passcode operation=access stage=fid-grant path=\(candidate.path) inode=\(grant.inode) resolved=\(grant.resolvedPath) tokenClass=\(grant.tokenClass) writable=\(inspection.writable) entries=\(inspection.entryCount) stage=\(grant.stage)")
-
-        guard grant.ok, inspection.exists, inspection.isDirectory, inspection.writable else {
-            Engine.diagnostic("passcode operation=access stage=fid-grant result=no-access path=\(candidate.path) inode=\(grant.inode) stage=\(grant.stage) detail=\(grant.detail)")
-            throw ThemeError.accessDenied("Hotd0g fid grant не дал доступа к \(candidate.path): inode=\(grant.inode), stage=\(grant.stage), detail=\(grant.detail), listErrno=\(inspection.listErrno), statusErrno=\(inspection.statusErrno)")
+        func attempt(_ name: String, grant: GrantOutcome, inspection: DirectoryInspection) -> Bool {
+            let granted = grant.ok && inspection.exists && inspection.isDirectory && inspection.writable
+            Engine.diagnostic("passcode operation=access stage=variant-\(name) inode=\(grant.inode) source=\(name) resolved=\(grant.resolvedPath) tokenClass=\(grant.tokenClass) writable=\(inspection.writable) entries=\(inspection.entryCount) errno=\(inspection.listErrno)/\(inspection.statusErrno) granted=\(granted)")
+            attempts.append((name, grant, inspection))
+            if granted, selectedGrant == nil {
+                selectedGrant = grant
+                selectedName = name
+                return true
+            }
+            if !granted {
+                lastError = "Hotd0g \(name) не дал доступа к \(candidate.path): inode=\(grant.inode), stage=\(grant.stage), detail=\(grant.detail), listErrno=\(inspection.listErrno), statusErrno=\(inspection.statusErrno)"
+            }
+            return false
         }
-        Engine.diagnostic("passcode operation=access stage=fid-grant result=granted path=\(candidate.path) inode=\(grant.inode) tokenClass=\(grant.tokenClass) writable=\(inspection.writable) entries=\(inspection.entryCount)")
+
+        // 1. Walk parents and grant Caches through its own inode.
+        do {
+            let grant = Engine.grantByInode(path: "/private/var/mobile/Library/Caches")
+            defer { } // release handled by caller for selected grant only; release non-selected below
+            let inspection = Engine.inspectDirectory(at: candidate.path)
+            if attempt("fid-caches", grant: grant, inspection: inspection) { selectedGrant = grant }
+            else { Engine.releaseGrant(handle: grant.handle) }
+        }
+        if selectedGrant == nil {
+            // 2a. Grant the Library parent directly.
+            let grant = Engine.grantByInode(path: "/private/var/mobile/Library")
+            let inspection = Engine.inspectDirectory(at: candidate.path)
+            if attempt("fid-library", grant: grant, inspection: inspection) { selectedGrant = grant }
+            else { Engine.releaseGrant(handle: grant.handle) }
+        }
+        if selectedGrant == nil {
+            // 2b. Grant the mobile root directly.
+            let grant = Engine.grantByInode(path: "/private/var/mobile")
+            let inspection = Engine.inspectDirectory(at: candidate.path)
+            if attempt("fid-mobile", grant: grant, inspection: inspection) { selectedGrant = grant }
+            else { Engine.releaseGrant(handle: grant.handle) }
+        }
+        if selectedGrant == nil {
+            // 2c. Direct fid on TelephonyUI itself.
+            let grant = Engine.grantByInode(path: candidate.path)
+            let inspection = Engine.inspectDirectory(at: candidate.path)
+            if attempt("fid-telephonyui-direct", grant: grant, inspection: inspection) { selectedGrant = grant }
+            else { Engine.releaseGrant(handle: grant.handle) }
+        }
+
+        // 3. PhotosFileProvider traversal with Library/Caches and 4, 5 or 6 "../".
+        if selectedGrant == nil {
+            for dots in [5, 4, 6] {
+                let prefix = String(repeating: "../", count: dots)
+                let item = "\(prefix)Library/Caches/TelephonyUI-\(version)"
+                let grant = Engine.grantPhotosTraversal(item: item, expectedPath: candidate.path)
+                let inspection = Engine.inspectDirectory(at: candidate.path)
+                if attempt("photos-\(dots)dot", grant: grant, inspection: inspection) { selectedGrant = grant; break }
+                else { Engine.releaseGrant(handle: grant.handle) }
+            }
+        }
+
+        // 4. Symlink in the app container, then a normal bookmark grant.
+        if selectedGrant == nil {
+            let docs = fileManager.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            let linkDir = docs.appendingPathComponent("mounted/PasscodeKeys", isDirectory: true)
+            try? fileManager.createDirectory(at: linkDir, withIntermediateDirectories: true)
+            let link = linkDir.appendingPathComponent("Caches")
+            try? fileManager.removeItem(at: link)
+            try? fileManager.createSymbolicLink(at: link, withDestinationURL: candidate)
+            Engine.diagnostic("passcode operation=access stage=symlink-created link=\(link.path) target=\(candidate.path)")
+            let grant = Engine.grant(path: link.path)
+            let inspection = Engine.inspectDirectory(at: candidate.path)
+            if attempt("symlink-bookmark", grant: grant, inspection: inspection) { selectedGrant = grant }
+            else { Engine.releaseGrant(handle: grant.handle) }
+        }
+
+        // 5. Mobile Documents grant kept alive, then Library, then target.
+        if selectedGrant == nil {
+            let grant = Engine.grantLibraryRoute(path: candidate.path)
+            let inspection = Engine.inspectDirectory(at: candidate.path)
+            if attempt("mobile-documents-library-route", grant: grant, inspection: inspection) { selectedGrant = grant }
+            else { Engine.releaseGrant(handle: grant.handle) }
+        }
+
+        guard let grant = selectedGrant else {
+            Engine.diagnostic("passcode operation=access stage=variant-selection result=no-access attempts=\(attempts.count) last=\(lastError)")
+            throw ThemeError.accessDenied(lastError)
+        }
+        Engine.diagnostic("passcode operation=access stage=variant-selection result=granted variant=\(selectedName) inode=\(grant.inode) resolved=\(grant.resolvedPath) tokenClass=\(grant.tokenClass)")
         return (candidate, grant)
     }
 
