@@ -12,6 +12,10 @@ Passcode themes and PosterBoard wallpaper descriptors are different operations. 
 - `mobilePhoneContainer`: uses an inode sweep to find a `com.apple.mobilephone` container, grants it through LocalStorage/fid, then checks its `Library/Caches/TelephonyUI-<version>` path.
 - `appGroupContainer`: uses an inode sweep to find an App Group container, grants it through LocalStorage/fid, then checks its `Library/Caches/TelephonyUI-<version>` path.
 - `mediaTraversal`: tries the PhotosFileProvider traversal on the requested cache path; on iOS 27 this ends at `stage=path-rejected` because TelephonyUI is not under Media or Containers.
+- `mobilePhonePhotos`: runs an inode sweep, finds a `com.apple.mobilephone` container, then tries the PhotosFileProvider traversal on its `Library/Caches/TelephonyUI-<version>` path.
+- `mobilePhoneContainerCreate`: grants the MobilePhone container, creates `Library/Caches` and `TelephonyUI-<version>` if needed, releases that grant, then re-grants the new directory.
+- `appGroupPhotos`: runs an inode sweep, finds an App Group container, then tries the PhotosFileProvider traversal on its `Library/Caches/TelephonyUI-<version>` path.
+- `appGroupContainerCreate`: grants an App Group container, creates `Library/Caches` and `TelephonyUI-<version>` if needed, releases that grant, then re-grants the new directory.
 - `automatic`: tries the parent bookmark, PhotosFileProvider, target fid, parent fid, direct bookmark, then the Mobile Documents/Library route. It does not treat a resolved but different path as success.
 - `photos`: the NIME shim currently accepts only `/private/var/mobile/Media` and `/private/var/mobile/Containers`. A TelephonyUI request ends at `stage=path-rejected` before carrier discovery or a provider call. Do not interpret this route as evidence for or against `Library/Caches` support on another implementation.
 
