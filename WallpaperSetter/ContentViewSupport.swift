@@ -379,11 +379,13 @@ onMoveToWindow?(window)
 }
 }
 
-/// Native UIKit right-swipe back over the left half of the screen.
-/// Uses UISwipeGestureRecognizer with Apple's default thresholds and no custom timing.
+/// Native UIKit interactive right-swipe back over the left half of the screen.
+/// Uses UIPanGestureRecognizer so the page follows the finger while the system drives the animation.
 struct NIMEEdgeSwipeBack: UIViewRepresentable {
-let onBack: () -> Void
-func makeCoordinator() -> Coordinator { Coordinator(onBack: onBack) }
+let onChanged: (CGFloat) -> Void
+let onEnded: (CGFloat, CGFloat) -> Void
+let onCancelled: () -> Void
+func makeCoordinator() -> Coordinator { Coordinator(onChanged: onChanged, onEnded: onEnded, onCancelled: onCancelled) }
 func makeUIView(context: Context) -> NIMESwipeBackHostView {
 let view = NIMESwipeBackHostView()
 view.backgroundColor = .clear
@@ -396,7 +398,9 @@ coordinator.attach(to: view.window)
 return view
 }
 func updateUIView(_ uiView: NIMESwipeBackHostView, context: Context) {
-context.coordinator.onBack = onBack
+context.coordinator.onChanged = onChanged
+context.coordinator.onEnded = onEnded
+context.coordinator.onCancelled = onCancelled
 let coordinator = context.coordinator
 uiView.onMoveToWindow = { [weak coordinator] window in
 coordinator?.attach(to: window)
@@ -408,23 +412,29 @@ uiView.onMoveToWindow = nil
 coordinator.detach()
 }
 final class Coordinator: NSObject, UIGestureRecognizerDelegate {
-var onBack: () -> Void
+var onChanged: (CGFloat) -> Void
+var onEnded: (CGFloat, CGFloat) -> Void
+var onCancelled: () -> Void
 private weak var attachedWindow: UIWindow?
-private var recognizer: UISwipeGestureRecognizer?
-init(onBack: @escaping () -> Void) { self.onBack = onBack }
+private var recognizer: UIPanGestureRecognizer?
+init(onChanged: @escaping (CGFloat) -> Void, onEnded: @escaping (CGFloat, CGFloat) -> Void, onCancelled: @escaping () -> Void) {
+self.onChanged = onChanged
+self.onEnded = onEnded
+self.onCancelled = onCancelled
+}
 func attach(to window: UIWindow?) {
 guard let window else { detach(); return }
 if attachedWindow === window && recognizer != nil { return }
 detach()
-let swipe = UISwipeGestureRecognizer(target: self, action: #selector(handle(_:)))
-swipe.direction = .right
-swipe.numberOfTouchesRequired = 1
-swipe.cancelsTouchesInView = false
-swipe.delaysTouchesBegan = false
-swipe.delegate = self
-window.addGestureRecognizer(swipe)
+let pan = UIPanGestureRecognizer(target: self, action: #selector(handle(_:)))
+pan.minimumNumberOfTouches = 1
+pan.maximumNumberOfTouches = 1
+pan.cancelsTouchesInView = false
+pan.delaysTouchesBegan = false
+pan.delegate = self
+window.addGestureRecognizer(pan)
 attachedWindow = window
-recognizer = swipe
+recognizer = pan
 }
 func detach() {
 if let recognizer, let attachedWindow {
@@ -433,14 +443,33 @@ attachedWindow.removeGestureRecognizer(recognizer)
 recognizer = nil
 attachedWindow = nil
 }
-@objc private func handle(_ gesture: UISwipeGestureRecognizer) {
-guard gesture.state == .ended else { return }
-onBack()
+@objc private func handle(_ gesture: UIPanGestureRecognizer) {
+guard let view = gesture.view else { return }
+let width = max(view.bounds.width, 1)
+switch gesture.state {
+case .began:
+onChanged(0)
+case .changed:
+let progress = max(0, min(1, gesture.translation(in: view).x / width))
+onChanged(progress)
+case .ended:
+let progress = max(0, min(1, gesture.translation(in: view).x / width))
+let velocity = gesture.velocity(in: view).x
+onEnded(progress, velocity)
+case .cancelled, .failed:
+onCancelled()
+default:
+break
+}
 }
 func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
 guard gestureRecognizer === recognizer, let view = gestureRecognizer.view else { return false }
-let location = touch.location(in: view)
-return location.x <= view.bounds.width / 2
+return touch.location(in: view).x <= view.bounds.width / 2
+}
+func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+guard let pan = gestureRecognizer as? UIPanGestureRecognizer, let view = pan.view else { return false }
+let velocity = pan.velocity(in: view)
+return velocity.x > 0 && abs(velocity.x) > abs(velocity.y)
 }
 func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
 true

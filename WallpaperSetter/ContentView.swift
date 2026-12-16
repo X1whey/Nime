@@ -11,6 +11,8 @@ struct ContentView: View {
 @State var showPasscodeImporter = false
 @State var selectedTab: MainTab = .tools
 @State var activeTool: ToolPage?
+@State var toolSwipeProgress: CGFloat = 0
+@State var isInteractiveToolClose = false
 @State var settingsSection: SettingsSection = .general
 @StateObject var backupWallet = WalletTweaksModel()
 @StateObject var backupStatusBar = StatusBarTweaksModel()
@@ -50,6 +52,7 @@ themeManager.setAccentBrightness(brightness)
 var readableAccentText: Color {
 NIMEReadableTextColor.foreground(for: colorScheme)
 }
+var screenWidth: CGFloat { UIScreen.main.bounds.width }
 var hasAnyBackup: Bool {
 model.hasWallpaperBackup || model.hasPasscodeBackup || backupWallet.hasAnyBackup || backupStatusBar.store.hasBackup()
 }
@@ -98,7 +101,18 @@ header
 }
 .overlay(alignment: .leading) {
 if selectedTab == .tools && activeTool != nil {
-NIMEEdgeSwipeBack { closeTool() }
+NIMEEdgeSwipeBack(
+onChanged: { progress in
+guard activeTool != nil else { return }
+toolSwipeProgress = progress
+},
+onEnded: { progress, velocityX in
+handleToolSwipeEnded(progress: progress, velocityX: velocityX)
+},
+onCancelled: {
+handleToolSwipeCancelled()
+}
+)
 .frame(width: 20)
 .frame(maxHeight: .infinity)
 .accessibilityHidden(true)
@@ -168,7 +182,10 @@ Button(L("Отмена","Cancel"), role: .cancel) { }
 Text(L("Будут удалены только дескрипторы, записанные этим приложением и сохранённые в его manifest. Системные и сторонние записи не из manifest останутся нетронутыми.","Only descriptors written by this app and stored in its manifest will be removed. System and third-party records will stay untouched."))
 }
 .onChange(of: selectedTab) { _ in
-if selectedTab != .tools { activeTool = nil }
+if selectedTab != .tools {
+activeTool = nil
+toolSwipeProgress = 0
+}
 selectionHaptic()
 }
 .onReceive(NotificationCenter.default.publisher(for: .nimeBackupsChanged)) { _ in
@@ -207,22 +224,65 @@ onBack: (selectedTab == .tools && activeTool != nil) ? { closeTool() } : nil
 }
 func openTool(_ tool: ToolPage) {
 haptic(.light)
+toolSwipeProgress = 0
 withAnimation(NIMEAnimation.navigation(reduceMotion: reduceMotion)) {
 activeTool = tool
 }
 }
 func closeTool() {
 selectionHaptic()
+toolSwipeProgress = 0
 withAnimation(NIMEAnimation.navigation(reduceMotion: reduceMotion)) {
 activeTool = nil
+}
+}
+func handleToolSwipeEnded(progress: CGFloat, velocityX: CGFloat) {
+guard activeTool != nil else {
+toolSwipeProgress = 0
+return
+}
+let shouldClose = progress > 0.5 || velocityX > 800
+if shouldClose {
+withAnimation(NIMEAnimation.navigation(reduceMotion: reduceMotion)) {
+toolSwipeProgress = 1
+}
+DispatchQueue.main.asyncAfter(deadline: .now() + 0.36) {
+guard activeTool != nil else {
+toolSwipeProgress = 0
+return
+}
+isInteractiveToolClose = true
+activeTool = nil
+toolSwipeProgress = 0
+DispatchQueue.main.async {
+isInteractiveToolClose = false
+}
+}
+} else {
+withAnimation(NIMEAnimation.navigation(reduceMotion: reduceMotion)) {
+toolSwipeProgress = 0
+}
+}
+}
+func handleToolSwipeCancelled() {
+withAnimation(NIMEAnimation.navigation(reduceMotion: reduceMotion)) {
+toolSwipeProgress = 0
 }
 }
 @ViewBuilder
 var toolsTabContent: some View {
 ZStack(alignment: .topLeading) {
 if let tool = activeTool {
+if toolSwipeProgress > 0 {
+toolsHome
+.offset(x: -screenWidth * (1 - toolSwipeProgress) * 0.3)
+.allowsHitTesting(false)
+.accessibilityHidden(true)
+}
 toolDetail(tool)
 .id(tool)
+.offset(x: toolSwipeProgress * screenWidth)
+.shadow(color: Color.black.opacity(Double(0.18 * toolSwipeProgress)), radius: 18, x: -6)
 .transition(.asymmetric(
 insertion: .move(edge: .trailing).combined(with: .opacity),
 removal: .move(edge: .trailing).combined(with: .opacity)
@@ -235,7 +295,7 @@ removal: .move(edge: .leading).combined(with: .opacity)
 ))
 }
 }
-.animation(NIMEAnimation.navigation(reduceMotion: reduceMotion), value: activeTool)
+.animation((toolSwipeProgress > 0 || isInteractiveToolClose) ? nil : NIMEAnimation.navigation(reduceMotion: reduceMotion), value: activeTool)
 }
 @ViewBuilder
 func toolDetail(_ tool: ToolPage) -> some View {
