@@ -1243,6 +1243,12 @@ NSDictionary *hd_carrier_status(void) {
     return @{ @"source": gCarrierSource ?: @"none", @"fpid": @NO };
 }
 
+NSDictionary *hd_prepare_carrier(void) {
+    NSData *bm = nil; NSString *blob = nil, *dom = nil;
+    (void)FPCarrier(&bm, &blob, &dom);
+    return hd_carrier_status();
+}
+
 static NSDictionary *ProbeProviderDomainTimeout(NSString *prov, NSString *domOverride,
                                                 NSString *item, NSTimeInterval timeout) {
     NSData *bm; NSString *blob, *dom;
@@ -1253,7 +1259,6 @@ static NSDictionary *ProbeProviderDomainTimeout(NSString *prov, NSString *domOve
     // every intended empty-domain probe silently reuse CloudDocs' UUID.
     if (domOverride != nil) dom = domOverride;
     NSString *fpid = [NSString stringWithFormat:@"fp:/%@/%@/%@/%@", blob, prov, dom, item];
-    L(@"forged provider=%@ item=%@", prov, item);
     NSString *er = nil;
     NSData *forged = RebuildWithKey(bm, 0x2070, [fpid dataUsingEncoding:NSUTF8StringEncoding],
                                     0x0101, NO, &er);

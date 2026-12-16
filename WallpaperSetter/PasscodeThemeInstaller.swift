@@ -383,6 +383,8 @@ final class PasscodeThemeInstaller {
         guard Self.supportedVersions.contains(version) else { throw ThemeError.noCompatibleCache }
         let root = URL(fileURLWithPath: Self.passcodeCacheRoot, isDirectory: true)
         if !Engine.connected { _ = Engine.connect() }
+        let preparedCarrier = Engine.prepareCarrier()
+        Engine.diagnostic("passcode operation=access stage=carrier source=\(preparedCarrier.source) fpid=\(preparedCarrier.fpid ? "yes" : "no")")
         Engine.diagnostic("passcode operation=access stage=route-selected route=hotd0g path=\(root.appendingPathComponent("TelephonyUI-\(version)").path)")
 
         var versions = [version]

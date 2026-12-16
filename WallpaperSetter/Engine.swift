@@ -60,6 +60,12 @@ enum Engine {
         return (false, detail)
     }
 
+    /// Запускает поиск carrier-закладки и возвращает её состояние.
+    static func prepareCarrier() -> (source: String, fpid: Bool) {
+        let d = asDict(hd_prepare_carrier())
+        return (d["source"] as? String ?? "none", bool(d["fpid"]))
+    }
+
     /// Состояние carrier-закладки: имя сработавшего источника и наличие fpid.
     static func carrierStatus() -> (source: String, fpid: Bool) {
         let d = asDict(hd_carrier_status())
