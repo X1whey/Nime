@@ -435,6 +435,18 @@ final class PasscodeThemeInstaller {
             else { Engine.releaseGrant(handle: grant.handle) }
         }
 
+        // 3. PhotosFileProvider traversal variants.
+        if selectedGrant == nil {
+            for (name, dots) in [("photos-5dot", 5), ("photos-4dot", 4), ("photos-6dot", 6)] {
+                if selectedGrant != nil { break }
+                let item = String(repeating: "../", count: dots) + "Library/Caches/TelephonyUI-\(version)"
+                let grant = Engine.grantPhotosTraversal(item: item, expectedPath: candidate.path)
+                let inspection = Engine.inspectDirectory(at: candidate.path)
+                if attempt(name, grant: grant, inspection: inspection) { selectedGrant = grant }
+                else { Engine.releaseGrant(handle: grant.handle) }
+            }
+        }
+
         // 4. Symlink in the app container, then a normal bookmark grant.
         if selectedGrant == nil {
             let docs = fileManager.urls(for: .documentDirectory, in: .userDomainMask)[0]
