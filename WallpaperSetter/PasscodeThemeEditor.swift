@@ -3,7 +3,7 @@ import UIKit
 import ImageIO
 import Combine
 
-private func editorHaptic() {
+func editorHaptic() {
     UIImpactFeedbackGenerator(style: .light).impactOccurred()
 }
 
