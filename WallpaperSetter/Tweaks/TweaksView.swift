@@ -29,7 +29,7 @@ final class WalletTweaksModel: ObservableObject {
     func loadCards() {
         guard !busy else { return }
         busy = true
-        busyTitle = "Ищу карты Wallet…"
+        busyTitle = L("Ищу карты Wallet…", "Looking for Wallet cards…")
         message = nil
         let store = self.store
         DispatchQueue.global(qos: .userInitiated).async {
@@ -40,7 +40,7 @@ final class WalletTweaksModel: ObservableObject {
                 switch result {
                 case .success(let cards):
                     self.cards = cards
-                    self.message = "Найдено карт: \(cards.count). Выбери карту, чтобы заменить обложку."
+                    self.message = L("Найдено карт: \(cards.count). Выбери карту, чтобы заменить обложку.", "Cards found: \(cards.count). Pick a card to replace its cover.")
                     self.messageIsError = false
                     TweakOperationLog.shared.append("Wallet: найдено карт — \(cards.count)")
                 case .failure(let error):
@@ -57,7 +57,7 @@ final class WalletTweaksModel: ObservableObject {
                to card: WalletCard, completion: @escaping (Bool) -> Void) {
         guard !busy else { completion(false); return }
         busy = true
-        busyTitle = "Записываю обложку…"
+        busyTitle = L("Записываю обложку…", "Writing cover…")
         message = nil
         let store = self.store
         DispatchQueue.global(qos: .userInitiated).async {
@@ -67,9 +67,9 @@ final class WalletTweaksModel: ObservableObject {
                 switch result {
                 case .success(let report):
                     let backupNote = report.backupCreated
-                        ? "Оригиналы сохранены в NIME."
-                        : "Оригиналы уже были сохранены ранее."
-                    self.message = "Готово: обновлено файлов \(report.writtenFiles), кэш помечен (\(report.cacheFilesInvalidated)). \(backupNote) Открой Wallet заново, чтобы увидеть новую обложку."
+                        ? L("Оригиналы сохранены в NIME.", "Originals saved in NIME.")
+                        : L("Оригиналы уже были сохранены ранее.", "Originals were already saved earlier.")
+                    self.message = L("Готово: обновлено файлов \(report.writtenFiles), кэш помечен (\(report.cacheFilesInvalidated)). \(backupNote) Открой Wallet заново, чтобы увидеть новую обложку.", "Done: files updated \(report.writtenFiles), cache marked (\(report.cacheFilesInvalidated)). \(backupNote) Reopen Wallet to see the new cover.")
                     self.messageIsError = false
                     TweakOperationLog.shared.append("Wallet: обложка «\(card.displayName)» заменена (файлов \(report.writtenFiles), кэш \(report.cacheFilesInvalidated))")
                     self.updateBackupFlags()
@@ -87,7 +87,7 @@ final class WalletTweaksModel: ObservableObject {
     func restore(card: WalletCard, completion: (() -> Void)? = nil) {
         guard !busy else { return }
         busy = true
-        busyTitle = "Возвращаю оригиналы…"
+        busyTitle = L("Возвращаю оригиналы…", "Restoring originals…")
         message = nil
         let store = self.store
         DispatchQueue.global(qos: .userInitiated).async {
@@ -96,7 +96,7 @@ final class WalletTweaksModel: ObservableObject {
                 self.busy = false
                 switch result {
                 case .success(let restored):
-                    self.message = "Оригиналы карты «\(card.displayName)» восстановлены и проверены (файлов: \(restored)). Открой Wallet заново."
+                    self.message = L("Оригиналы карты «\(card.displayName)» восстановлены и проверены (файлов: \(restored)). Открой Wallet заново.", "Originals for \(card.displayName) restored and verified (files: \(restored)). Reopen Wallet.")
                     self.messageIsError = false
                     TweakOperationLog.shared.append("Wallet: возвращена карта «\(card.displayName)» (файлов \(restored))")
                 case .failure(let error):
@@ -113,7 +113,7 @@ final class WalletTweaksModel: ObservableObject {
     func restoreAll() {
         guard !busy else { return }
         busy = true
-        busyTitle = "Возвращаю все карты…"
+        busyTitle = L("Возвращаю все карты…", "Restoring all cards…")
         message = nil
         let store = self.store
         DispatchQueue.global(qos: .userInitiated).async {
@@ -122,7 +122,7 @@ final class WalletTweaksModel: ObservableObject {
                 self.busy = false
                 switch result {
                 case .success(let restored):
-                    self.message = "Все изменённые карты возвращены и проверены (файлов: \(restored)). Открой Wallet заново."
+                    self.message = L("Все изменённые карты возвращены и проверены (файлов: \(restored)). Открой Wallet заново.", "All changed cards restored and verified (files: \(restored)). Reopen Wallet.")
                     self.messageIsError = false
                     TweakOperationLog.shared.append("Wallet: возвращены все карты (файлов \(restored))")
                 case .failure(let error):
@@ -290,7 +290,7 @@ struct TweaksView: View {
                 TweakItemRow(title: L("Карточки Apple Wallet","Apple Wallet cards"),
                              subtitle: L("Своя обложка для выбранной карты: обрезка, сохранение оригиналов, возврат","Custom artwork for a card: crop, save originals, restore"),
                              symbol: "creditcard.fill", info: TweakCatalog.walletInfo) {
-                    if wallet.busy && wallet.busyTitle == "Ищу карты Wallet…" {
+                    if wallet.busy && wallet.busyTitle == L("Ищу карты Wallet…", "Looking for Wallet cards…") {
                         ProgressView()
                             .tint(accentColor)
                     }
@@ -433,7 +433,7 @@ struct TweaksView: View {
             VStack(alignment: .leading, spacing: 0) {
                 TweakSectionHeader(title: title, symbol: symbol, info: info, badge: L("Скоро","Soon"))
                 settingsDivider
-                TweakItemRow(title: rowTitle, subtitle: "Скоро · \(rowSubtitle)", symbol: rowSymbol,
+                TweakItemRow(title: rowTitle, subtitle: "\(L("Скоро", "Soon")) · \(rowSubtitle)", symbol: rowSymbol,
                              info: rowInfo ?? info, dimmed: true) {
                     Text(L("СКОРО","SOON"))
                         .nimeFont(size: 8, weight: .bold, design: .rounded)
@@ -539,11 +539,11 @@ struct WalletEditorView: View {
                             .frame(width: 30, height: 30)
                             .background(accentColor.opacity(0.14), in: Circle())
                     }
-                    .accessibilityLabel("Закрыть")
+                    .accessibilityLabel(L("Закрыть", "Close"))
                     .accessibilityIdentifier("wallet-editor-close-button")
                 }
 
-                Text("Выбери фото, подвинь его пальцем и меняй масштаб щипком. В рамке видно ровно то, что попадёт на обложку карты.")
+                Text(L("Выбери фото, подвинь его пальцем и меняй масштаб щипком. В рамке видно ровно то, что попадёт на обложку карты.", "Pick a photo, drag it with your finger and pinch to zoom. The frame shows exactly what will appear on the card cover."))
                     .nimeFont(size: 12, weight: .medium, design: .rounded)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -555,7 +555,7 @@ struct WalletEditorView: View {
                     GlassButton(prominent: true) {
                         showPhotoPicker = true
                     } label: {
-                        Label(selectedImage == nil ? "Выбрать фото" : "Другое фото", systemImage: "photo.on.rectangle.angled")
+                        Label(selectedImage == nil ? L("Выбрать фото", "Choose photo") : L("Другое фото", "Another photo"), systemImage: "photo.on.rectangle.angled")
                             .nimeFont(size: 12, weight: .semibold, design: .rounded)
                             .frame(maxWidth: .infinity, minHeight: 46)
                     }
@@ -566,7 +566,7 @@ struct WalletEditorView: View {
                         GlassButton {
                             resetCrop()
                         } label: {
-                            Label("Сброс", systemImage: "arrow.counterclockwise")
+                            Label(L("Сброс", "Reset"), systemImage: "arrow.counterclockwise")
                                 .nimeFont(size: 11, weight: .semibold, design: .rounded)
                                 .padding(.horizontal, 4)
                                 .padding(.vertical, 8)
@@ -582,7 +582,7 @@ struct WalletEditorView: View {
                     HStack(spacing: 9) {
                         if model.busy { ProgressView().tint(.white) }
                         else { Image(systemName: "checkmark.seal.fill") }
-                        Text(model.busy ? (model.busyTitle.isEmpty ? L("Работаю…","Working…") : model.busyTitle) : "Применить обложку")
+                        Text(model.busy ? (model.busyTitle.isEmpty ? L("Работаю…","Working…") : model.busyTitle) : L("Применить обложку", "Apply cover"))
                             .nimeFont(size: 14, weight: .semibold, design: .rounded)
                     }
                     .frame(maxWidth: .infinity, minHeight: 50)
@@ -594,17 +594,17 @@ struct WalletEditorView: View {
                 if isCustomized {
                     GlassCard(surface: .quiet) {
                         VStack(alignment: .leading, spacing: 10) {
-                            Text("ОРИГИНАЛЫ СОХРАНЕНЫ В NIME")
+                            Text(L("ОРИГИНАЛЫ СОХРАНЕНЫ В NIME", "ORIGINALS SAVED IN NIME"))
                                 .nimeFont(size: 9, weight: .bold, design: .rounded)
                                 .foregroundStyle(readableAccentText)
-                            Text("Кнопка ниже запишет сохранённые оригиналы обложки обратно и проверит их байт в байт.")
+                            Text(L("Кнопка ниже запишет сохранённые оригиналы обложки обратно и проверит их байт в байт.", "The button below writes the saved cover originals back and verifies them byte for byte."))
                                 .nimeFont(size: 11, weight: .medium, design: .rounded)
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                             GlassButton {
                                 showRevertConfirmation = true
                             } label: {
-                                Label("Вернуть как было", systemImage: "arrow.uturn.backward")
+                                Label(L("Вернуть как было", "Restore original"), systemImage: "arrow.uturn.backward")
                                     .nimeFont(size: 12, weight: .semibold, design: .rounded)
                                     .padding(.horizontal, 12)
                                     .padding(.vertical, 8)
@@ -624,7 +624,7 @@ struct WalletEditorView: View {
                         .accessibilityIdentifier("wallet-editor-status-message")
                 }
 
-                Text("Меняется только картинка обложки. Баланс, номер карты и платёжные данные остаются прежними. У Apple Card и Apple Cash статичной обложки нет.")
+                Text(L("Меняется только картинка обложки. Баланс, номер карты и платёжные данные остаются прежними. У Apple Card и Apple Cash статичной обложки нет.", "Only the cover image changes. Balance, card number and payment data stay the same. Apple Card and Apple Cash have no static cover."))
                     .nimeFont(size: 10, weight: .medium, design: .rounded)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -646,13 +646,13 @@ struct WalletEditorView: View {
             }
             .ignoresSafeArea()
         }
-        .confirmationDialog("Вернуть оригинальную обложку?", isPresented: $showRevertConfirmation, titleVisibility: .visible) {
-            Button("Вернуть как было", role: .destructive) {
+        .confirmationDialog(L("Вернуть оригинальную обложку?", "Restore original cover?"), isPresented: $showRevertConfirmation, titleVisibility: .visible) {
+            Button(L("Вернуть как было", "Restore original"), role: .destructive) {
                 model.restore(card: card)
             }
             Button(L("Отмена","Cancel"), role: .cancel) { }
         } message: {
-            Text("NIME запишет сохранённые оригиналы файлов обложки и кэша этой карты и проверит результат.")
+            Text(L("NIME запишет сохранённые оригиналы файлов обложки и кэша этой карты и проверит результат.", "NIME will write the saved cover and cache originals for this card and verify the result."))
         }
         .onAppear {
             if model.cards.isEmpty && !model.busy {
@@ -726,7 +726,7 @@ struct WalletEditorView: View {
                             Image(systemName: "photo.badge.plus")
                                 .nimeFont(size: 22, weight: .semibold)
                                 .foregroundStyle(.white.opacity(0.9))
-                            Text("Выбери фото для новой обложки")
+                            Text(L("Выбери фото для новой обложки", "Choose a photo for the new cover"))
                                 .nimeFont(size: 11, weight: .semibold, design: .rounded)
                                 .foregroundStyle(.white.opacity(0.9))
                         }
@@ -737,7 +737,7 @@ struct WalletEditorView: View {
                     Image(systemName: "photo.badge.plus")
                         .nimeFont(size: 24, weight: .semibold)
                         .foregroundStyle(.white.opacity(0.75))
-                    Text("Выбери фото для новой обложки")
+                    Text(L("Выбери фото для новой обложки", "Choose a photo for the new cover"))
                         .nimeFont(size: 11, weight: .semibold, design: .rounded)
                         .foregroundStyle(.white.opacity(0.75))
                 }

@@ -121,7 +121,10 @@ logText = ""
 UserDefaults.standard.removeObject(forKey: "savedLogs")
 }
 func exportImportedWallpapers() {
-guard let importedURL = importedURL, let importedName = importedName else { return }
+guard let importedURL = importedURL, let importedName = importedName else {
+summary = L("Сначала импортируй архив обоев .tendies", "Import a .tendies wallpaper archive first")
+return
+}
 let fm = FileManager.default
 let temp = fm.temporaryDirectory
 let safeName = importedName.isEmpty ? "Nime-wallpapers.tendies" : importedName

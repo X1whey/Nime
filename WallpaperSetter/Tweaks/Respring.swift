@@ -47,30 +47,27 @@ struct RespringReport: Equatable {
     }
 
     static func failureFromShim(_ detail: String) -> RespringReport {
-        RespringReport(attempts: [], method: nil, detail: detail.isEmpty ? "способ не найден" : detail)
+        RespringReport(attempts: [], method: nil, detail: detail.isEmpty ? L("способ не найден", "no method found") : detail)
     }
 
     var userMessage: String {
         guard let method else {
-            return "Способ перезапуска рабочего стола не найден. Проверено: \(detail)."
+            return L("Способ перезапуска рабочего стола не найден. Проверено: \(detail).", "No home screen restart method was found. Tried: \(detail).")
         }
         switch method {
         case .neoSpring:
-            return "NeoSpring запущен через WebKit (\(detail)). Если экран не мигнул за 20 с, этот способ не сработал на этой iOS."
+            return L("NeoSpring запущен через WebKit (\(detail)). Если экран не мигнул за 20 с, этот способ не сработал на этой iOS.", "NeoSpring started through WebKit (\(detail)). If the screen did not flash within 20 seconds, this method did not work on this iOS.")
         case .fbsSystemService:
-            return "Команда отправлена через FBSSystemService (\(detail)). Если экран не мигнул, способ не сработал на этой iOS."
+            return L("Команда отправлена через FBSSystemService (\(detail)). Если экран не мигнул, способ не сработал на этой iOS.", "The command was sent through FBSSystemService (\(detail)). If the screen did not flash, this method did not work on this iOS.")
         case .notify:
-            return "Отправлены системные уведомления для перезапуска (\(detail)). Система не подтверждает перезапуск: если экран не мигнул, этот способ не работает на этой iOS."
+            return L("Отправлены системные уведомления для перезапуска (\(detail)). Система не подтверждает перезапуск: если экран не мигнул, этот способ не работает на этой iOS.", "Restart system notifications were sent (\(detail)). The system does not confirm the restart: if the screen did not flash, this method does not work on this iOS.")
         }
     }
 }
 
 enum RespringService {
     private static let rtldDefault = UnsafeMutableRawPointer(bitPattern: -2)
-    private static let objcMsgSendPtr: UnsafeMutableRawPointer = {
-        guard let p = dlsym(rtldDefault, "objc_msgSend") else { fatalError("objc_msgSend not found") }
-        return p
-    }()
+    private static let objcMsgSendPtr: UnsafeMutableRawPointer? = dlsym(rtldDefault, "objc_msgSend")
     /// Runs the shim attempts in order and parses the log-friendly result.
     static func perform() -> RespringReport {
         perform([.neoSpring, .fbsSystemService, .notify])
@@ -99,6 +96,10 @@ enum RespringService {
     }
 
     private static func attemptFBS() -> RespringAttempt {
+        guard let msgSendPtr = Self.objcMsgSendPtr else {
+            return RespringAttempt(method: .fbsSystemService, ok: false,
+                                  detail: "objc_msgSend недоступен")
+        }
         _ = dlopen("/System/Library/PrivateFrameworks/FrontBoardServices.framework/FrontBoardServices", RTLD_NOW)
         _ = dlopen("/System/Library/PrivateFrameworks/SpringBoardServices.framework/SpringBoardServices", RTLD_NOW)
         guard let fbsClass = NSClassFromString("FBSSystemService"),
@@ -107,14 +108,14 @@ enum RespringService {
                                   detail: "FBSSystemService или SBSRelaunchAction недоступны")
         }
         let sharedSel = NSSelectorFromString("sharedService")
-        let shared = unsafeBitCast(Self.objcMsgSendPtr,
+        let shared = unsafeBitCast(msgSendPtr,
             to: (@convention(c)(AnyClass, Selector) -> AnyObject?).self)(fbsClass, sharedSel)
         guard let shared else {
             return RespringAttempt(method: .fbsSystemService, ok: false,
                                   detail: "FBSSystemService.sharedService недоступен")
         }
         let actionSel = NSSelectorFromString("actionWithReason:options:targetURL:")
-        let action = unsafeBitCast(Self.objcMsgSendPtr,
+        let action = unsafeBitCast(msgSendPtr,
             to: (@convention(c)(AnyClass, Selector, NSString, Int, AnyObject?) -> AnyObject?).self)(
                 sbsClass, actionSel, "RestartRenderServer" as NSString, 4, nil)
         guard let action else {
@@ -122,7 +123,7 @@ enum RespringService {
                                   detail: "SBSRelaunchAction не создался")
         }
         let sendSel = NSSelectorFromString("sendActions:withResult:")
-        _ = unsafeBitCast(Self.objcMsgSendPtr,
+        _ = unsafeBitCast(msgSendPtr,
             to: (@convention(c)(AnyObject, Selector, NSSet, UnsafeMutableRawPointer?) -> Void).self)(
                 shared, sendSel, NSSet(object: action), nil)
         return RespringAttempt(method: .fbsSystemService, ok: true,

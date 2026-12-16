@@ -9,9 +9,9 @@ enum TweakRisk: String {
 
     var title: String {
         switch self {
-        case .low: return "Низкий"
-        case .medium: return "Средний"
-        case .high: return "Высокий"
+        case .low: return L("Низкий", "Low")
+        case .medium: return L("Средний", "Medium")
+        case .high: return L("Высокий", "High")
         }
     }
 
@@ -61,7 +61,7 @@ struct TweakHelpSheet: View {
                             Circle()
                                 .fill(info.risk.color)
                                 .frame(width: 7, height: 7)
-                            Text("Риск: \(info.risk.title.lowercased())")
+                            Text(L("Риск: \(info.risk.title.lowercased())", "Risk: \(info.risk.title.lowercased())"))
                                 .nimeFont(size: 11, weight: .semibold, design: .rounded)
                                 .foregroundStyle(.secondary)
                         }
@@ -76,20 +76,20 @@ struct TweakHelpSheet: View {
                             .frame(width: 30, height: 30)
                             .background(themeManager.accentColor.opacity(0.14), in: Circle())
                     }
-                    .accessibilityLabel("Закрыть")
+                    .accessibilityLabel(L("Закрыть", "Close"))
                     .accessibilityIdentifier("tweak-help-close-\(info.id)")
                 }
 
-                block("Что делает", info.whatItDoes)
-                block("Что меняется на телефоне", info.whatChanges)
-                block("Поддержка iOS", info.supportedVersions)
-                block("Риск", "\(info.risk.title). \(riskNote)")
-                block("Как вернуть", info.howToUndo)
+                block(L("Что делает", "What it does"), info.whatItDoes)
+                block(L("Что меняется на телефоне", "What changes on the phone"), info.whatChanges)
+                block(L("Поддержка iOS", "iOS support"), info.supportedVersions)
+                block(L("Риск", "Risk"), "\(info.risk.title). \(riskNote)")
+                block(L("Как вернуть", "How to undo"), info.howToUndo)
 
                 GlassButton(prominent: true) {
                     dismiss()
                 } label: {
-                    Text("Понятно")
+                    Text(L("Понятно", "Got it"))
                         .nimeFont(size: 14, weight: .semibold, design: .rounded)
                         .frame(maxWidth: .infinity, minHeight: 48)
                 }
@@ -105,9 +105,9 @@ struct TweakHelpSheet: View {
 
     private var riskNote: String {
         switch info.risk {
-        case .low: return "Изменения легко отменить."
-        case .medium: return "Перед изменением NIME сохраняет оригиналы."
-        case .high: return "Может сломать интерфейс; делай только осознанно."
+        case .low: return L("Изменения легко отменить.", "Changes are easy to undo.")
+        case .medium: return L("Перед изменением NIME сохраняет оригиналы.", "NIME saves originals before changing anything.")
+        case .high: return L("Может сломать интерфейс; делай только осознанно.", "Can break the interface; use it only if you understand the risk.")
         }
     }
 
@@ -154,7 +154,7 @@ struct TweakHelpButton: View {
                 .contentShape(Circle())
         }
         .buttonStyle(NIMEPressButtonStyle(scale: 0.9))
-        .accessibilityLabel("Подробнее: \(info.title)")
+        .accessibilityLabel(L("Подробнее: \(info.title)", "Details: \(info.title)"))
         .accessibilityIdentifier("tweak-help-\(info.id)")
         .sheet(isPresented: $showHelp) {
             TweakHelpSheet(info: info)

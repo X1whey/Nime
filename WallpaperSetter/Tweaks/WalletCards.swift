@@ -27,27 +27,27 @@ enum WalletError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .accessDenied(let detail):
-            return "Нет доступа к хранилищу карт Wallet: \(detail)"
+            return L("Нет доступа к хранилищу карт Wallet: \(detail)", "No access to Wallet card storage: \(detail)")
         case .cardsNotFound(let detail):
-            return "Папка карт Wallet не найдена на устройстве: \(detail)"
+            return L("Папка карт Wallet не найдена на устройстве: \(detail)", "Wallet cards folder not found on this device: \(detail)")
         case .noCards:
-            return "В Apple Wallet не найдено ни одной карты. Добавь карту в Wallet и повтори поиск."
+            return L("В Apple Wallet не найдено ни одной карты. Добавь карту в Wallet и повтори поиск.", "No cards found in Apple Wallet. Add a card to Wallet and search again.")
         case .invalidCardID:
-            return "Некорректный идентификатор карты Wallet; операция остановлена."
+            return L("Некорректный идентификатор карты Wallet; операция остановлена.", "Invalid Wallet card identifier; operation stopped.")
         case .noArtworkFiles:
-            return "У этой карты нет файлов обложки для замены. У Apple Card и Apple Cash нет статичной обложки — их оформить нельзя."
+            return L("У этой карты нет файлов обложки для замены. У Apple Card и Apple Cash нет статичной обложки — их оформить нельзя.", "This card has no cover files to replace. Apple Card and Apple Cash have no static cover, so they cannot be customized.")
         case .imageInvalid:
-            return "Не удалось подготовить выбранное изображение. Выбери другое фото."
+            return L("Не удалось подготовить выбранное изображение. Выбери другое фото.", "Could not prepare the selected image. Choose another photo.")
         case .notRegularFile(let path):
-            return "Путь не является обычным файлом, запись остановлена: \(path)"
+            return L("Путь не является обычным файлом, запись остановлена: \(path)", "Path is not a regular file, write stopped: \(path)")
         case .backupFailed(let detail):
-            return "Не удалось сохранить оригиналы перед изменением: \(detail)"
+            return L("Не удалось сохранить оригиналы перед изменением: \(detail)", "Could not save originals before changing: \(detail)")
         case .writeFailed(let detail):
-            return "Не удалось записать обложку карты: \(detail)"
+            return L("Не удалось записать обложку карты: \(detail)", "Could not write the card cover: \(detail)")
         case .restoreFailed(let detail):
-            return "Не удалось вернуть оригиналы карты: \(detail)"
+            return L("Не удалось вернуть оригиналы карты: \(detail)", "Could not restore card originals: \(detail)")
         case .noBackup:
-            return "В NIME нет сохранённой копии оригиналов этой карты."
+            return L("В NIME нет сохранённой копии оригиналов этой карты.", "NIME has no saved original copy for this card.")
         }
     }
 }
@@ -540,8 +540,8 @@ final class WalletCardStore {
                 }
             }
             let rollback = rollbackFailures.isEmpty
-                ? " Изменения откатаны."
-                : " Откат не подтверждён для: \(rollbackFailures.joined(separator: ", "))."
+                ? L(" Изменения откатаны.", " Changes were rolled back.")
+                : L(" Откат не подтверждён для: \(rollbackFailures.joined(separator: ", ")).", " Rollback was not confirmed for: \(rollbackFailures.joined(separator: ", ")).")
             throw WalletError.writeFailed("\(error.localizedDescription).\(rollback)")
         }
 

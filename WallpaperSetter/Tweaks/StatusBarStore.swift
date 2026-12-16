@@ -34,23 +34,23 @@ enum StatusBarAvailability {
     /// Short reason shown in the row and in the "?" sheet for unsupported items.
     static func unsupportedReason(_ feature: StatusBarFeature, iosMajor: Int) -> String {
         if iosMajor < 16 {
-            return "Нужна iOS 16 или новее: на iOS 15 формат файла переопределений статус-бара другой."
+            return L("Нужна iOS 16 или новее: на iOS 15 формат файла переопределений статус-бара другой.", "Requires iOS 16 or later: iOS 15 uses a different status bar override format.")
         }
         switch feature {
         case .numericSignal:
-            return "На iOS 27+ файл StatusBarOverrides.archive не поддерживает числовой уровень сигнала без инъекции."
+            return L("На iOS 27+ файл StatusBarOverrides.archive не поддерживает числовой уровень сигнала без инъекции.", "On iOS 27+ the StatusBarOverrides.archive file does not support numeric signal level without injection.")
         case .hideWiFi:
-            return "На iOS 27+ скрытие значка Wi-Fi через StatusBarOverrides.archive не поддерживается."
+            return L("На iOS 27+ скрытие значка Wi-Fi через StatusBarOverrides.archive не поддерживается.", "On iOS 27+ hiding the Wi-Fi icon through StatusBarOverrides.archive is not supported.")
         case .hideBattery:
-            return "На iOS 27+ скрытие значка батареи через StatusBarOverrides.archive не поддерживается."
+            return L("На iOS 27+ скрытие значка батареи через StatusBarOverrides.archive не поддерживается.", "On iOS 27+ hiding the battery icon through StatusBarOverrides.archive is not supported.")
         case .hideSignal:
-            return "На iOS 27+ скрытие индикатора сигнала через StatusBarOverrides.archive не поддерживается."
+            return L("На iOS 27+ скрытие индикатора сигнала через StatusBarOverrides.archive не поддерживается.", "On iOS 27+ hiding the signal indicator through StatusBarOverrides.archive is not supported.")
         case .wifiSpeed:
-            return "Живая скорость Wi-Fi в реальном времени требует инъекции в SpringBoard: файл переопределений хранит только статичные значения."
+            return L("Живая скорость Wi-Fi в реальном времени требует инъекции в SpringBoard: файл переопределений хранит только статичные значения.", "Live Wi-Fi speed requires injection into SpringBoard: the override file stores static values only.")
         case .batteryPercent:
-            return "Живой процент рядом со значком батареи нельзя задать без инъекции: переопределение хранит только фиксированное число или строку. Включи «Аккумулятор → Процент заряда» в настройках iOS — процент показывается внутри значка."
+            return L("Живой процент рядом со значком батареи нельзя задать без инъекции: переопределение хранит только фиксированное число или строку. Включи «Аккумулятор → Процент заряда» в настройках iOS — процент показывается внутри значка.", "Live battery percent next to the icon cannot be set without injection: the override stores a fixed number or string only. Turn on Battery > Battery Percentage in iOS Settings to show it inside the icon.")
         case .clockSeconds:
-            return "Секунды в часах статус-бара требуют инъекции: переопределение может только заменить часы статичной строкой, которая не тикает."
+            return L("Секунды в часах статус-бара требуют инъекции: переопределение может только заменить часы статичной строкой, которая не тикает.", "Seconds in the status bar clock require injection: the override can only replace the clock with a static string that does not tick.")
         case .carrier, .networkType, .hideBluetooth, .hideFocus:
             return ""
         }
@@ -138,17 +138,17 @@ enum StatusBarError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .accessDenied(let detail):
-            return "Нет доступа Hotd0g к настройкам статус-бара SpringBoard: \(detail)"
+            return L("Нет доступа Hotd0g к настройкам статус-бара SpringBoard: \(detail)", "Hotd0g has no access to SpringBoard status bar settings: \(detail)")
         case .invalidPath(let path):
-            return "Путь вне папки SpringBoard, запись остановлена: \(path)"
+            return L("Путь вне папки SpringBoard, запись остановлена: \(path)", "Path is outside the SpringBoard folder, write stopped: \(path)")
         case .encodeFailed:
-            return "Не удалось собрать данные переопределений статус-бара."
+            return L("Не удалось собрать данные переопределений статус-бара.", "Could not build status bar override data.")
         case .writeFailed(let detail):
-            return "Не удалось записать настройки статус-бара: \(detail)"
+            return L("Не удалось записать настройки статус-бара: \(detail)", "Could not write status bar settings: \(detail)")
         case .restoreFailed(let detail):
-            return "Не удалось вернуть оригинал статус-бара: \(detail)"
+            return L("Не удалось вернуть оригинал статус-бара: \(detail)", "Could not restore the status bar original: \(detail)")
         case .stateFailed(let detail):
-            return "Не удалось сохранить состояние твика: \(detail)"
+            return L("Не удалось сохранить состояние твика: \(detail)", "Could not save tweak state: \(detail)")
         }
     }
 }
@@ -256,7 +256,7 @@ final class StatusBarStore {
                 try backupStore.captureIfNeeded(tweakID: Self.tweakID, itemID: Self.itemID,
                                                 targetPath: path, original: previous)
             } catch {
-                throw StatusBarError.writeFailed("не удалось сохранить оригинал в бэкап: \(error.localizedDescription)")
+                throw StatusBarError.writeFailed(L("не удалось сохранить оригинал в бэкап: \(error.localizedDescription)", "could not save original to backup: \(error.localizedDescription)"))
             }
             let baseline: Data?
             if usesArchive {
@@ -265,7 +265,7 @@ final class StatusBarStore {
                 do {
                     baseline = try backupStore.originalData(tweakID: Self.tweakID, itemID: Self.itemID, targetPath: path)
                 } catch {
-                    throw StatusBarError.writeFailed("не удалось прочитать сохранённый оригинал: \(error.localizedDescription)")
+                    throw StatusBarError.writeFailed(L("не удалось прочитать сохранённый оригинал: \(error.localizedDescription)", "could not read saved original: \(error.localizedDescription)"))
                 }
             }
 
@@ -325,9 +325,9 @@ final class StatusBarStore {
             } else {
                 try TweakSystemFile.removeIfExists(atPath: path)
             }
-            return "Файл возвращён как был."
+            return L("Файл возвращён как был.", "The file was restored.")
         } catch {
-            return "Не удалось вернуть файл как был: \(error.localizedDescription)"
+            return L("Не удалось вернуть файл как был: \(error.localizedDescription)", "Could not restore the file: \(error.localizedDescription)")
         }
     }
 

@@ -61,7 +61,7 @@ final class StatusBarTweaksModel: ObservableObject {
     func revertAll() {
         guard !busy else { return }
         busy = true
-        busyTitle = "Возвращаю оригинал…"
+        busyTitle = L("Возвращаю оригинал…", "Restoring original…")
         message = nil
         let store = self.store
         DispatchQueue.global(qos: .userInitiated).async {
@@ -72,9 +72,9 @@ final class StatusBarTweaksModel: ObservableObject {
                 case .success(let restored):
                     self.settings = StatusBarSettings()
                     if restored > 0 {
-                        self.message = "Оригинал статус-бара возвращён и проверен чтением. Нажми «Перезапустить рабочий стол» в разделе «Твики», чтобы изменения применились."
+                        self.message = L("Оригинал статус-бара возвращён и проверен чтением. Нажми «Перезапустить рабочий стол» в разделе «Твики», чтобы изменения применились.", "Status bar original restored and verified by reading. Tap Restart home screen in Tweaks to apply the changes.")
                     } else {
-                        self.message = "Сохранённых изменений статус-бара не было."
+                        self.message = L("Сохранённых изменений статус-бара не было.", "There were no saved status bar changes.")
                     }
                     self.messageIsError = false
                     TweakOperationLog.shared.append("Статус-бар: возвращён оригинал (файлов \(restored))")
@@ -90,7 +90,7 @@ final class StatusBarTweaksModel: ObservableObject {
     private func commit(_ desired: StatusBarSettings) {
         guard !busy else { return }
         busy = true
-        busyTitle = desired.isEmpty ? "Возвращаю пункт…" : "Записываю статус-бар…"
+        busyTitle = desired.isEmpty ? L("Возвращаю пункт…", "Restoring item…") : L("Записываю статус-бар…", "Writing status bar…")
         message = nil
         let store = self.store
         DispatchQueue.global(qos: .userInitiated).async {
@@ -101,9 +101,9 @@ final class StatusBarTweaksModel: ObservableObject {
                 case .success(let report):
                     self.settings = report.settings
                     if report.settings.isEmpty {
-                        self.message = "Пункт возвращён к исходному значению."
+                        self.message = L("Пункт возвращён к исходному значению.", "The item is back to its original value.")
                     } else {
-                        self.message = "Сохранено и проверено чтением (\(report.writtenBytes) байт). Изменения применит перезагрузка SpringBoard (respring). Кнопка «Перезапустить рабочий стол» есть в разделе «Твики»."
+                        self.message = L("Сохранено и проверено чтением (\(report.writtenBytes) байт). Изменения применит перезагрузка SpringBoard (respring). Кнопка «Перезапустить рабочий стол» есть в разделе «Твики».", "Saved and verified by reading (\(report.writtenBytes) bytes). A SpringBoard respring applies the changes. The Restart home screen button is in Tweaks.")
                     }
                     self.messageIsError = false
                     TweakOperationLog.shared.append("Статус-бар: сохранено пунктов — \(report.settings.activeFeatureCount)")
@@ -226,7 +226,7 @@ struct StatusBarSectionView: View {
             TweakItemRow(title: L("Своё имя оператора","Custom carrier name"),
                          subtitle: supported
                             ? (activeCarrier.map { "Сейчас: \($0)" } ?? L("Текст вместо названия оператора в статус-баре","Text instead of the carrier name in the status bar"))
-                            : "не поддерживается на этой iOS · \(model.unsupportedReason(feature))",
+                            : L("не поддерживается на этой iOS · \(model.unsupportedReason(feature))", "not supported on this iOS · \(model.unsupportedReason(feature))"),
                          symbol: "antenna.radiowaves.left.and.right", info: info, dimmed: !supported) {
                 if activeCarrier != nil {
                     activePill(L("включено","enabled"))
@@ -273,7 +273,7 @@ struct StatusBarSectionView: View {
         return TweakItemRow(title: L("Тип сети (4G / LTE / 5G)","Network type (4G / LTE / 5G)"),
                             subtitle: supported
                                 ? L("Подпись типа сети в статус-баре. Скорость интернета не меняется.","Network type label in the status bar. Internet speed is unchanged.")
-                                : "не поддерживается на этой iOS · \(model.unsupportedReason(feature))",
+                                : L("не поддерживается на этой iOS · \(model.unsupportedReason(feature))", "not supported on this iOS · \(model.unsupportedReason(feature))"),
                             symbol: "network", info: info, dimmed: !supported) {
             if supported {
                 HStack(spacing: 6) {
@@ -317,7 +317,7 @@ struct StatusBarSectionView: View {
         let info = TweakCatalog.statusBarFeatureInfo(feature, iosMajor: model.iosMajor)
         let supported = model.isSupported(feature)
         return TweakItemRow(title: title,
-                            subtitle: supported ? subtitle : "не поддерживается на этой iOS · \(model.unsupportedReason(feature))",
+                            subtitle: supported ? subtitle : L("не поддерживается на этой iOS · \(model.unsupportedReason(feature))", "not supported on this iOS · \(model.unsupportedReason(feature))"),
                             symbol: symbol, info: info, dimmed: !supported) {
             if supported {
                 Toggle("", isOn: isOn)
@@ -335,7 +335,7 @@ struct StatusBarSectionView: View {
                                 symbol: String) -> some View {
         let info = TweakCatalog.statusBarFeatureInfo(feature, iosMajor: model.iosMajor)
         return TweakItemRow(title: title,
-                            subtitle: "не поддерживается на этой iOS · \(model.unsupportedReason(feature))",
+                            subtitle: L("не поддерживается на этой iOS · \(model.unsupportedReason(feature))", "not supported on this iOS · \(model.unsupportedReason(feature))"),
                             symbol: symbol, info: info, dimmed: true) {
             unsupportedPill
         }
