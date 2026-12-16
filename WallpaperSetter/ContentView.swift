@@ -1,3 +1,6 @@
+import SwiftUI
+import UIKit
+
 struct ContentView: View {
 @Environment(\.accessibilityReduceMotion) var reduceMotion
 @Environment(\.colorScheme) var colorScheme
