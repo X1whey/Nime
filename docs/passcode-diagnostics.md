@@ -54,7 +54,7 @@ Selectable routes: a single hotd0g route. `accessibleCache` tries these variants
 6. `symlink-bookmark` — a symlink in the app container to the cache, granted as a normal bookmark.
 7. `mobile-documents-library-route` — Mobile Documents grant kept alive, then Library and target.
 
-Each attempt writes `stage=variant-<name> inode=... source=... resolved=... tokenClass=... writable=... entries=... errno=... granted=...`.
+Each attempt writes `stage=variant-<name> inode=... inodeSource=... resolved=... tokenClass=... writable=... entries=... errno=... granted=...`.
 
 ## File names
 
