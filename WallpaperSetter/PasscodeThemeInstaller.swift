@@ -56,16 +56,7 @@ final class PasscodeThemeInstaller {
     private let fileManager = FileManager.default
     private static let supportedVersions = ["10", "9", "8"]
 
-    static let libraryRouteMobileDocuments = "/private/var/mobile/Library/Mobile Documents"
-    static let libraryRouteLibrary = "/private/var/mobile/Library"
     static let passcodeCacheRoot = "/private/var/mobile/Library/Caches"
-
-    /// Fixed step order of the SwissKnife route, independent of the device.
-    static func libraryRouteSteps(version: String) -> [String]? {
-        guard supportedVersions.contains(version) else { return nil }
-        return [libraryRouteMobileDocuments, libraryRouteLibrary,
-                "\(passcodeCacheRoot)/TelephonyUI-\(version)"]
-    }
 
     private let maxPNGBytes = 2 * 1024 * 1024
     private let maxDimension: UInt32 = 2048
@@ -316,6 +307,7 @@ final class PasscodeThemeInstaller {
             for name in manifest.touchedNames {
                 let target = cache.appendingPathComponent(name, isDirectory: false)
                 if let original = originals[name] {
+                    let original = originals[name]!
                     try original.write(to: target, options: .atomic)
                     guard try Data(contentsOf: target) == original else {
                         throw ThemeError.failed("не удалось проверить восстановление \(name)")
@@ -368,12 +360,6 @@ final class PasscodeThemeInstaller {
             }
     }
 
-    /// Container paths from an inode sweep that look like an App Group container.
-    static func appGroupContainerPaths(in sweep: [[String: Any]]) -> [String] {
-        sweep.compactMap { $0["path"] as? String }
-            .filter { $0.localizedCaseInsensitiveContains("appgroup") || $0.localizedCaseInsensitiveContains("AppGroup") }
-    }
-
     /// Returns TelephonyUI-* folder names found in a Caches listing.
     static func telephonyUICacheFolders(in entries: [String]) -> [String] {
         entries.filter { $0.range(of: "^TelephonyUI-[0-9]+$", options: .regularExpression) != nil }
@@ -391,16 +377,6 @@ final class PasscodeThemeInstaller {
         }
         guard let highest = versions.max() else { return nil }
         return "TelephonyUI-\(highest)"
-    }
-
-    /// Creates the target TelephonyUI directory after a successful grant if needed.
-    static func ensureTelephonyUIDirectory(at url: URL, fileManager: FileManager = .default) -> Bool {
-        do {
-            try fileManager.createDirectory(at: url, withIntermediateDirectories: true)
-            return fileManager.fileExists(atPath: url.path)
-        } catch {
-            return false
-        }
     }
 
     private func accessibleCache(matching version: String) throws -> (URL, GrantOutcome) {
