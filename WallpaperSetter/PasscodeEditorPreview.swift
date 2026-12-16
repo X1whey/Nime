@@ -277,7 +277,7 @@ private struct LayerTransformOverlay: View {
             .highPriorityGesture(rotateGesture)
         }
         .frame(width: size.width, height: size.height)
-        .rotationEffect(.degrees(editor.selectedLayer?.rotation ?? 0))
+        .rotationEffect(.degrees(Double(editor.selectedLayer?.rotation ?? 0)))
         .position(center)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(L("Рамка выбранного слоя", "Selected layer frame"))
