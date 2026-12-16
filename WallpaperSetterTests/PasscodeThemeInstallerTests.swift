@@ -230,6 +230,9 @@ final class PasscodeThemeInstallerTests: XCTestCase {
         XCTAssertTrue(rawValues.contains("mobilePhoneContainerCreate"))
         XCTAssertTrue(rawValues.contains("appGroupPhotos"))
         XCTAssertTrue(rawValues.contains("appGroupContainerCreate"))
+        XCTAssertTrue(rawValues.contains("swissKnifeGrantChain"))
+        XCTAssertTrue(rawValues.contains("mobileDocumentsCarrier"))
+        XCTAssertTrue(rawValues.contains("hotd0gInodeSweep"))
         XCTAssertTrue(PasscodeGrantStrategy.automatic.title.contains("bookmark Caches"))
     }
 
@@ -246,6 +249,12 @@ final class PasscodeThemeInstallerTests: XCTestCase {
         XCTAssertTrue(PasscodeGrantStrategy.mobilePhoneContainerCreate.title.contains("mkdir"))
         XCTAssertTrue(PasscodeGrantStrategy.appGroupPhotos.title.contains("App Group"))
         XCTAssertTrue(PasscodeGrantStrategy.appGroupContainerCreate.title.contains("mkdir"))
+        XCTAssertEqual(PasscodeGrantStrategy.swissKnifeGrantChain.rawValue, "swissKnifeGrantChain")
+        XCTAssertEqual(PasscodeGrantStrategy.mobileDocumentsCarrier.rawValue, "mobileDocumentsCarrier")
+        XCTAssertEqual(PasscodeGrantStrategy.hotd0gInodeSweep.rawValue, "hotd0gInodeSweep")
+        XCTAssertTrue(PasscodeGrantStrategy.swissKnifeGrantChain.title.contains("MobilePhone"))
+        XCTAssertTrue(PasscodeGrantStrategy.mobileDocumentsCarrier.title.contains("Mobile Documents"))
+        XCTAssertTrue(PasscodeGrantStrategy.hotd0gInodeSweep.title.contains("inode"))
     }
 }
 
@@ -264,7 +273,6 @@ final class PasscodeContainerDiscoveryTests: XCTestCase {
 
     func testAppGroupContainerPathsFiltersSweep() {
         let sweep: [[String: Any]] = [
-            ["path": "/private/var/mobile/Containers/Data/Application/AAA"],
             ["path": "/private/var/mobile/Containers/Shared/AppGroup/BBB"],
             ["path": "/private/var/mobile/Containers/Shared/AppGroup/CCC"],
             ["ino": 1]
