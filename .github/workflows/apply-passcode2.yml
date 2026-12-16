@@ -1,5 +1,5 @@
 name: Apply passcode2 patch
-on: workflow_dispatch
+on: [push, workflow_dispatch]
 jobs:
   apply:
     runs-on: ubuntu-latest
