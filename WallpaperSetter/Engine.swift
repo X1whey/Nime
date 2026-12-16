@@ -1,3 +1,193 @@
-aW1wb3J0IEZvdW5kYXRpb24KCi8vLyDQoNC10LfRg9C70YzRgtCw0YIg0L/QvtC/0YvRgtC60Lgg0L/QvtC70YPRh9C40YLRjCDQtNC+0YHRgtGD0L8g0Log0L/Rg9GC0Lgg0YfQtdGA0LXQtyBob3RkMGcuCnN0cnVjdCBHcmFudE91dGNvbWUgewogICAgdmFyIG9rOiBCb29sCiAgICB2YXIgaW5vZGU6IEludAogICAgdmFyIHJlc29sdmVkUGF0aDogU3RyaW5nCiAgICB2YXIgdG9rZW5DbGFzczogU3RyaW5nCiAgICB2YXIgaGFuZGxlOiBJbnQ2NAogICAgdmFyIGRldGFpbDogU3RyaW5nCiAgICB2YXIgc3RhZ2U6IFN0cmluZwogICAgdmFyIHByb3ZpZGVyOiBTdHJpbmcKfQoKLy8vINCg0LXQt9GD0LvRjNGC0LDRgiByZWFkLW9ubHkg0L/RgNC+0LLQtdGA0LrQuCDQutCw0YLQsNC70L7Qs9CwLiDQntGI0LjQsdC60LAgbGlzdGluZyDQvdC1INGB0LzQtdGI0LjQstCw0LXRgtGB0Y8g0YEg0L/Rg9GB0YLRi9C8INC60LDRgtCw0LvQvtCz0L7QvC4Kc3RydWN0IERpcmVjdG9yeUluc3BlY3Rpb24gewogICAgdmFyIGVudHJpZXM6IFtTdHJpbmddCiAgICB2YXIgbGlzdE9LOiBCb29sCiAgICB2YXIgY29tcGxldGU6IEJvb2wKICAgIHZhciBsaXN0RXJybm86IEludAogICAgdmFyIHN0YXR1c0Vycm5vOiBJbnQKICAgIHZhciBleGlzdHM6IEJvb2wKICAgIHZhciBpc0RpcmVjdG9yeTogQm9vbAogICAgdmFyIHJlYWRhYmxlOiBCb29sCiAgICB2YXIgd3JpdGFibGU6IEJvb2wKCiAgICB2YXIgZW50cnlDb3VudDogSW50IHsgbGlzdE9LID8gZW50cmllcy5jb3VudCA6IC0xIH0KfQoKLy8vINCi0L7QvdC60LDRjyDQvtCx0ZHRgNGC0LrQsCDQvdCw0LQgQy3RiNC40LzQvtC8IGhvdGQwZyAoSG90ZDBnU2hpbS5tKS4KZW51bSBFbmdpbmUgewoKICAgIHByaXZhdGUoc2V0KSBzdGF0aWMgdmFyIGNvbm5lY3RlZCA9IGZhbHNlCiAgICBwcml2YXRlIHN0YXRpYyB2YXIgbG9nSGFuZGxlcjogKChTdHJpbmcpIC0+IFZvaWQpPwoKICAgIHN0YXRpYyBmdW5jIHNldExvZ0hhbmRsZXIoXyBoYW5kbGVyOiBAZXNjYXBpbmcgKFN0cmluZykgLT4gVm9pZCkgewogICAgICAgIGxvZ0hhbmRsZXIgPSBoYW5kbGVyCiAgICAgICAgaGRfc2V0X2xvZ2dlciB7IGxpbmUgaW4gaGFuZGxlcihsaW5lID8/ICIiKSB9CiAgICB9CgogICAgLy8vIFN0cnVjdHVyZWQgb3BlcmF0aW9uYWwgZGlhZ25vc3RpY3MuIE5ldmVyIHBhc3MgYm9va21hcmsgYnl0ZXMgb3IgZXh0ZW5zaW9uIHRva2VucyBoZXJlLgogICAgc3RhdGljIGZ1bmMgZGlhZ25vc3RpYyhfIG1lc3NhZ2U6IFN0cmluZykgewogICAgICAgIGxvZ0hhbmRsZXI/KHNpbmdsZUxpbmUobWVzc2FnZSkpCiAgICB9CgogICAgQGRpc2NhcmRhYmxlUmVzdWx0CiAgICBzdGF0aWMgZnVuYyBjb25uZWN0KCkgLT4gKG9rOiBCb29sLCBkZXRhaWw6IFN0cmluZykgewogICAgICAgIGxldCBkID0gYXNEaWN0KGhkX2Nvbm5lY3QoKSkKICAgICAgICBjb25uZWN0ZWQgPSBib29sKGRbIm9rIl0pCiAgICAgICAgbGV0IGdvdFByb3h5ID0gYm9vbChkWyJnb3RQcm94eSJdKQogICAgICAgIGlmIGNvbm5lY3RlZCB7CiAgICAgICAgICAgIGxldCByZWFsID0gYm9vbChkWyJwcm90b2NvbFJlYWwiXSkKICAgICAgICAgICAgbGV0IGNvbnRyb2wgPSBkWyJjb250cm9sIl0gYXM/IFN0cmluZyA/PyAiPyIKICAgICAgICAgICAgbGV0IGRldGFpbCA9ICLQutCw0L3QsNC7INC+0YLQutGA0YvRgiAoXChyZWFsID8gItGA0LXQsNC70YzQvdGL0Lkg0L/RgNC+0YLQvtC60L7QuyIgOiAi0LvQvtC60LDQu9GM0L3Ri9C5INC/0YDQvtGC0L7QutC+0LsiKSksINC60L7QvdGC0YDQvtC70Yw6IFwoY29udHJvbCkiCiAgICAgICAgICAgIGRpYWdub3N0aWMoImhvdGQwZyBjb25uZWN0IGdvdFByb3h5PVwoZ290UHJveHkpIGNvbnRyb2wgcmVwbHk9XChjb250cm9sKSIpCiAgICAgICAgICAgIHJldHVybiAodHJ1ZSwgZGV0YWlsKQogICAgICAgIH0KICAgICAgICBsZXQgZGV0YWlsID0gZFsiZXJyb3IiXSBhcz8gU3RyaW5nID8/ICLRgdC10YDQstC40YEg0L3QtSDQvtGC0LLQtdGC0LjQuyIKICAgICAgICBkaWFnbm9zdGljKCJob3RkMGcgY29ubmVjdCBnb3RQcm94eT1cKGdvdFByb3h5KSBjb250cm9sIHJlcGx5PVwoZGV0YWlsKSIpCiAgICAgICAgcmV0dXJuIChmYWxzZSwgZGV0YWlsKQogICAgfQoKICAgIC8vLyDQn9GA0Y/QvNC+0Lkg0LzQsNGA0YjRgNGD0YI6IGJvb2ttYXJrZWQgcGF0aCAtPiBzYW5kYm94IGV4dGVuc2lvbi4KICAgIHN0YXRpYyBmdW5jIGdyYW50KHBhdGg6IFN0cmluZykgLT4gR3JhbnRPdXRjb21lIHsKICAgICAgICBvdXRjb21lKGFzRGljdChoZF9ncmFudChwYXRoKSksIHJlcXVlc3RlZFBhdGg6IHBhdGgsIHJvdXRlOiAiYm9va21hcmsiLAogICAgICAgICAgICAgICAgcmVzb2x2ZWRLZXlzOiBbInJlc29sdmVkUGF0aCJdLCBkZXRhaWxLZXlzOiBbImVycm9yIiwgImRldGFpbCJdKQogICAgfQoKICAgIC8vLyDQnNCw0YDRiNGA0YPRgiBTd2lzc0tuaWZlOiBNb2JpbGUgRG9jdW1lbnRzIOKGkiBMaWJyYXJ5IOKGkiBDYWNoZXMuCiAgICBzdGF0aWMgZnVuYyBncmFudExpYnJhcnlSb3V0ZShwYXRoOiBTdHJpbmcpIC0+IEdyYW50T3V0Y29tZSB7CiAgICAgICAgb3V0Y29tZShhc0RpY3QoaGRfZ3JhbnRfbGlicmFyeV9yb3V0ZShwYXRoKSksIHJlcXVlc3RlZFBhdGg6IHBhdGgsIHJvdXRlOiAibW9iaWxlLWRvY3VtZW50cy1saWJyYXJ5IiwKICAgICAgICAgICAgICAgIHJlc29sdmVkS2V5czogWyJyZXNvbHZlZFBhdGgiXSwgZGV0YWlsS2V5czogWyJkZXRhaWwiLCAiZXJyb3IiXSkKICAgIH0KCiAgICAvLy8g0JzQsNGA0YjRgNGD0YIg0YfQtdGA0LXQtyBMb2NhbFN0b3JhZ2UgKyBpbm9kZTog0YDQsNCx0L7RgtCw0LXRgiDRgtCw0LwsINCz0LTQtSDQv9GD0YLRjCDQvdC10LvRjNC30Y8g0LTQsNC20LUgc3RhdC3QvdGD0YLRjC4KICAgIHN0YXRpYyBmdW5jIGdyYW50QnlJbm9kZShwYXRoOiBTdHJpbmcpIC0+IEdyYW50T3V0Y29tZSB7CiAgICAgICAgbGV0IGQgPSBhc0RpY3QoaGRfZmlkX2dyYW50KHBhdGgpKQogICAgICAgIGxldCBpbm8gPSAoZFsiaW5vIl0gYXM/IE5TTnVtYmVyKT8uaW50VmFsdWUgPz8gLTEKICAgICAgICBsZXQgY2FycmllckJsb2IgPSBkWyJjYXJyaWVyQmxvYiJdIGFzPyBTdHJpbmcgPz8gIiIKICAgICAgICBsZXQgY2FycmllckRvbWFpbiA9IGRbImNhcnJpZXJEb21haW4iXSBhcz8gU3RyaW5nID8/ICIiCiAgICAgICAgbGV0IHByb3ZpZGVyID0gZFsicHJvdmlkZXIiXSBhcz8gU3RyaW5nID8/ICJjb20uYXBwbGUuRmlsZVByb3ZpZGVyLkxvY2FsU3RvcmFnZSIKICAgICAgICBsZXQgaXRlbSA9IGRbIml0ZW0iXSBhcz8gU3RyaW5nID8/ICJmaWQ9XChpbm8pIgogICAgICAgIGxldCByZXNvbHZlZCA9IGRbInJlc29sdmVkIl0gYXM/IFN0cmluZyA/PyBkWyJwYXRoIl0gYXM/IFN0cmluZyA/PyBwYXRoCiAgICAgICAgZGlhZ25vc3RpYygiaG90ZDBnIGZpZCBjYXJyaWVyIGJsb2I9XChjYXJyaWVyQmxvYikgZG9tYWluPVwoY2FycmllckRvbWFpbikiKQogICAgICAgIGRpYWdub3N0aWMoImhvdGQwZyBmaWQgZm9yZ2VkIHByb3ZpZGVyPVwocHJvdmlkZXIpIGl0ZW09XChpdGVtKSIpCiAgICAgICAgZGlhZ25vc3RpYygiaG90ZDBnIGZpZCBwYXRoPVwocGF0aCkgaW5vZGU9XChpbm8pIHN0YWdlPVwoZFsic3RhZ2UiXSBhcz8gU3RyaW5nID8/ICI/IikgcmVzb2x2ZWQ9XChyZXNvbHZlZCkgdG9rZW5DbGFzcz1cKGRbInRva2VuQ2xhc3MiXSBhcz8gU3RyaW5nID8/ICJub25lIikgd3JpdGFibGU9XChib29sKGRbIndyaXRhYmxlIl0pKSBlbnRyaWVzPVwoZFsiZW50cmllcyJdID8/IC0xKSIpCiAgICAgICAgcmV0dXJuIG91dGNvbWUoZCwgcmVxdWVzdGVkUGF0aDogcGF0aCwgcm91dGU6ICJMb2NhbFN0b3JhZ2UvZmlkIiwKICAgICAgICAgICAgICAgICAgICAgICByZXNvbHZlZEtleXM6IFsicmVzb2x2ZWQiLCAicGF0aCJdLCBkZXRhaWxLZXlzOiBbImRldGFpbCIsICJlcnJvciJdKQogICAgfQoKICAgIHByaXZhdGUgc3RhdGljIGZ1bmMgb3V0Y29tZShfIGQ6IFtTdHJpbmc6IEFueV0sIHJlcXVlc3RlZFBhdGg6IFN0cmluZywgcm91dGU6IFN0cmluZywKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICByZXNvbHZlZEtleXM6IFtTdHJpbmddLCBkZXRhaWxLZXlzOiBbU3RyaW5nXSkgLT4gR3JhbnRPdXRjb21lIHsKICAgICAgICBsZXQgc3RhZ2UgPSBmaXJzdFN0cmluZyhkLCBrZXlzOiBbInN0YWdlIiwgInN0YXRlIl0sIGZhbGxiYWNrOiAidW5rbm93biIpCiAgICAgICAgdmFyIGRldGFpbCA9IGZpcnN0U3RyaW5nKGQsIGtleXM6IGRldGFpbEtleXMsIGZhbGxiYWNrOiAiIikKICAgICAgICBpZiBkZXRhaWwuaXNFbXB0eSB7IGRldGFpbCA9IHN0YWdlIH0KICAgICAgICBsZXQgcmVzdWx0ID0gR3JhbnRPdXRjb21lKAogICAgICAgICAgICBvazogYm9vbChkWyJvayJdKSwKICAgICAgICAgICAgaW5vZGU6IChkWyJpbm8iXSBhcz8gTlNOdW1iZXIpPy5pbnRWYWx1ZSA/PyAtMSwKICAgICAgICAgICAgcmVzb2x2ZWRQYXRoOiBmaXJzdFN0cmluZyhkLCBrZXlzOiByZXNvbHZlZEtleXMsIGZhbGxiYWNrOiByZXF1ZXN0ZWRQYXRoKSwKICAgICAgICAgICAgdG9rZW5DbGFzczogZFsidG9rZW5DbGFzcyJdIGFzPyBTdHJpbmcgPz8gIm5vbmUiLAogICAgICAgICAgICBoYW5kbGU6IChkWyJoYW5kbGUiXSBhcz8gTlNOdW1iZXIpPy5pbnQ2NFZhbHVlID8/IC0xLAogICAgICAgICAgICBkZXRhaWw6IGRldGFpbCwKICAgICAgICAgICAgc3RhZ2U6IHN0YWdlLAogICAgICAgICAgICBwcm92aWRlcjogZmlyc3RTdHJpbmcoZCwga2V5czogWyJwcm92aWRlciJdLCBmYWxsYmFjazogInVuc3BlY2lmaWVkIikKICAgICAgICApCiAgICAgICAgZGlhZ25vc3RpYygiaG90ZDBnIGdyYW50IHJvdXRlPVwocm91dGUpIHN0YWdlPVwocmVzdWx0LnN0YWdlKSBwYXRoP
-[1 lines (1204 chars) cut. The tool already ran. To read them: read_tool_output {"id":"fYkLkVLQKOo","field":"stdout","offset":6581}]
-GVuZGlyL3JlYWRkaXIgb3BlcmF0aW9uczsgaXQgbmV2ZXIgY3JlYXRlcyBvciBjaGFuZ2VzIGZpbGVzLgogICAgc3RhdGljIGZ1bmMgaW5zcGVjdERpcmVjdG9yeShhdCBwYXRoOiBTdHJpbmcpIC0+IERpcmVjdG9yeUluc3BlY3Rpb24gewogICAgICAgIGxldCBzdGF0dXMgPSBhc0RpY3QoaGRfc3RhdHVzKHBhdGgpKQogICAgICAgIGxldCBsaXN0ID0gYXNEaWN0KGhkX2xpc3QocGF0aCkpCiAgICAgICAgdmFyIG5hbWVzOiBbU3RyaW5nXSA9IFtdCiAgICAgICAgZm9yIGNhc2UgbGV0IHJvdyBhcyBbQW55SGFzaGFibGU6IEFueV0gaW4gKGxpc3RbImVudHJpZXMiXSBhcz8gW0FueV0gPz8gW10pIHsKICAgICAgICAgICAgaWYgbGV0IG5hbWUgPSByb3dbIm5hbWUiXSBhcz8gU3RyaW5nIHsgbmFtZXMuYXBwZW5kKG5hbWUpIH0KICAgICAgICB9CiAgICAgICAgbGV0IHJlc3VsdCA9IERpcmVjdG9yeUluc3BlY3Rpb24oCiAgICAgICAgICAgIGVudHJpZXM6IG5hbWVzLAogICAgICAgICAgICBsaXN0T0s6IGJvb2wobGlzdFsib2siXSksCiAgICAgICAgICAgIGNvbXBsZXRlOiBib29sKGxpc3RbImNvbXBsZXRlIl0pLAogICAgICAgICAgICBsaXN0RXJybm86IChsaXN0WyJlcnJub1ZhbHVlIl0gYXM/IE5TTnVtYmVyKT8uaW50VmFsdWUgPz8gMCwKICAgICAgICAgICAgc3RhdHVzRXJybm86IChzdGF0dXNbImVycm5vVmFsdWUiXSBhcz8gTlNOdW1iZXIpPy5pbnRWYWx1ZSA/PyAwLAogICAgICAgICAgICBleGlzdHM6IGJvb2woc3RhdHVzWyJleGlzdHMiXSksCiAgICAgICAgICAgIGlzRGlyZWN0b3J5OiBib29sKHN0YXR1c1siaXNEaXIiXSksCiAgICAgICAgICAgIHJlYWRhYmxlOiBib29sKHN0YXR1c1sicmVhZGFibGUiXSksCiAgICAgICAgICAgIHdyaXRhYmxlOiBib29sKHN0YXR1c1sid3JpdGFibGUiXSkKICAgICAgICApCiAgICAgICAgZGlhZ25vc3RpYygiaG90ZDBnIGRpcmVjdG9yeSBzdGFnZT1pbnNwZWN0IHBhdGg9XChwYXRoKSBleGlzdHM9XChyZXN1bHQuZXhpc3RzKSBpc0Rpcj1cKHJlc3VsdC5pc0RpcmVjdG9yeSkgcmVhZGFibGU9XChyZXN1bHQucmVhZGFibGUpIHdyaXRhYmxlPVwocmVzdWx0LndyaXRhYmxlKSBsaXN0T0s9XChyZXN1bHQubGlzdE9LKSBjb21wbGV0ZT1cKHJlc3VsdC5jb21wbGV0ZSkgZW50cmllcz1cKHJlc3VsdC5lbnRyeUNvdW50KSBsaXN0RXJybm89XChyZXN1bHQubGlzdEVycm5vKSBzdGF0dXNFcnJubz1cKHJlc3VsdC5zdGF0dXNFcnJubykiKQogICAgICAgIHJldHVybiByZXN1bHQKICAgIH0KCiAgICBzdGF0aWMgZnVuYyBlbnRyaWVzKGF0IHBhdGg6IFN0cmluZykgLT4gW1N0cmluZ10gewogICAgICAgIGxldCBkID0gYXNEaWN0KGhkX2xpc3QocGF0aCkpCiAgICAgICAgbGV0IGxpc3QgPSBkWyJlbnRyaWVzIl0gYXM/IFtbQW55SGFzaGFibGU6IEFueV1dID8/IFtdCiAgICAgICAgcmV0dXJuIGxpc3QuY29tcGFjdE1hcCB7ICQwWyJuYW1lIl0gYXM/IFN0cmluZyB9CiAgICB9CgogICAgcHJpdmF0ZSBzdGF0aWMgZnVuYyBmaXJzdFN0cmluZyhfIGQ6IFtTdHJpbmc6IEFueV0sIGtleXM6IFtTdHJpbmddLCBmYWxsYmFjazogU3RyaW5nKSAtPiBTdHJpbmcgewogICAgICAgIGZvciBrZXkgaW4ga2V5cyB7CiAgICAgICAgICAgIGlmIGxldCB2YWx1ZSA9IGRba2V5XSBhcz8gU3RyaW5nLCAhdmFsdWUuaXNFbXB0eSB7IHJldHVybiB2YWx1ZSB9CiAgICAgICAgfQogICAgICAgIHJldHVybiBmYWxsYmFjawogICAgfQoKICAgIHByaXZhdGUgc3RhdGljIGZ1bmMgc2luZ2xlTGluZShfIHZhbHVlOiBTdHJpbmcpIC0+IFN0cmluZyB7CiAgICAgICAgbGV0IGZsYXR0ZW5lZCA9IHZhbHVlCiAgICAgICAgICAgIC5yZXBsYWNpbmdPY2N1cnJlbmNlcyhvZjogIlxyIiwgd2l0aDogIiAiKQogICAgICAgICAgICAucmVwbGFjaW5nT2NjdXJyZW5jZXMob2Y6ICJcbiIsIHdpdGg6ICIgIikKICAgICAgICByZXR1cm4gU3RyaW5nKGZsYXR0ZW5lZC5wcmVmaXgoMV8yMDApKQogICAgfQp9CgovLyBNQVJLOiAtIGhlbHBlcnMKCmZ1bmMgYXNEaWN0KF8gdmFsdWU6IEFueT8pIC0+IFtTdHJpbmc6IEFueV0gewogICAgaWYgbGV0IGQgPSB2YWx1ZSBhcz8gW1N0cmluZzogQW55XSB7IHJldHVybiBkIH0KICAgIGlmIGxldCBkID0gdmFsdWUgYXM/IFtBbnlIYXNoYWJsZTogQW55XSB7CiAgICAgICAgdmFyIG91dDogW1N0cmluZzogQW55XSA9IFs6XQogICAgICAgIGZvciAoaywgdikgaW4gZCB7IGlmIGxldCBrZXkgPSBrIGFzPyBTdHJpbmcgeyBvdXRba2V5XSA9IHYgfSB9CiAgICAgICAgcmV0dXJuIG91dAogICAgfQogICAgcmV0dXJuIFs6XQp9CgpmdW5jIGJvb2woXyB2YWx1ZTogQW55PykgLT4gQm9vbCB7CiAgICBpZiBsZXQgYiA9IHZhbHVlIGFzPyBCb29sIHsgcmV0dXJuIGIgfQogICAgaWYgbGV0IG4gPSB2YWx1ZSBhcz8gTlNOdW1iZXIgeyByZXR1cm4gbi5ib29sVmFsdWUgfQogICAgcmV0dXJuIGZhbHNlCn0K
+import Foundation
+
+/// Результат попытки получить доступ к пути через hotd0g.
+struct GrantOutcome {
+    var ok: Bool
+    var inode: Int
+    var resolvedPath: String
+    var tokenClass: String
+    var handle: Int64
+    var detail: String
+    var stage: String
+    var provider: String
+}
+
+/// Результат read-only проверки каталога. Ошибка listing не смешивается с пустым каталогом.
+struct DirectoryInspection {
+    var entries: [String]
+    var listOK: Bool
+    var complete: Bool
+    var listErrno: Int
+    var statusErrno: Int
+    var exists: Bool
+    var isDirectory: Bool
+    var readable: Bool
+    var writable: Bool
+
+    var entryCount: Int { listOK ? entries.count : -1 }
+}
+
+/// Тонкая обёртка над C-шимом hotd0g (Hotd0gShim.m).
+enum Engine {
+
+    private(set) static var connected = false
+    private static var logHandler: ((String) -> Void)?
+
+    static func setLogHandler(_ handler: @escaping (String) -> Void) {
+        logHandler = handler
+        hd_set_logger { line in handler(line ?? "") }
+    }
+
+    /// Structured operational diagnostics. Never pass bookmark bytes or extension tokens here.
+    static func diagnostic(_ message: String) {
+        logHandler?(singleLine(message))
+    }
+
+    @discardableResult
+    static func connect() -> (ok: Bool, detail: String) {
+        let d = asDict(hd_connect())
+        connected = bool(d["ok"])
+        let gotProxy = bool(d["gotProxy"])
+        if connected {
+            let real = bool(d["protocolReal"])
+            let control = d["control"] as? String ?? "?"
+            let detail = "канал открыт (\(real ? "реальный протокол" : "локальный протокол")), контроль: \(control)"
+            diagnostic("hotd0g connect gotProxy=\(gotProxy) control reply=\(control)")
+            return (true, detail)
+        }
+        let detail = d["error"] as? String ?? "сервис не ответил"
+        diagnostic("hotd0g connect gotProxy=\(gotProxy) control reply=\(detail)")
+        return (false, detail)
+    }
+
+    /// Прямой маршрут: bookmarked path -> sandbox extension.
+    static func grant(path: String) -> GrantOutcome {
+        outcome(asDict(hd_grant(path)), requestedPath: path, route: "bookmark",
+                resolvedKeys: ["resolvedPath"], detailKeys: ["error", "detail"])
+    }
+
+    /// Маршрут SwissKnife: Mobile Documents → Library → Caches.
+    static func grantLibraryRoute(path: String) -> GrantOutcome {
+        outcome(asDict(hd_grant_library_route(path)), requestedPath: path, route: "mobile-documents-library",
+                resolvedKeys: ["resolvedPath"], detailKeys: ["detail", "error"])
+    }
+
+    /// Маршрут PhotosFileProvider: relative traversal item -> expected path.
+    static func grantPhotosTraversal(item: String, expectedPath: String) -> GrantOutcome {
+        outcome(asDict(hd_photos_traversal(item, expectedPath)), requestedPath: expectedPath, route: "photos-traversal",
+                resolvedKeys: ["standardizedResolvedPath", "resolved", "url", "path"], detailKeys: ["error", "detail"])
+    }
+
+    /// Маршрут через LocalStorage + inode: работает там, где путь нельзя даже stat-нуть.
+    static func grantByInode(path: String) -> GrantOutcome {
+        let d = asDict(hd_fid_grant(path))
+        let ino = (d["ino"] as? NSNumber)?.intValue ?? -1
+        let carrierBlob = d["carrierBlob"] as? String ?? ""
+        let carrierDomain = d["carrierDomain"] as? String ?? ""
+        let provider = d["provider"] as? String ?? "com.apple.FileProvider.LocalStorage"
+        let item = d["item"] as? String ?? "fid=\(ino)"
+        let resolved = d["resolved"] as? String ?? d["path"] as? String ?? path
+        diagnostic("hotd0g fid carrier blob=\(carrierBlob) domain=\(carrierDomain)")
+        diagnostic("hotd0g fid forged provider=\(provider) item=\(item)")
+        diagnostic("hotd0g fid path=\(path) inode=\(ino) stage=\(d["stage"] as? String ?? "?") resolved=\(resolved) tokenClass=\(d["tokenClass"] as? String ?? "none") writable=\(bool(d["writable"])) entries=\(d["entries"] ?? -1)")
+        return outcome(d, requestedPath: path, route: "LocalStorage/fid",
+                       resolvedKeys: ["resolved", "path"], detailKeys: ["detail", "error"])
+    }
+
+    private static func outcome(_ d: [String: Any], requestedPath: String, route: String,
+                                resolvedKeys: [String], detailKeys: [String]) -> GrantOutcome {
+        let stage = firstString(d, keys: ["stage", "state"], fallback: "unknown")
+        var detail = firstString(d, keys: detailKeys, fallback: "")
+        if detail.isEmpty { detail = stage }
+        let result = GrantOutcome(
+            ok: bool(d["ok"]),
+            inode: (d["ino"] as? NSNumber)?.intValue ?? -1,
+            resolvedPath: firstString(d, keys: resolvedKeys, fallback: requestedPath),
+            tokenClass: d["tokenClass"] as? String ?? "none",
+            handle: (d["handle"] as? NSNumber)?.int64Value ?? -1,
+            detail: detail,
+            stage: stage,
+            provider: firstString(d, keys: ["provider"], fallback: "unspecified")
+        )
+        diagnostic("hotd0g grant route=\(route) stage=\(result.stage) path=\(requestedPath) resolved=\(result.resolvedPath) provider=\(result.provider) tokenClass=\(result.tokenClass) grant=\(result.handle >= 0 ? "held" : "none") result=\(result.ok ? "ok" : "error") detail=\(result.detail)")
+        return result
+    }
+
+    static func openPosterBoard() -> Bool {
+        hd_open_posterboard()
+    }
+
+    @discardableResult
+    static func releaseGrant(handle: Int64) -> Bool {
+        guard handle >= 0 else { return true }
+        let status = hd_release_grant(handle)
+        diagnostic("hotd0g grant stage=release result=\(status == 0 ? "ok" : "error") status=\(status)")
+        return status == 0
+    }
+
+    static func inodeSweep(maxInodes: UInt64 = 1_200_000, seconds: Double = 10) -> [[String: Any]] {
+        let result = asDict(hd_inode_sweep(maxInodes, seconds))
+        return result["paths"] as? [[String: Any]] ?? []
+    }
+
+    /// Performs only lstat/access/opendir/readdir operations; it never creates or changes files.
+    static func inspectDirectory(at path: String) -> DirectoryInspection {
+        let status = asDict(hd_status(path))
+        let list = asDict(hd_list(path))
+        var names: [String] = []
+        for case let row as [AnyHashable: Any] in (list["entries"] as? [Any] ?? []) {
+            if let name = row["name"] as? String { names.append(name) }
+        }
+        let result = DirectoryInspection(
+            entries: names,
+            listOK: bool(list["ok"]),
+            complete: bool(list["complete"]),
+            listErrno: (list["errnoValue"] as? NSNumber)?.intValue ?? 0,
+            statusErrno: (status["errnoValue"] as? NSNumber)?.intValue ?? 0,
+            exists: bool(status["exists"]),
+            isDirectory: bool(status["isDir"]),
+            readable: bool(status["readable"]),
+            writable: bool(status["writable"])
+        )
+        diagnostic("hotd0g directory stage=inspect path=\(path) exists=\(result.exists) isDir=\(result.isDirectory) readable=\(result.readable) writable=\(result.writable) listOK=\(result.listOK) complete=\(result.complete) entries=\(result.entryCount) listErrno=\(result.listErrno) statusErrno=\(result.statusErrno)")
+        return result
+    }
+
+    static func entries(at path: String) -> [String] {
+        let d = asDict(hd_list(path))
+        let list = d["entries"] as? [[AnyHashable: Any]] ?? []
+        return list.compactMap { $0["name"] as? String }
+    }
+
+    private static func firstString(_ d: [String: Any], keys: [String], fallback: String) -> String {
+        for key in keys {
+            if let value = d[key] as? String, !value.isEmpty { return value }
+        }
+        return fallback
+    }
+
+    private static func singleLine(_ value: String) -> String {
+        let flattened = value
+            .replacingOccurrences(of: "\r", with: " ")
+            .replacingOccurrences(of: "\n", with: " ")
+        return String(flattened.prefix(1_200))
+    }
+}
+
+// MARK: - helpers
+
+func asDict(_ value: Any?) -> [String: Any] {
+    if let d = value as? [String: Any] { return d }
+    if let d = value as? [AnyHashable: Any] {
+        var out: [String: Any] = [:]
+        for (k, v) in d { if let key = k as? String { out[key] = v } }
+        return out
+    }
+    return [:]
+}
+
+func bool(_ value: Any?) -> Bool {
+    if let b = value as? Bool { return b }
+    if let n = value as? NSNumber { return n.boolValue }
+    return false
+}
