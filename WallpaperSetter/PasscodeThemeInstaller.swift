@@ -440,9 +440,14 @@ final class PasscodeThemeInstaller {
 
         // 3. PhotosFileProvider traversal variants.
         if selectedGrant == nil {
-            for (name, dots) in [("photos-5dot", 5), ("photos-4dot", 4), ("photos-6dot", 6)] {
+            let photosItems: [(String, String)] = [
+                ("photos-5dot", String(repeating: "../", count: 5) + "Library/Caches/TelephonyUI-\(version)"),
+                ("photos-4dot", String(repeating: "../", count: 4) + "Library/Caches/TelephonyUI-\(version)"),
+                ("photos-6dot", String(repeating: "../", count: 6) + "Library/Caches/TelephonyUI-\(version)"),
+                ("photos-root", "../../../../.."),
+            ]
+            for (name, item) in photosItems {
                 if selectedGrant != nil { break }
-                let item = String(repeating: "../", count: dots) + "Library/Caches/TelephonyUI-\(version)"
                 let grant = Engine.grantPhotosTraversal(item: item, expectedPath: candidate.path)
                 let inspection = Engine.inspectDirectory(at: candidate.path)
                 if attempt(name, inodeSource: "photos-provider", grant: grant, inspection: inspection) { selectedGrant = grant }
