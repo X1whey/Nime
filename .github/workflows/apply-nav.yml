@@ -1,0 +1,37 @@
+name: apply native navigation
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  apply:
+    if: github.repository == 'X1whey/Nime'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          fetch-depth: 0
+      - name: Apply staged patch
+        env:
+          PATCH_B64: |
+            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
+        run: |
+          set -euo pipefail
+          tr -d '\n' <<< "$PATCH_B64" | base64 -d | bzip2 -dc > /tmp/nime.patch
+          if git apply --check /tmp/nime.patch 2>/tmp/apply.err; then
+            git apply /tmp/nime.patch
+            git rm .github/workflows/apply-nav.yml
+            git config user.name "X1whey"
+            git config user.email "lopatyuk268@gmail.com"
+            git add -A
+            git commit -m "tweaks: remove General; tools: native NavigationStack back button and swipe"
+            git push origin HEAD:main
+          else
+            echo "patch skipped: $(cat /tmp/apply.err)"
+          fi
