@@ -82,6 +82,6 @@ final class RespringTests: XCTestCase {
         XCTAssertEqual(calls, 1)
         XCTAssertFalse(model.busy)
         XCTAssertFalse(model.messageIsError)
-        XCTAssertTrue(model.message?.contains("NeoSpring (WebKit)") == true, model.message ?? "nil")
+        XCTAssertTrue(model.message?.contains("NeoSpring запущен через WebKit") == true, model.message ?? "nil")
     }
 }
