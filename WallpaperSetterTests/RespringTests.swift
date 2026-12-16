@@ -4,29 +4,29 @@ import XCTest
 final class RespringTests: XCTestCase {
     func testMethodSelectionUsesFirstSuccessfulAttemptInOrder() {
         let attempts = [
-            RespringAttempt(method: .kill, ok: false, detail: "errno=1"),
-            RespringAttempt(method: .launchctl, ok: true, detail: "launchctl exit=0"),
+            RespringAttempt(method: .neoSpring, ok: false, detail: "errno=1"),
+            RespringAttempt(method: .fbsSystemService, ok: true, detail: "fbs exit=0"),
             RespringAttempt(method: .notify, ok: true, detail: "notify_post=0")
         ]
         let report = RespringReport.select(from: attempts)
         XCTAssertTrue(report.ok)
-        XCTAssertEqual(report.method, .launchctl)
-        XCTAssertEqual(report.detail, "launchctl exit=0")
+        XCTAssertEqual(report.method, .fbsSystemService)
+        XCTAssertEqual(report.detail, "fbs exit=0")
         XCTAssertEqual(report.attempts, attempts)
     }
 
     func testMethodSelectionReportsNoneWhenAllMethodsFail() {
         let attempts = [
-            RespringAttempt(method: .kill, ok: false, detail: "kill=-1 errno=1"),
-            RespringAttempt(method: .launchctl, ok: false, detail: "launchctl exit=1"),
+            RespringAttempt(method: .neoSpring, ok: false, detail: "neoSpring timeout"),
+            RespringAttempt(method: .fbsSystemService, ok: false, detail: "fbs unavailable"),
             RespringAttempt(method: .notify, ok: false, detail: "notify_post unavailable")
         ]
         let report = RespringReport.select(from: attempts)
         XCTAssertFalse(report.ok)
         XCTAssertNil(report.method)
         XCTAssertTrue(report.userMessage.contains("не найден"), report.userMessage)
-        XCTAssertTrue(report.userMessage.contains("SIGKILL / killall"), report.userMessage)
-        XCTAssertTrue(report.userMessage.contains("launchctl kickstart"), report.userMessage)
+        XCTAssertTrue(report.userMessage.contains("NeoSpring (WebKit)"), report.userMessage)
+        XCTAssertTrue(report.userMessage.contains("FBSSystemService / SBSRelaunchAction"), report.userMessage)
     }
 
     func testNotifyMessageDoesNotClaimConfirmedRestart() {
@@ -43,7 +43,7 @@ final class RespringTests: XCTestCase {
         let model = RespringModel(performer: {
             calls += 1
             return RespringReport.select(from: [
-                RespringAttempt(method: .kill, ok: true, detail: "kill=0")
+                RespringAttempt(method: .neoSpring, ok: true, detail: "neoSpring=0")
             ])
         })
 
@@ -65,7 +65,7 @@ final class RespringTests: XCTestCase {
         let model = RespringModel(performer: {
             calls += 1
             return RespringReport.select(from: [
-                RespringAttempt(method: .kill, ok: true, detail: "kill=0")
+                RespringAttempt(method: .neoSpring, ok: true, detail: "neoSpring=0")
             ])
         })
         let done = expectation(description: "respring finished")
@@ -82,6 +82,6 @@ final class RespringTests: XCTestCase {
         XCTAssertEqual(calls, 1)
         XCTAssertFalse(model.busy)
         XCTAssertFalse(model.messageIsError)
-        XCTAssertTrue(model.message?.contains("SIGKILL / killall") == true, model.message ?? "nil")
+        XCTAssertTrue(model.message?.contains("NeoSpring (WebKit)") == true, model.message ?? "nil")
     }
 }
