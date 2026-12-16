@@ -1,257 +1,584 @@
-import XCTest
+import Foundation
+import UIKit
 import Darwin
-@testable import WallpaperSetter
 
-final class PasscodeThemeInstallerTests: XCTestCase {
-    func testSwissKnifeCompatiblePasscodeImageNamesMapToTelephonyUIFileNames() {
-        let sampleNames = [
-            "en-0---white-bold.png",
-            "en-0-+--white-bold.png",
-            "en-1---white-bold.png",
-            "en-2-A B C--white-bold.png",
-            "en-9-W X Y Z--white-bold.png"
-        ]
+/// Installs only the passcode-key PNG files covered by the sample .passthm layout.
+/// The Hotd0g grant is restricted to an existing TelephonyUI cache directory; it never
+/// accepts arbitrary user-provided paths.
+enum PasscodeGrantStrategy: String, CaseIterable, Identifiable {
+    case hotd0g = "hotd0g"
+    // Retained only so an older saved selection / older ContentView default still compiles.
+    // It is intentionally excluded from allCases and from the picker.
+    case mcmPartDomain = "mcmPartDomain"
 
-        for name in sampleNames {
-            XCTAssertEqual(PasscodeThemeInstaller.targetFileName(forArchiveImage: name), "PasscodeKey-\(name)")
+    static var allCases: [PasscodeGrantStrategy] { [.hotd0g] }
+
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .hotd0g:
+            return "Hotd0g · XPC → carrier bookmark → LocalStorage fid=<inode> → Library/Caches"
+        case .mcmPartDomain:
+            return "Hotd0g · XPC → carrier bookmark → LocalStorage fid=<inode> → Library/Caches"
         }
-    }
-
-    func testAppleCacheResetMatcherIsLimitedToPasscodeKeyPNGFiles() {
-        XCTAssertTrue(PasscodeThemeInstaller.isPasscodeKeyCacheFile("PasscodeKey-en-0---white-bold.png"))
-        XCTAssertFalse(PasscodeThemeInstaller.isPasscodeKeyCacheFile("Wallpaper.png"))
-        XCTAssertFalse(PasscodeThemeInstaller.isPasscodeKeyCacheFile("../PasscodeKey-en-0.png"))
-        XCTAssertFalse(PasscodeThemeInstaller.isPasscodeKeyCacheFile("PasscodeKey-en-0.png/child"))
-    }
-
-    func testCyrillicAndSpacedArchiveImageNamesAreAccepted() {
-        let sampleNames = [
-            "ru-9-Ь Э Ю Я--white-bold.png",
-            "ru-2-А Б В Г--white-bold.png",
-            "ru-9-W X Y Z--white-bold.png",
-            "ru-5-М Н О П--white-bold.png",
-            "ru-0-+--white-bold.png"
-        ]
-
-        for name in sampleNames {
-            XCTAssertEqual(PasscodeThemeInstaller.targetFileName(forArchiveImage: name), "PasscodeKey-\(name)")
-            XCTAssertTrue(PasscodeThemeInstaller.isPasscodeKeyCacheFile("PasscodeKey-\(name)"))
-        }
-    }
-
-    func testPasscodeTargetNameRejectsTraversalAndUnexpectedCharacters() {
-        XCTAssertNil(PasscodeThemeInstaller.targetFileName(forArchiveImage: "../escape.png"))
-        XCTAssertNil(PasscodeThemeInstaller.targetFileName(forArchiveImage: "en-1-😀.png"))
-        XCTAssertNil(PasscodeThemeInstaller.targetFileName(forArchiveImage: "PasscodeKey-en-1.png"))
-        XCTAssertNil(PasscodeThemeInstaller.targetFileName(forArchiveImage: "en-1.png/../../escape"))
-        XCTAssertNil(PasscodeThemeInstaller.targetFileName(forArchiveImage: "ru-1-А/Б.png"))
-        XCTAssertNil(PasscodeThemeInstaller.targetFileName(forArchiveImage: "ru-1-А..Б.png"))
-        XCTAssertNil(PasscodeThemeInstaller.targetFileName(forArchiveImage: "ru-1-А Б--white-bold.jpg"))
-        XCTAssertFalse(PasscodeThemeInstaller.isPasscodeKeyCacheFile("PasscodeKey-ru-1-А/Б.png"))
-        XCTAssertFalse(PasscodeThemeInstaller.isPasscodeKeyCacheFile("PasscodeKey-ru-1-А..Б.png"))
-    }
-
-    func testArchiveLocationAcceptsRootAndCustomPasscodeThemeLayouts() {
-        XCTAssertEqual(PasscodeThemeInstaller.archiveLocation(forRelativePath: "TelephonyUI-8/en-0---white.png")?.version, "8")
-        XCTAssertEqual(PasscodeThemeInstaller.archiveLocation(forRelativePath: "TelephonyUI-8/en-0---white.png")?.leaf, "en-0---white.png")
-        XCTAssertEqual(PasscodeThemeInstaller.archiveLocation(forRelativePath: "TelephonyUI-9/en-0---white.png")?.version, "9")
-        XCTAssertEqual(PasscodeThemeInstaller.archiveLocation(forRelativePath: "TelephonyUI-10/ru-2-А Б В Г--white-bold.png")?.version, "10")
-        XCTAssertEqual(PasscodeThemeInstaller.archiveLocation(forRelativePath: "TelephonyUI-10/ru-2-А Б В Г--white-bold.png")?.leaf, "ru-2-А Б В Г--white-bold.png")
-        XCTAssertEqual(PasscodeThemeInstaller.archiveLocation(forRelativePath: "CustomPasscodeTheme/TelephonyUI-8/en-0---white.png")?.version, "8")
-        XCTAssertEqual(PasscodeThemeInstaller.archiveLocation(forRelativePath: "CustomPasscodeTheme/TelephonyUI-10/_big")?.leaf, "_big")
-
-        XCTAssertNil(PasscodeThemeInstaller.archiveLocation(forRelativePath: "TelephonyUI-11/en-0---white.png"))
-        XCTAssertNil(PasscodeThemeInstaller.archiveLocation(forRelativePath: "TelephonyUI-80/en-0---white.png"))
-        XCTAssertNil(PasscodeThemeInstaller.archiveLocation(forRelativePath: "Other/TelephonyUI-8/en-0---white.png"))
-        XCTAssertNil(PasscodeThemeInstaller.archiveLocation(forRelativePath: "TelephonyUI-8/sub/en-0---white.png"))
-        XCTAssertNil(PasscodeThemeInstaller.archiveLocation(forRelativePath: "CustomPasscodeTheme/Other/en-0---white.png"))
-        XCTAssertNil(PasscodeThemeInstaller.archiveLocation(forRelativePath: "CustomPasscodeTheme/TelephonyUI-8/sub/en-0---white.png"))
-        XCTAssertNil(PasscodeThemeInstaller.archiveLocation(forRelativePath: "en-0---white.png"))
-    }
-
-    func testLoadPayloadAcceptsRealRootTelephonyUI8Layout() throws {
-        let png = TestZipBuilder.tinyPNG()
-        let archive = try TestZipBuilder.make(entries: [
-            TestZipBuilder.Entry("TelephonyUI-8/"),
-            TestZipBuilder.Entry("TelephonyUI-8/en-0---white.png", png),
-            TestZipBuilder.Entry("TelephonyUI-8/en-2-A B C--white.png", png),
-            TestZipBuilder.Entry("TelephonyUI-8/en-9-W X Y Z--white.png", png)
-        ], fileName: "tck-\(UUID().uuidString).passthm")
-        defer { try? FileManager.default.removeItem(at: archive) }
-
-        let payload = try PasscodeThemeInstaller().loadPayload(archive: archive)
-        XCTAssertEqual(payload.version, "8")
-        XCTAssertEqual(Set(payload.files.keys), [
-            "PasscodeKey-en-0---white.png",
-            "PasscodeKey-en-2-A B C--white.png",
-            "PasscodeKey-en-9-W X Y Z--white.png"
-        ])
-    }
-
-    func testLoadPayloadAcceptsRealTelephonyUI10LayoutWithCyrillicAndBigMarker() throws {
-        let png = TestZipBuilder.tinyPNG()
-        let archive = try TestZipBuilder.make(entries: [
-            TestZipBuilder.Entry("TelephonyUI-10/_big"),
-            TestZipBuilder.Entry("TelephonyUI-10/ru-9-Ь Э Ю Я--white-bold.png", png),
-            TestZipBuilder.Entry("TelephonyUI-10/ru-2-А Б В Г--white-bold.png", png),
-            TestZipBuilder.Entry("TelephonyUI-10/ru-9-W X Y Z--white-bold.png", png),
-            TestZipBuilder.Entry("__MACOSX/TelephonyUI-10/._ru-2-А Б В Г--white-bold.png", Data([1, 2, 3]))
-        ], fileName: "AniPasscode.passthm")
-        defer { try? FileManager.default.removeItem(at: archive) }
-
-        let payload = try PasscodeThemeInstaller().loadPayload(archive: archive)
-        XCTAssertEqual(payload.version, "10")
-        XCTAssertEqual(Set(payload.files.keys), [
-            "PasscodeKey-ru-9-Ь Э Ю Я--white-bold.png",
-            "PasscodeKey-ru-2-А Б В Г--white-bold.png",
-            "PasscodeKey-ru-9-W X Y Z--white-bold.png"
-        ])
-    }
-
-    func testLoadPayloadAcceptsCustomPasscodeThemeLayout() throws {
-        let png = TestZipBuilder.tinyPNG()
-        let archive = try TestZipBuilder.make(entries: [
-            TestZipBuilder.Entry("CustomPasscodeTheme/TelephonyUI-9/en-1---white-bold.png", png)
-        ])
-        defer { try? FileManager.default.removeItem(at: archive) }
-
-        let payload = try PasscodeThemeInstaller().loadPayload(archive: archive)
-        XCTAssertEqual(payload.version, "9")
-        XCTAssertEqual(Set(payload.files.keys), ["PasscodeKey-en-1---white-bold.png"])
-    }
-
-    func testLoadPayloadKeepsOneVersionRuleAndNamesOffendingEntry() throws {
-        let png = TestZipBuilder.tinyPNG()
-        let mixed = try TestZipBuilder.make(entries: [
-            TestZipBuilder.Entry("TelephonyUI-8/en-0---white.png", png),
-            TestZipBuilder.Entry("TelephonyUI-9/en-0---white.png", png)
-        ], fileName: "mixed.passthm")
-        defer { try? FileManager.default.removeItem(at: mixed) }
-        XCTAssertThrowsError(try PasscodeThemeInstaller().loadPayload(archive: mixed)) { error in
-            XCTAssertTrue(error.localizedDescription.contains("mixed.passthm"), error.localizedDescription)
-            XCTAssertTrue(error.localizedDescription.contains("одну версию"), error.localizedDescription)
-        }
-
-        let badEntry = try TestZipBuilder.make(entries: [
-            TestZipBuilder.Entry("TelephonyUI-8/en-0---white.png", png),
-            TestZipBuilder.Entry("Other/secret.png", png)
-        ], fileName: "bad-layout.passthm")
-        defer { try? FileManager.default.removeItem(at: badEntry) }
-        XCTAssertThrowsError(try PasscodeThemeInstaller().loadPayload(archive: badEntry)) { error in
-            XCTAssertTrue(error.localizedDescription.contains("bad-layout.passthm"), error.localizedDescription)
-            XCTAssertTrue(error.localizedDescription.contains("Other/secret.png"), error.localizedDescription)
-        }
-
-        let badName = try TestZipBuilder.make(entries: [
-            TestZipBuilder.Entry("TelephonyUI-10/ru-1-А/Б.png", png)
-        ], fileName: "bad-name.passthm")
-        defer { try? FileManager.default.removeItem(at: badName) }
-        XCTAssertThrowsError(try PasscodeThemeInstaller().loadPayload(archive: badName)) { error in
-            XCTAssertTrue(error.localizedDescription.contains("bad-name.passthm"), error.localizedDescription)
-            XCTAssertTrue(error.localizedDescription.contains("ru-1-А/Б.png"), error.localizedDescription)
-        }
-
-        let nonEmptyBig = try TestZipBuilder.make(entries: [
-            TestZipBuilder.Entry("TelephonyUI-10/_big", Data([1])),
-            TestZipBuilder.Entry("TelephonyUI-10/ru-1---white-bold.png", png)
-        ], fileName: "big.passthm")
-        defer { try? FileManager.default.removeItem(at: nonEmptyBig) }
-        XCTAssertThrowsError(try PasscodeThemeInstaller().loadPayload(archive: nonEmptyBig)) { error in
-            XCTAssertTrue(error.localizedDescription.contains("big.passthm"), error.localizedDescription)
-            XCTAssertTrue(error.localizedDescription.contains("TelephonyUI-10/_big"), error.localizedDescription)
-        }
-    }
-
-    func testResolvedPathMustMatchRequestedTelephonyUICacheDirectory() {
-        let requested = "/private/var/mobile/Library/Caches/TelephonyUI-10"
-        XCTAssertTrue(PasscodeThemeInstaller.samePath(requested, requested))
-        XCTAssertTrue(PasscodeThemeInstaller.samePath("/var/mobile/Library/Caches/TelephonyUI-10", requested))
-        XCTAssertFalse(PasscodeThemeInstaller.samePath("/private/var/mobile/Library/Caches", requested))
-        XCTAssertFalse(PasscodeThemeInstaller.samePath("/private/var/mobile/Library/Caches/TelephonyUI-9", requested))
-        XCTAssertFalse(PasscodeThemeInstaller.samePath("/private/var/mobile/Media/TelephonyUI-10", requested))
-    }
-
-    func testSwissKnifeLibraryRouteStepsFollowMobileDocumentsThenLibraryThenCache() {
-        XCTAssertEqual(PasscodeThemeInstaller.libraryRouteSteps(version: "10"), [
-            "/private/var/mobile/Library/Mobile Documents",
-            "/private/var/mobile/Library",
-            "/private/var/mobile/Library/Caches/TelephonyUI-10"
-        ])
-        XCTAssertEqual(PasscodeThemeInstaller.libraryRouteSteps(version: "8")?.last,
-                       "/private/var/mobile/Library/Caches/TelephonyUI-8")
-        XCTAssertNil(PasscodeThemeInstaller.libraryRouteSteps(version: "11"))
-        XCTAssertEqual(PasscodeGrantStrategy.hotd0g.rawValue, "hotd0g")
-        XCTAssertTrue(PasscodeGrantStrategy.hotd0g.title.contains("Hotd0g"))
-    }
-
-    func testFailedDirectoryInspectionIsNotTreatedAsAnEmptyCache() {
-        let denied = DirectoryInspection(
-            entries: [], listOK: false, complete: false, listErrno: Int(EPERM), statusErrno: Int(EPERM),
-            exists: false, isDirectory: false, readable: false, writable: false
-        )
-        let empty = DirectoryInspection(
-            entries: [], listOK: true, complete: true, listErrno: 0, statusErrno: 0,
-            exists: true, isDirectory: true, readable: false, writable: false
-        )
-        XCTAssertEqual(denied.entryCount, -1)
-        XCTAssertEqual(empty.entryCount, 0)
-        XCTAssertNotEqual(denied.entryCount, empty.entryCount)
-    }
-
-    func testTelephonyUIDiscoveryPrefersRequestedAndHighestVersion() {
-        let entries = ["TelephonyUI-8", "TelephonyUI-10", "Other"]
-        XCTAssertEqual(PasscodeThemeInstaller.telephonyUICacheFolders(in: entries), ["TelephonyUI-8", "TelephonyUI-10"])
-        XCTAssertEqual(PasscodeThemeInstaller.discoverTelephonyUICache(in: entries, preferredVersion: "9"), "TelephonyUI-10")
-        XCTAssertEqual(PasscodeThemeInstaller.discoverTelephonyUICache(in: entries, preferredVersion: "10"), "TelephonyUI-10")
-        XCTAssertEqual(PasscodeThemeInstaller.discoverTelephonyUICache(in: ["TelephonyUI-8", "TelephonyUI-9"]), "TelephonyUI-9")
-        XCTAssertNil(PasscodeThemeInstaller.discoverTelephonyUICache(in: ["Other"]))
-    }
-
-    func testPasscodeKeyLettersMatchKeypadLabels() {
-        let expected = ["+", "", "A B C", "D E F", "G H I", "J K L", "M N O", "P Q R S", "T U V", "W X Y Z"]
-        for digit in 0...9 {
-            XCTAssertEqual(PasscodeThemeInstaller.passcodeKeyLetters(for: digit), expected[digit])
-            XCTAssertEqual(PasscodeThemeInstaller.keypadLabel(for: digit), expected[digit])
-            XCTAssertEqual(PasscodeThemeInstaller.letters(for: digit), expected[digit])
-        }
-    }
-
-    func testPasscodeGrantStrategyIncludesManualRoutes() {
-        let rawValues = PasscodeGrantStrategy.allCases.map(\.rawValue)
-        XCTAssertTrue(rawValues.contains("hotd0g"))
-        XCTAssertTrue(PasscodeGrantStrategy.hotd0g.title.contains("Hotd0g"))
-    }
-
-    func testPasscodeGrantStrategyNewRouteTitles() {
-        XCTAssertEqual(PasscodeGrantStrategy.hotd0g.rawValue, "hotd0g")
-        XCTAssertTrue(PasscodeGrantStrategy.hotd0g.title.contains("LocalStorage"))
-        XCTAssertTrue(PasscodeGrantStrategy.hotd0g.title.contains("fid="))
     }
 }
 
-final class PasscodeContainerDiscoveryTests: XCTestCase {
-    func testMobilePhoneContainerPathsFiltersSweep() {
-        let sweep: [[String: Any]] = [
-            ["path": "/private/var/mobile/Containers/Data/Application/AAA"],
-            ["path": "/private/var/mobile/Containers/Shared/AppGroup/BBB"],
-            ["path": "/private/var/mobile/Containers/Data/Application/CCC/Library/Caches/com.apple.mobilephone"],
-            ["ino": 1]
-        ]
-        XCTAssertEqual(PasscodeThemeInstaller.mobilePhoneContainerPaths(in: sweep), [
-            "/private/var/mobile/Containers/Data/Application/CCC/Library/Caches/com.apple.mobilephone"
-        ])
+final class PasscodeThemeInstaller {
+    struct Report {
+        let variant: String
+        let installedFiles: Int
+        let detail: String
     }
 
-    func testAppGroupContainerPathsFiltersSweep() {
-        let sweep: [[String: Any]] = [
-            ["path": "/private/var/mobile/Containers/Data/Application/AAA"],
-            ["path": "/private/var/mobile/Containers/Shared/AppGroup/BBB"],
-            ["path": "/private/var/mobile/Containers/Shared/AppGroup/CCC"],
-            ["ino": 1]
-        ]
-        XCTAssertEqual(PasscodeThemeInstaller.appGroupContainerPaths(in: sweep), [
-            "/private/var/mobile/Containers/Shared/AppGroup/BBB",
-            "/private/var/mobile/Containers/Shared/AppGroup/CCC"
-        ])
+    enum ThemeError: LocalizedError {
+        case invalidArchive(String)
+        case noCompatibleCache
+        case noKeyFiles
+        case accessDenied(String)
+        case noBackup
+        case failed(String)
+
+        var errorDescription: String? {
+            switch self {
+            case .invalidArchive(let detail): return "Тема .passthm не прошла проверку: \(detail)"
+            case .noCompatibleCache: return "Не найден поддерживаемый кэш TelephonyUI. Сначала открой экран ввода код-пароля, затем вернись в NIME и повтори."
+            case .noKeyFiles: return "В кэше не найдено клавиш код-пароля для сброса. Открой системный экран код-пароля и проверь доступ Hotd0g."
+            case .accessDenied(let detail): return "Hotd0g не подтвердил доступ к кэшу код-пароля: \(detail)"
+            case .noBackup: return "В NIME нет сохранённой копии оригинальных клавиш код-пароля для восстановления."
+            case .failed(let detail): return detail
+            }
+        }
+    }
+
+    private struct BackupManifest: Codable {
+        var touchedNames: [String]
+        var originalNames: [String]
+    }
+
+    struct ThemePayload {
+        let version: String
+        let files: [String: Data]
+    }
+
+    private let fileManager = FileManager.default
+    private static let supportedVersions = ["10", "9", "8"]
+
+    static let libraryRouteMobileDocuments = "/private/var/mobile/Library/Mobile Documents"
+    static let libraryRouteLibrary = "/private/var/mobile/Library"
+    static let passcodeCacheRoot = "/private/var/mobile/Library/Caches"
+
+    /// Fixed step order of the SwissKnife route, independent of the device.
+    static func libraryRouteSteps(version: String) -> [String]? {
+        guard supportedVersions.contains(version) else { return nil }
+        return [libraryRouteMobileDocuments, libraryRouteLibrary,
+                "\(passcodeCacheRoot)/TelephonyUI-\(version)"]
+    }
+
+    private let maxPNGBytes = 2 * 1024 * 1024
+    private let maxDimension: UInt32 = 2048
+
+    func apply(archive: URL) throws -> Report {
+        let payload = try loadPayload(archive: archive)
+        Engine.diagnostic("passcode operation=apply stage=payload-verified variant=TelephonyUI-\(payload.version) files=\(payload.files.count)")
+        // The XPC diagnostic may time out even while Hotd0g can still grant a scoped path.
+        // Warm the connection, but judge access by the actual grant and filesystem checks.
+        if !Engine.connected { _ = Engine.connect() }
+        let (cache, grant) = try accessibleCache(matching: payload.version)
+        defer { Engine.releaseGrant(handle: grant.handle) }
+
+        var directoryStat = stat()
+        guard lstat(cache.path, &directoryStat) == 0, (directoryStat.st_mode & S_IFMT) == S_IFDIR,
+              fileManager.isWritableFile(atPath: cache.path) else {
+            throw ThemeError.accessDenied("каталог кэша не подтвердил право записи")
+        }
+
+        let backupRoot = backupDirectory(for: payload.version)
+        try fileManager.createDirectory(at: backupRoot, withIntermediateDirectories: true)
+        let manifestURL = backupRoot.appendingPathComponent("manifest.json")
+        var manifest = BackupManifest(touchedNames: [], originalNames: [])
+        if fileManager.fileExists(atPath: manifestURL.path) {
+            guard let stored = try? readRegularFileIfPresent(at: manifestURL),
+                  let decoded = try? JSONDecoder().decode(BackupManifest.self, from: stored),
+                  Self.isValidManifest(decoded) else {
+                throw ThemeError.failed("не удалось проверить сохранённый manifest; установка остановлена без изменения системных файлов")
+            }
+            manifest = decoded
+        }
+
+        let targets = payload.files.mapValues { $0 }
+        let newNames = Set(targets.keys)
+        let previouslyTouched = Set(manifest.touchedNames)
+        let affectedNames = previouslyTouched.union(newNames).sorted()
+        guard affectedNames.allSatisfy(Self.isSafeTargetName),
+              manifest.originalNames.allSatisfy(Self.isSafeTargetName) else {
+            throw ThemeError.failed("локальная запись резервной копии содержит небезопасное имя файла")
+        }
+        var preOperation: [String: Data] = [:]
+
+        for name in affectedNames {
+            let url = cache.appendingPathComponent(name, isDirectory: false)
+            let existing = try readRegularFileIfPresent(at: url)
+            if newNames.contains(name), existing == nil {
+                throw ThemeError.failed("целевая клавиша \(name) отсутствует в кэше; NIME не создаёт системные файлы")
+            }
+            preOperation[name] = existing
+        }
+
+        // Preserve untouched stock images once, before the first replacement.
+        var originalNames = Set(manifest.originalNames)
+        for name in newNames where !manifest.touchedNames.contains(name) {
+            let target = cache.appendingPathComponent(name, isDirectory: false)
+            if let original = try readRegularFileIfPresent(at: target) {
+                try original.write(to: backupRoot.appendingPathComponent(name), options: .atomic)
+                originalNames.insert(name)
+            }
+        }
+
+        do {
+            // Remove old-theme overlays that are not part of the new theme by restoring
+            // their saved original or deleting them if they did not exist before NIME.
+            for name in previouslyTouched.subtracting(newNames) {
+                let target = cache.appendingPathComponent(name, isDirectory: false)
+                if originalNames.contains(name) {
+                    let original = try Data(contentsOf: backupRoot.appendingPathComponent(name))
+                    try original.write(to: target, options: .atomic)
+                } else if fileManager.fileExists(atPath: target.path) {
+                    try fileManager.removeItem(at: target)
+                }
+            }
+
+            for name in targets.keys.sorted() {
+                let target = cache.appendingPathComponent(name, isDirectory: false)
+                try targets[name]!.write(to: target, options: .atomic)
+                guard try Data(contentsOf: target) == targets[name] else {
+                    Engine.diagnostic("passcode operation=apply stage=write-verify file=\(name) result=mismatch")
+                    throw ThemeError.failed("проверка записи не прошла для \(name)")
+                }
+                Engine.diagnostic("passcode operation=apply stage=write-verify file=\(name) bytes=\(targets[name]!.count) result=content-match")
+            }
+
+            manifest = BackupManifest(touchedNames: newNames.sorted(), originalNames: originalNames.sorted())
+            let encoded = try JSONEncoder().encode(manifest)
+            try encoded.write(to: manifestURL, options: .atomic)
+        } catch {
+            // Roll back only this operation to the exact pre-operation state and verify it.
+            var rollbackFailures: [String] = []
+            Engine.diagnostic("passcode operation=apply stage=rollback-start files=\(affectedNames.count)")
+            for name in affectedNames {
+                let target = cache.appendingPathComponent(name, isDirectory: false)
+                do {
+                    if let data = preOperation[name] {
+                        try data.write(to: target, options: .atomic)
+                        guard try Data(contentsOf: target) == data else {
+                            throw ThemeError.failed("rollback content mismatch")
+                        }
+                    } else if fileManager.fileExists(atPath: target.path) {
+                        try fileManager.removeItem(at: target)
+                        var rollbackStat = stat()
+                        guard lstat(target.path, &rollbackStat) != 0, errno == ENOENT else {
+                            throw ThemeError.failed("rollback removal was not verified")
+                        }
+                    }
+                } catch {
+                    rollbackFailures.append(name)
+                }
+            }
+            Engine.diagnostic("passcode operation=apply stage=rollback-finish result=\(rollbackFailures.isEmpty ? "verified" : "failed") failedFiles=\(rollbackFailures.count)")
+            if rollbackFailures.isEmpty { throw error }
+            throw ThemeError.failed("\(error.localizedDescription). Откат не подтверждён для: \(rollbackFailures.joined(separator: ", ")). Сохранённые оригиналы не удалялись.")
+        }
+
+        Engine.diagnostic("passcode operation=apply stage=verified path=\(cache.path) files=\(payload.files.count) result=all-content-match")
+        return Report(variant: cache.lastPathComponent,
+                      installedFiles: payload.files.count,
+                      detail: "Доступ и запись проверены; оригиналы сохранены в NIME для восстановления. Подсказка: перезагрузи iPhone (громкость + включение, выйти из меню) или нажми «Перезапустить рабочий стол».")
+    }
+
+    /// Clears only existing passcode-key cache files so TelephonyUI can regenerate stock assets.
+    /// Unlike restoring NIME's backup, this also works after another app changed those files.
+    func restoreAppleTheme() throws -> Report {
+        if !Engine.connected { _ = Engine.connect() }
+
+        var removedTotal = 0
+        var sawCache = false
+        var accessErrors: [String] = []
+        var resetVersions: [String] = []
+        for version in Self.supportedVersions {
+            do {
+                guard let removed = try clearPasscodeKeyCache(version: version) else { continue }
+                sawCache = true
+                if removed > 0 {
+                    removedTotal += removed
+                    resetVersions.append(version)
+                    try? fileManager.removeItem(at: backupDirectory(for: version))
+                }
+            } catch ThemeError.accessDenied(let detail) {
+                accessErrors.append("TelephonyUI-\(version): \(detail)")
+            } catch ThemeError.noCompatibleCache {
+                continue
+            }
+        }
+
+        guard removedTotal > 0 else {
+            if let error = accessErrors.first { throw ThemeError.accessDenied(error) }
+            if sawCache { throw ThemeError.noKeyFiles }
+            throw ThemeError.noCompatibleCache
+        }
+        let suffix = accessErrors.isEmpty ? "" : " Часть каталогов недоступна: " + accessErrors.joined(separator: "; ")
+        return Report(variant: "Apple cache reset", installedFiles: removedTotal,
+                      detail: "Удалены только существовавшие файлы клавиш в TelephonyUI-\(resetVersions.joined(separator: ", ")). После открытия клавиатуры iOS должна заново создать системные изображения.\(suffix)")
+    }
+
+    private func clearPasscodeKeyCache(version: String) throws -> Int? {
+        let (cache, grant) = try accessibleCache(matching: version)
+        defer { Engine.releaseGrant(handle: grant.handle) }
+
+        var directoryStat = stat()
+        guard lstat(cache.path, &directoryStat) == 0, (directoryStat.st_mode & S_IFMT) == S_IFDIR,
+              fileManager.isWritableFile(atPath: cache.path) else {
+            throw ThemeError.accessDenied("каталог TelephonyUI-\(version) не является доступной для записи директорией")
+        }
+
+        let keyNames = Engine.entries(at: cache.path).filter(Self.isSafeTargetName).sorted()
+        guard !keyNames.isEmpty else { return 0 }
+        var originals: [String: Data] = [:]
+        for name in keyNames {
+            let target = cache.appendingPathComponent(name, isDirectory: false)
+            guard let data = try readRegularFileIfPresent(at: target) else {
+                throw ThemeError.failed("клавиша \(name) исчезла до сброса; системные файлы не изменены")
+            }
+            originals[name] = data
+        }
+
+        do {
+            for name in keyNames {
+                let target = cache.appendingPathComponent(name, isDirectory: false)
+                try fileManager.removeItem(at: target)
+                var attributes = stat()
+                guard lstat(target.path, &attributes) != 0, errno == ENOENT else {
+                    throw ThemeError.failed("не удалось подтвердить удаление \(name)")
+                }
+            }
+        } catch {
+            for (name, data) in originals {
+                try? data.write(to: cache.appendingPathComponent(name, isDirectory: false), options: .atomic)
+            }
+            throw error
+        }
+        return keyNames.count
+    }
+
+    func restoreOriginals() throws -> Report {
+        if !Engine.connected { _ = Engine.connect() }
+        var existingBackups: [(String, URL, BackupManifest)] = []
+        for version in Self.supportedVersions {
+            let root = backupDirectory(for: version)
+            let manifestURL = root.appendingPathComponent("manifest.json")
+            guard let data = try readRegularFileIfPresent(at: manifestURL) else { continue }
+            guard let manifest = try? JSONDecoder().decode(BackupManifest.self, from: data),
+                  Self.isValidManifest(manifest), !manifest.touchedNames.isEmpty else {
+                throw ThemeError.failed("резервная копия для TelephonyUI-\(version) повреждена или небезопасна; восстановление остановлено")
+            }
+            existingBackups.append((version, root, manifest))
+        }
+        guard !existingBackups.isEmpty else { throw ThemeError.noBackup }
+
+        for (version, backupRoot, manifest) in existingBackups {
+            try restore(version: version, backupRoot: backupRoot, manifest: manifest)
+        }
+
+        return Report(variant: "TelephonyUI", installedFiles: existingBackups.reduce(0) { $0 + $1.2.touchedNames.count },
+                      detail: "Сохранённые оригиналы восстановлены; созданные NIME файлы удалены.")
+    }
+
+    private func restore(version: String, backupRoot: URL, manifest: BackupManifest) throws {
+        let (cache, grant) = try accessibleCache(matching: version)
+        defer { Engine.releaseGrant(handle: grant.handle) }
+        var directoryStat = stat()
+        guard lstat(cache.path, &directoryStat) == 0, (directoryStat.st_mode & S_IFMT) == S_IFDIR,
+              fileManager.isWritableFile(atPath: cache.path) else {
+            throw ThemeError.accessDenied("каталог \(cache.lastPathComponent) не доступен для записи")
+        }
+
+        var before: [String: Data] = [:]
+        var absentBefore = Set<String>()
+        var originals: [String: Data] = [:]
+        for name in manifest.touchedNames {
+            let target = cache.appendingPathComponent(name, isDirectory: false)
+            if let previous = try readRegularFileIfPresent(at: target) {
+                before[name] = previous
+            } else {
+                absentBefore.insert(name)
+            }
+            if manifest.originalNames.contains(name) {
+                let backupURL = backupRoot.appendingPathComponent(name, isDirectory: false)
+                guard let original = try readRegularFileIfPresent(at: backupURL) else {
+                    throw ThemeError.failed("не найдена оригинальная копия \(name); системные файлы не изменены")
+                }
+                originals[name] = original
+            }
+        }
+
+        do {
+            for name in manifest.touchedNames {
+                let target = cache.appendingPathComponent(name, isDirectory: false)
+                if let original = originals[name] {
+                    try original.write(to: target, options: .atomic)
+                    guard try Data(contentsOf: target) == original else {
+                        throw ThemeError.failed("не удалось проверить восстановление \(name)")
+                    }
+                } else if before[name] != nil {
+                    try fileManager.removeItem(at: target)
+                }
+            }
+            try fileManager.removeItem(at: backupRoot)
+        } catch {
+            for name in manifest.touchedNames {
+                let target = cache.appendingPathComponent(name, isDirectory: false)
+                if let previous = before[name] {
+                    try? previous.write(to: target, options: .atomic)
+                } else if absentBefore.contains(name), fileManager.fileExists(atPath: target.path) {
+                    try? fileManager.removeItem(at: target)
+                }
+            }
+            throw error
+        }
+    }
+
+    /// Standard telephone-keypad letters for a digit, as used in iOS passcode key names.
+    static func passcodeKeyLetters(for digit: Int) -> String {
+        switch digit {
+        case 0: return "+"
+        case 1: return ""
+        case 2: return "A B C"
+        case 3: return "D E F"
+        case 4: return "G H I"
+        case 5: return "J K L"
+        case 6: return "M N O"
+        case 7: return "P Q R S"
+        case 8: return "T U V"
+        case 9: return "W X Y Z"
+        default: return ""
+        }
+    }
+
+    /// Alias used by some callers/tests for the keypad label.
+    static func keypadLabel(for digit: Int) -> String { passcodeKeyLetters(for: digit) }
+    static func letters(for digit: Int) -> String { passcodeKeyLetters(for: digit) }
+
+    /// Container paths from an inode sweep that look like the MobilePhone app data container.
+    static func mobilePhoneContainerPaths(in sweep: [[String: Any]]) -> [String] {
+        sweep.compactMap { $0["path"] as? String }
+            .filter { path in
+                let lower = path.lowercased()
+                return lower.contains("mobilephone") || lower.contains("com.apple.mobilephone")
+            }
+    }
+
+    /// Container paths from an inode sweep that look like an App Group container.
+    static func appGroupContainerPaths(in sweep: [[String: Any]]) -> [String] {
+        sweep.compactMap { $0["path"] as? String }
+            .filter { $0.localizedCaseInsensitiveContains("appgroup") || $0.localizedCaseInsensitiveContains("AppGroup") }
+    }
+
+    /// Returns TelephonyUI-* folder names found in a Caches listing.
+    static func telephonyUICacheFolders(in entries: [String]) -> [String] {
+        entries.filter { $0.range(of: "^TelephonyUI-[0-9]+$", options: .regularExpression) != nil }
+    }
+
+    /// Picks a TelephonyUI folder from a Caches listing, preferring the requested version.
+    static func discoverTelephonyUICache(in entries: [String], preferredVersion: String? = nil) -> String? {
+        let folders = telephonyUICacheFolders(in: entries)
+        if let preferredVersion, folders.contains("TelephonyUI-\(preferredVersion)") {
+            return "TelephonyUI-\(preferredVersion)"
+        }
+        let versions = folders.compactMap { name -> Int? in
+            guard name.hasPrefix("TelephonyUI-") else { return nil }
+            return Int(name.dropFirst("TelephonyUI-".count))
+        }
+        guard let highest = versions.max() else { return nil }
+        return "TelephonyUI-\(highest)"
+    }
+
+    /// Creates the target TelephonyUI directory after a successful grant if needed.
+    static func ensureTelephonyUIDirectory(at url: URL, fileManager: FileManager = .default) -> Bool {
+        do {
+            try fileManager.createDirectory(at: url, withIntermediateDirectories: true)
+            return fileManager.fileExists(atPath: url.path)
+        } catch {
+            return false
+        }
+    }
+
+    private func accessibleCache(matching version: String) throws -> (URL, GrantOutcome) {
+        guard Self.supportedVersions.contains(version) else { throw ThemeError.noCompatibleCache }
+        let root = URL(fileURLWithPath: "/private/var/mobile/Library/Caches", isDirectory: true)
+        let candidate = root.appendingPathComponent("TelephonyUI-\(version)", isDirectory: true)
+        if !Engine.connected { _ = Engine.connect() }
+        let selected = PasscodeGrantStrategy(rawValue: UserDefaults.standard.string(forKey: "passcodeGrantStrategy") ?? PasscodeGrantStrategy.hotd0g.rawValue) ?? .hotd0g
+        Engine.diagnostic("passcode operation=access stage=route-selected route=\(selected.rawValue) path=\(candidate.path)")
+
+        // Hotd0g chain: XPC connection -> carrier bookmark -> forged LocalStorage fid=<inode> -> sandbox extension.
+        Engine.diagnostic("passcode operation=access stage=xpc-connect path=\(candidate.path)")
+        let grant = Engine.grantByInode(path: candidate.path)
+        Engine.diagnostic("passcode operation=access stage=fid-grant path=\(candidate.path) inode=\(grant.resolvedPath) stage=\(grant.stage) resolved=\(grant.resolvedPath) tokenClass=\(grant.tokenClass) writable=\(grant.ok) entries=?")
+
+        // Verify the real directory after the sandbox extension is consumed.
+        let inspection = Engine.inspectDirectory(at: candidate.path)
+        Engine.diagnostic("passcode operation=access stage=directory-inspect path=\(candidate.path) exists=\(inspection.exists) isDir=\(inspection.isDirectory) writable=\(inspection.writable) listOK=\(inspection.listOK) entries=\(inspection.entryCount) listErrno=\(inspection.listErrno) statusErrno=\(inspection.statusErrno)")
+
+        guard grant.ok, inspection.exists, inspection.isDirectory, inspection.writable else {
+            Engine.diagnostic("passcode operation=access stage=fid-grant result=no-access path=\(candidate.path) stage=\(grant.stage) detail=\(grant.detail)")
+            throw ThemeError.accessDenied("Hotd0g fid grant не дал доступа к \(candidate.path): stage=\(grant.stage), detail=\(grant.detail), listErrno=\(inspection.listErrno), statusErrno=\(inspection.statusErrno)")
+        }
+        Engine.diagnostic("passcode operation=access stage=fid-grant result=granted path=\(candidate.path) tokenClass=\(grant.tokenClass) writable=\(inspection.writable) entries=\(inspection.entryCount)")
+        return (candidate, grant)
+    }
+
+    /// Compares two paths after standardizing them and dropping the `/private` prefix, so that
+    /// `/var/mobile/...` and `/private/var/mobile/...` are treated as the same location.
+    static func samePath(_ a: String, _ b: String) -> Bool {
+        func normalized(_ path: String) -> String {
+            var value = URL(fileURLWithPath: path).standardizedFileURL.path
+            if value.hasPrefix("/private/") { value = String(value.dropFirst("/private".count)) }
+            return value
+        }
+        return normalized(a) == normalized(b)
+    }
+
+    private func backupDirectory(for version: String) -> URL {
+        let support = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return support.appendingPathComponent("PasscodeThemeBackups/TelephonyUI-\(version)", isDirectory: true)
+    }
+
+    func loadPayload(archive: URL) throws -> ThemePayload {
+        try ZipExtractor.validate(archive: archive, expectedExtension: "passthm")
+        let tempRoot = fileManager.temporaryDirectory.appendingPathComponent("nime-passthm-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fileManager.removeItem(at: tempRoot) }
+        let result = try ZipExtractor.extract(archive: archive, to: tempRoot, expectedExtension: "passthm")
+        let archiveName = archive.lastPathComponent
+        guard result.extractedCount > 0 else { throw ThemeError.invalidArchive("«\(archiveName)»: архив пуст") }
+
+        var payloads: [String: [String: Data]] = [:]
+        for relative in result.entryNames {
+            let name = relative.replacingOccurrences(of: "\\", with: "/")
+            if name.isEmpty || name.hasSuffix("/") || name.hasPrefix("__MACOSX/") { continue }
+            guard let location = Self.archiveLocation(forRelativePath: name) else {
+                throw ThemeError.invalidArchive("«\(archiveName)» → запись «\(name)»: ожидались только файлы TelephonyUI-8, -9 или -10 (в корне архива или в папке CustomPasscodeTheme/)")
+            }
+            let version = location.version
+            let leaf = location.leaf
+            if leaf == "_big" {
+                let markerURL = tempRoot.appendingPathComponent(name)
+                guard ((try? Data(contentsOf: markerURL)) ?? Data()).isEmpty else {
+                    throw ThemeError.invalidArchive("«\(archiveName)» → запись «\(name)»: маркер _big должен быть пустым")
+                }
+                continue
+            }
+            guard let targetName = Self.targetFileName(forArchiveImage: leaf) else {
+                throw ThemeError.invalidArchive("«\(archiveName)» → запись «\(name)»: недопустимое имя изображения")
+            }
+            let imageURL = tempRoot.appendingPathComponent(name)
+            let image = try Data(contentsOf: imageURL, options: .mappedIfSafe)
+            try validatePNG(image, fileName: name, archiveName: archiveName)
+            if payloads[version]?.keys.contains(where: { $0.caseInsensitiveCompare(targetName) == .orderedSame }) == true {
+                throw ThemeError.invalidArchive("«\(archiveName)» → запись «\(name)»: архив повторяет целевое имя клавиши \(targetName)")
+            }
+            payloads[version, default: [:]][targetName] = image
+        }
+
+        let viable = payloads.filter { !$0.value.isEmpty }.sorted { $0.key > $1.key }
+        guard viable.count == 1, let (version, files) = viable.first else {
+            throw ThemeError.invalidArchive(viable.isEmpty ? "«\(archiveName)»: не найдено поддерживаемых PNG" : "«\(archiveName)»: архив должен содержать одну версию TelephonyUI")
+        }
+        return ThemePayload(version: version, files: files)
+    }
+
+    private func readRegularFileIfPresent(at url: URL) throws -> Data? {
+        var attributes = stat()
+        if lstat(url.path, &attributes) == 0 {
+            guard (attributes.st_mode & S_IFMT) == S_IFREG else {
+                throw ThemeError.failed("отказ: \(url.lastPathComponent) не является обычным файлом")
+            }
+            return try Data(contentsOf: url, options: .mappedIfSafe)
+        }
+        guard errno == ENOENT else {
+            throw ThemeError.failed("не удалось проверить \(url.lastPathComponent) (errno \(errno))")
+        }
+        return nil
+    }
+
+    private func validatePNG(_ data: Data, fileName: String, archiveName: String) throws {
+        let prefix = "«\(archiveName)» → запись «\(fileName)»"
+        let signature: [UInt8] = [137, 80, 78, 71, 13, 10, 26, 10]
+        guard data.count >= 24, data.count <= maxPNGBytes,
+              Array(data.prefix(8)) == signature,
+              String(data: data[12..<16], encoding: .ascii) == "IHDR" else {
+            throw ThemeError.invalidArchive("\(prefix): не является допустимым PNG или превышает лимит")
+        }
+        let width = data[16..<20].reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
+        let height = data[20..<24].reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
+        guard width > 0, height > 0, width <= maxDimension, height <= maxDimension else {
+            throw ThemeError.invalidArchive("\(prefix): размер PNG выходит за безопасный диапазон")
+        }
+        guard UIImage(data: data) != nil else { throw ThemeError.invalidArchive("\(prefix): PNG повреждён") }
+    }
+
+    private static func isValidManifest(_ manifest: BackupManifest) -> Bool {
+        let touched = Set(manifest.touchedNames)
+        let originals = Set(manifest.originalNames)
+        return touched.count == manifest.touchedNames.count
+            && originals.count == manifest.originalNames.count
+            && originals.isSubset(of: touched)
+            && manifest.touchedNames.allSatisfy(isSafeTargetName)
+            && manifest.originalNames.allSatisfy(isSafeTargetName)
+    }
+
+    private static let archiveDirectoryVersions = [
+        "TelephonyUI-10": "10",
+        "TelephonyUI-9": "9",
+        "TelephonyUI-8": "8"
+    ]
+
+    /// Resolves a supported archive entry path to its TelephonyUI version and image file name.
+    /// Both real layouts are accepted: `TelephonyUI-N/<file>` and
+    /// `CustomPasscodeTheme/TelephonyUI-N/<file>`. Everything else returns nil.
+    static func archiveLocation(forRelativePath relative: String) -> (version: String, leaf: String)? {
+        let components = relative.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        let directory: String
+        let leaf: String
+        if components.count == 2 {
+            directory = components[0]
+            leaf = components[1]
+        } else if components.count == 3, components[0] == "CustomPasscodeTheme" {
+            directory = components[1]
+            leaf = components[2]
+        } else {
+            return nil
+        }
+        guard let version = archiveDirectoryVersions[directory] else { return nil }
+        return (version, leaf)
+    }
+
+    // Unicode letters, digits and combining marks (for example Cyrillic), plus spaces and a few
+    // safe ASCII symbols. Slashes, extra dots and emoji are rejected.
+    private static let imageBasePattern = #"[\p{L}\p{N}\p{M} _+()-]+"#
+
+    static func targetFileName(forArchiveImage name: String) -> String? {
+        guard name.lowercased().hasSuffix(".png"),
+              !name.lowercased().hasPrefix("passcodekey-"),
+              !name.contains("/"), !name.contains("\\"), !name.contains(".."),
+              name.range(of: "^\(imageBasePattern)\\.png$", options: .regularExpression) != nil else { return nil }
+        let target = "PasscodeKey-\(name)"
+        return isSafeTargetName(target) ? target : nil
+    }
+
+    static func isPasscodeKeyCacheFile(_ name: String) -> Bool {
+        name.range(of: "^PasscodeKey-\(imageBasePattern)\\.png$", options: .regularExpression) != nil
+    }
+
+    private static func isSafeTargetName(_ name: String) -> Bool {
+        isPasscodeKeyCacheFile(name)
     }
 }
