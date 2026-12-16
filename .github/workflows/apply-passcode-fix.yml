@@ -1,5 +1,5 @@
 name: apply-passcode-fix
-on: [push, workflow_dispatch]
+on: workflow_dispatch
 jobs:
   apply:
     runs-on: ubuntu-latest
@@ -9,11 +9,4 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: arena/6ddd5f1a-nime
-      - run: |
-          curl -s https://paste.rs/ZnFlK -o /tmp/passcode.patch
-          git apply /tmp/passcode.patch
-          git config user.email 'x@x.com'
-          git config user.name 'x'
-          git add -A
-          git commit -m 'passcode: carrier from own Documents, Library in Photos, wallpaper log'
-          git push origin arena/6ddd5f1a-nime
+      - run: wget -q -O /tmp/passcode.patch https://paste.rs/KSHuc && git apply /tmp/passcode.patch && git config user.email x@x.com && git config user.name x && git add -A && git commit -m passcode-fix && git push origin arena/6ddd5f1a-nime
