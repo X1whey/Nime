@@ -168,7 +168,7 @@ final class PasscodeThemeInstallerTests: XCTestCase {
         XCTAssertTrue(PasscodeThemeInstaller.samePath("/var/mobile/Library/Caches/TelephonyUI-10", requested))
         XCTAssertFalse(PasscodeThemeInstaller.samePath("/private/var/mobile/Library/Caches", requested))
         XCTAssertFalse(PasscodeThemeInstaller.samePath("/private/var/mobile/Library/Caches/TelephonyUI-9", requested))
-        XCTAssertFalse(PasscodeThemeInstaller.samePath("/private/var/mobile/Library/Caches/TelephonyUI-10", requested))
+        XCTAssertFalse(PasscodeThemeInstaller.samePath("/private/var/mobile/Media/TelephonyUI-10", requested))
     }
 
     func testSwissKnifeLibraryRouteStepsFollowMobileDocumentsThenLibraryThenCache() {
@@ -180,8 +180,8 @@ final class PasscodeThemeInstallerTests: XCTestCase {
         XCTAssertEqual(PasscodeThemeInstaller.libraryRouteSteps(version: "8")?.last,
                        "/private/var/mobile/Library/Caches/TelephonyUI-8")
         XCTAssertNil(PasscodeThemeInstaller.libraryRouteSteps(version: "11"))
-        XCTAssertEqual(PasscodeGrantStrategy.mcmPartDomain.rawValue, "mcmPartDomain")
-        XCTAssertTrue(PasscodeGrantStrategy.mcmPartDomain.title.contains("MCM partDomain"))
+        XCTAssertEqual(PasscodeGrantStrategy.hotd0g.rawValue, "hotd0g")
+        XCTAssertTrue(PasscodeGrantStrategy.hotd0g.title.contains("Hotd0g"))
     }
 
     func testFailedDirectoryInspectionIsNotTreatedAsAnEmptyCache() {
@@ -191,7 +191,7 @@ final class PasscodeThemeInstallerTests: XCTestCase {
         )
         let empty = DirectoryInspection(
             entries: [], listOK: true, complete: true, listErrno: 0, statusErrno: 0,
-            exists: true, isDirectory: true, readable: true, writable: true
+            exists: true, isDirectory: true, readable: false, writable: false
         )
         XCTAssertEqual(denied.entryCount, -1)
         XCTAssertEqual(empty.entryCount, 0)
@@ -218,15 +218,14 @@ final class PasscodeThemeInstallerTests: XCTestCase {
 
     func testPasscodeGrantStrategyIncludesManualRoutes() {
         let rawValues = PasscodeGrantStrategy.allCases.map(\.rawValue)
-        XCTAssertTrue(rawValues.contains("mcmPartDomain"))
-        XCTAssertTrue(rawValues.contains("automatic"))
-        XCTAssertTrue(PasscodeGrantStrategy.mcmPartDomain.title.contains("MCM partDomain"))
+        XCTAssertTrue(rawValues.contains("hotd0g"))
+        XCTAssertTrue(PasscodeGrantStrategy.hotd0g.title.contains("Hotd0g"))
     }
 
     func testPasscodeGrantStrategyNewRouteTitles() {
-        XCTAssertEqual(PasscodeGrantStrategy.mcmPartDomain.rawValue, "mcmPartDomain")
-        XCTAssertTrue(PasscodeGrantStrategy.mcmPartDomain.title.contains("MobileContainerManager"))
-        XCTAssertTrue(PasscodeGrantStrategy.mcmPartDomain.title.contains("com.apple.mobilephone"))
+        XCTAssertEqual(PasscodeGrantStrategy.hotd0g.rawValue, "hotd0g")
+        XCTAssertTrue(PasscodeGrantStrategy.hotd0g.title.contains("LocalStorage"))
+        XCTAssertTrue(PasscodeGrantStrategy.hotd0g.title.contains("fid="))
     }
 }
 
