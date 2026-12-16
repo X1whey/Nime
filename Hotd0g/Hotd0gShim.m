@@ -1198,12 +1198,13 @@ static BOOL FPCarrier(NSData **outBM, NSString **outBlob, NSString **outDomain) 
                 NSData *rec = BMRecordFor(b, 0x2070, NULL);
                 NSString *fpid = rec ? [[NSString alloc] initWithData:rec encoding:NSUTF8StringEncoding] : nil;
                 NSArray *p = fpid ? [fpid componentsSeparatedByString:@"/"] : @[];
-                if (p.count >= 4 && [p[1] length] && [p[3] length]) {
+                // LocalStorage identifiers have an empty domain: fp:/<blob>/com.apple.FileProvider.LocalStorage//fid=<n>. Only the blob must be present.
+                if (p.count >= 4 && [p[1] length]) {
                     bm = b; blob = p[1]; dom = p[3];
                     gCarrierSource = source;
                     gCarrierReady = YES;
                     [[NSUserDefaults standardUserDefaults] setObject:bm forKey:@"Hotd0gCarrierBookmark.v1"];
-                    L(@"carrier source=%@ fpid=yes bytes=%lu result=ok", source, (unsigned long)bm.length);
+                    L(@"carrier source=%@ fpid=yes bytes=%lu blob=%lu domain=%@ result=ok", source, (unsigned long)bm.length, (unsigned long)blob.length, dom.length ? dom : @"empty");
                     L(@"carrier blob=%@ domain=%@", blob, dom);
                     L(@"carrier stage=resolved result=ok");
                 } else {
