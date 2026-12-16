@@ -1,17 +1,22 @@
 import Foundation
 import Combine
+import UIKit
+import Darwin
+import SwiftUI
 
 /// Ordered ways to restart SpringBoard from the app sandbox.
-enum RespringMethod: String, CaseIterable {
-    case kill = "kill"
-    case launchctl = "launchctl"
+enum RespringMethod: String, CaseIterable, Identifiable {
+    case neoSpring = "neoSpring"
+    case fbsSystemService = "fbsSystemService"
     case notify = "notify"
+
+    var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .kill: return "SIGKILL / killall"
-        case .launchctl: return "launchctl kickstart"
-        case .notify: return "Darwin-уведомление"
+        case .neoSpring: return "NeoSpring (WebKit)"
+        case .fbsSystemService: return "FBSSystemService / SBSRelaunchAction"
+        case .notify: return "Darwin notify"
         }
     }
 }
@@ -49,36 +54,186 @@ struct RespringReport: Equatable {
         guard let method else {
             return "Способ перезапуска рабочего стола не найден. Проверено: \(detail)."
         }
-        if method == .notify {
-            return "Отправлено системное уведомление для перезапуска (\(detail)). Система не подтверждает перезапуск: если экран не мигнул, этот способ не работает на этой iOS."
+        switch method {
+        case .neoSpring:
+            return "NeoSpring запущен через WebKit (\(detail)). Если экран не мигнул за 20 с, этот способ не сработал на этой iOS."
+        case .fbsSystemService:
+            return "Команда отправлена через FBSSystemService (\(detail)). Если экран не мигнул, способ не сработал на этой iOS."
+        case .notify:
+            return "Отправлены системные уведомления для перезапуска (\(detail)). Система не подтверждает перезапуск: если экран не мигнул, этот способ не работает на этой iOS."
         }
-        return "Команда перезапуска отправлена способом «\(method.title)» (\(detail)). Если экран не мигнул, способ не сработал на этой iOS."
     }
 }
 
 enum RespringService {
     /// Runs the shim attempts in order and parses the log-friendly result.
     static func perform() -> RespringReport {
-        let dict = asDict(hd_respring())
+        perform([.neoSpring, .fbsSystemService, .notify])
+    }
+
+    static func perform(_ methods: [RespringMethod]) -> RespringReport {
         var attempts: [RespringAttempt] = []
-        for case let raw as [AnyHashable: Any] in (dict["attempts"] as? [Any] ?? []) {
-            let row = asDict(raw)
-            guard let name = row["method"] as? String,
-                  let method = RespringMethod(rawValue: name) else { continue }
-            attempts.append(RespringAttempt(method: method,
-                                            ok: bool(row["ok"]),
-                                            detail: row["detail"] as? String ?? ""))
+        for method in methods {
+            let attempt = attempt(method)
+            attempts.append(attempt)
+            if attempt.ok { break }
         }
-        if !attempts.isEmpty {
-            let selected = RespringReport.select(from: attempts)
-            // The shim already stops on the first success; keep its detail when present.
-            if selected.ok {
-                return RespringReport(attempts: attempts, method: selected.method,
-                                      detail: selected.detail)
-            }
-            return selected
+        return RespringReport.select(from: attempts)
+    }
+
+    static func perform(_ method: RespringMethod) -> RespringReport {
+        RespringReport.select(from: [attempt(method)])
+    }
+
+    private static func attempt(_ method: RespringMethod) -> RespringAttempt {
+        switch method {
+        case .neoSpring: return attemptNeoSpring()
+        case .fbsSystemService: return attemptFBS()
+        case .notify: return attemptNotify()
         }
-        return .failureFromShim(dict["detail"] as? String ?? "")
+    }
+
+    private static func attemptFBS() -> RespringAttempt {
+        _ = dlopen("/System/Library/PrivateFrameworks/FrontBoardServices.framework/FrontBoardServices", RTLD_NOW)
+        _ = dlopen("/System/Library/PrivateFrameworks/SpringBoardServices.framework/SpringBoardServices", RTLD_NOW)
+        guard let fbsClass = NSClassFromString("FBSSystemService"),
+              let sbsClass = NSClassFromString("SBSRelaunchAction") else {
+            return RespringAttempt(method: .fbsSystemService, ok: false,
+                                  detail: "FBSSystemService или SBSRelaunchAction недоступны")
+        }
+        let sharedSel = NSSelectorFromString("sharedService")
+        let shared = unsafeBitCast(objc_msgSend,
+            to: (@convention(c)(AnyClass, Selector) -> AnyObject?).self)(fbsClass, sharedSel)
+        guard let shared else {
+            return RespringAttempt(method: .fbsSystemService, ok: false,
+                                  detail: "FBSSystemService.sharedService недоступен")
+        }
+        let actionSel = NSSelectorFromString("actionWithReason:options:targetURL:")
+        let action = unsafeBitCast(objc_msgSend,
+            to: (@convention(c)(AnyClass, Selector, NSString, Int, AnyObject?) -> AnyObject?).self)(
+                sbsClass, actionSel, "RestartRenderServer" as NSString, 4, nil)
+        guard let action else {
+            return RespringAttempt(method: .fbsSystemService, ok: false,
+                                  detail: "SBSRelaunchAction не создался")
+        }
+        let sendSel = NSSelectorFromString("sendActions:withResult:")
+        _ = unsafeBitCast(objc_msgSend,
+            to: (@convention(c)(AnyObject, Selector, NSSet, UnsafeMutableRawPointer?) -> Void).self)(
+                shared, sendSel, NSSet(object: action), nil)
+        return RespringAttempt(method: .fbsSystemService, ok: true,
+                              detail: "FBSSystemService sendActions:withResult: вызван (без подтверждения)")
+    }
+
+    private static func attemptNotify() -> RespringAttempt {
+        var symbol = dlsym(RTLD_DEFAULT, "notify_post")
+        if symbol == nil {
+            _ = dlopen("/usr/lib/libnotify.dylib", RTLD_NOW)
+            symbol = dlsym(RTLD_DEFAULT, "notify_post")
+        }
+        guard let symbol else {
+            return RespringAttempt(method: .notify, ok: false, detail: "notify_post недоступен")
+        }
+        let post = unsafeBitCast(symbol, to: (@convention(c)(UnsafePointer<CChar>) -> Int32).self)
+        let names = ["com.apple.uikit.respring",
+                     "com.apple.springboard.respring",
+                     "com.apple.springboard.relaunch"]
+        var parts: [String] = []
+        var any = false
+        for name in names {
+            errno = 0
+            let rc = post(name)
+            let e = errno
+            if rc == 0 { any = true }
+            parts.append("\(name)=\(rc) errno=\(e)")
+        }
+        return RespringAttempt(method: .notify, ok: any,
+                              detail: parts.joined(separator: "; "))
+    }
+
+    private static func attemptNeoSpring() -> RespringAttempt {
+        let semaphore = DispatchSemaphore(value: 0)
+        var ok = false
+        var detail = "нет ответа"
+        let runner = NeoSpringRunner()
+        NeoSpringRunner.current = runner
+        runner.run { success, message in
+            ok = success
+            detail = message
+            semaphore.signal()
+        }
+        let waitResult = semaphore.wait(timeout: .now() + 25)
+        NeoSpringRunner.current = nil
+        if waitResult == .timedOut {
+            return RespringAttempt(method: .neoSpring, ok: false,
+                                  detail: "NeoSpring не ответил за 25 с")
+        }
+        return RespringAttempt(method: .neoSpring, ok: ok,
+                               detail: detail.isEmpty ? "нет ответа" : detail)
+    }
+
+    private static func asDict(_ value: Any?) -> [AnyHashable: Any] {
+        value as? [AnyHashable: Any] ?? [:]
+    }
+
+    private static func bool(_ value: Any?) -> Bool {
+        if let number = value as? NSNumber { return number.boolValue }
+        if let boolValue = value as? Bool { return boolValue }
+        return false
+    }
+}
+
+final class NeoSpringRunner {
+    static var current: NeoSpringRunner?
+
+    private var overlay: UIWindow?
+    private var finished = false
+    private var timeoutWork: DispatchWorkItem?
+    private var completion: ((Bool, String) -> Void)?
+
+    func run(completion: @escaping (Bool, String) -> Void) {
+        self.completion = completion
+        DispatchQueue.main.async { self.present() }
+    }
+
+    private func present() {
+        guard let scene = UIApplication.shared.connectedScenes
+                .compactMap({ $0 as? UIWindowScene }).first,
+              let window = scene.windows.first(where: { $0.isKeyWindow }) ?? scene.windows.first else {
+            finish(false, "нет key window")
+            return
+        }
+        let overlay = UIWindow(frame: window.bounds)
+        overlay.windowScene = scene
+        overlay.windowLevel = .alert + 1
+        overlay.backgroundColor = .black
+        let controller = UIHostingController(rootView: NeoSpringOverlayView(
+            started: { [weak self] in self?.started() },
+            failed: { [weak self] in self?.finish(false, "WebKit не смог запустить NeoSpring") }
+        ))
+        overlay.rootViewController = controller
+        overlay.makeKeyAndVisible()
+        self.overlay = overlay
+
+        let work = DispatchWorkItem { [weak self] in
+            self?.finish(false, "NeoSpring не привёл к перезапуску за 20 с")
+        }
+        timeoutWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20, execute: work)
+    }
+
+    private func started() {
+        // The WebView started the payload. Wait for the 20 s timeout or a restart.
+    }
+
+    private func finish(_ ok: Bool, _ detail: String) {
+        guard !finished else { return }
+        finished = true
+        timeoutWork?.cancel()
+        DispatchQueue.main.async { [weak self] in
+            self?.overlay?.isHidden = true
+            self?.overlay = nil
+        }
+        completion?(ok, detail)
     }
 }
 
@@ -90,14 +245,31 @@ final class RespringModel: ObservableObject {
     @Published var message: String?
     @Published var messageIsError = false
 
-    private let performer: () -> RespringReport
+    @Published var selectedMethod: RespringMethod = .neoSpring
+    @Published var pendingMethod: RespringMethod?
+    @Published var results: [RespringMethod: RespringAttempt] = [:]
+    @Published var methodLog: [String] = []
 
-    init(performer: @escaping () -> RespringReport = RespringService.perform) {
-        self.performer = performer
+    private let allPerformer: () -> RespringReport
+    private let methodPerformer: (RespringMethod) -> RespringReport
+
+    init(performer: @escaping () -> RespringReport = RespringService.perform,
+         methodPerformer: @escaping (RespringMethod) -> RespringReport = RespringService.perform) {
+        self.allPerformer = performer
+        self.methodPerformer = methodPerformer
     }
 
     func requestConfirmation() {
         guard !busy else { return }
+        pendingMethod = nil
+        message = nil
+        showConfirmation = true
+    }
+
+    func requestTest(_ method: RespringMethod) {
+        guard !busy else { return }
+        pendingMethod = method
+        selectedMethod = method
         message = nil
         showConfirmation = true
     }
@@ -105,15 +277,27 @@ final class RespringModel: ObservableObject {
     func confirm() {
         guard showConfirmation, !busy else { return }
         showConfirmation = false
+        let method = pendingMethod
+        pendingMethod = nil
         busy = true
         message = nil
-        let performer = self.performer
+        let methodPerformer = self.methodPerformer
+        let allPerformer = self.allPerformer
         DispatchQueue.global(qos: .userInitiated).async {
-            let report = performer()
+            let report: RespringReport
+            if let method {
+                report = methodPerformer(method)
+            } else {
+                report = allPerformer()
+            }
             DispatchQueue.main.async {
                 self.busy = false
                 self.message = report.userMessage
                 self.messageIsError = !report.ok
+                if let method, let attempt = report.attempts.first {
+                    self.results[method] = attempt
+                    self.methodLog.append("\(method.title): \(attempt.detail)")
+                }
                 TweakOperationLog.shared.append("Рабочий стол: \(report.userMessage)")
             }
         }
@@ -121,5 +305,6 @@ final class RespringModel: ObservableObject {
 
     func cancel() {
         showConfirmation = false
+        pendingMethod = nil
     }
 }
