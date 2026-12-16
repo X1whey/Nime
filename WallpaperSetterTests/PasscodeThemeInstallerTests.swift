@@ -168,7 +168,7 @@ final class PasscodeThemeInstallerTests: XCTestCase {
         XCTAssertTrue(PasscodeThemeInstaller.samePath("/var/mobile/Library/Caches/TelephonyUI-10", requested))
         XCTAssertFalse(PasscodeThemeInstaller.samePath("/private/var/mobile/Library/Caches", requested))
         XCTAssertFalse(PasscodeThemeInstaller.samePath("/private/var/mobile/Library/Caches/TelephonyUI-9", requested))
-        XCTAssertFalse(PasscodeThemeInstaller.samePath("/private/var/mobile/Media/TelephonyUI-10", requested))
+        XCTAssertFalse(PasscodeThemeInstaller.samePath("/private/var/mobile/Library/Caches/TelephonyUI-10", requested))
     }
 
     func testSwissKnifeLibraryRouteStepsFollowMobileDocumentsThenLibraryThenCache() {
@@ -180,9 +180,8 @@ final class PasscodeThemeInstallerTests: XCTestCase {
         XCTAssertEqual(PasscodeThemeInstaller.libraryRouteSteps(version: "8")?.last,
                        "/private/var/mobile/Library/Caches/TelephonyUI-8")
         XCTAssertNil(PasscodeThemeInstaller.libraryRouteSteps(version: "11"))
-        XCTAssertEqual(PasscodeGrantStrategy.automatic.rawValue, "automatic")
-        XCTAssertTrue(PasscodeGrantStrategy.automatic.title.contains("Mobile Documents → Library → Caches"))
-        XCTAssertEqual(PasscodeGrantStrategy(rawValue: "libraryRoute"), PasscodeGrantStrategy.libraryRoute)
+        XCTAssertEqual(PasscodeGrantStrategy.mcmPartDomain.rawValue, "mcmPartDomain")
+        XCTAssertTrue(PasscodeGrantStrategy.mcmPartDomain.title.contains("MCM partDomain"))
     }
 
     func testFailedDirectoryInspectionIsNotTreatedAsAnEmptyCache() {
@@ -219,42 +218,15 @@ final class PasscodeThemeInstallerTests: XCTestCase {
 
     func testPasscodeGrantStrategyIncludesManualRoutes() {
         let rawValues = PasscodeGrantStrategy.allCases.map(\.rawValue)
-        XCTAssertTrue(rawValues.contains("bookmarkParent"))
-        XCTAssertTrue(rawValues.contains("photos"))
-        XCTAssertTrue(rawValues.contains("fidParent"))
-        XCTAssertTrue(rawValues.contains("mobilePhoneContainer"))
-        XCTAssertTrue(rawValues.contains("icloudDriveCarrier"))
-        XCTAssertTrue(rawValues.contains("appGroupContainer"))
-        XCTAssertTrue(rawValues.contains("mediaTraversal"))
-        XCTAssertTrue(rawValues.contains("mobilePhonePhotos"))
-        XCTAssertTrue(rawValues.contains("mobilePhoneContainerCreate"))
-        XCTAssertTrue(rawValues.contains("appGroupPhotos"))
-        XCTAssertTrue(rawValues.contains("appGroupContainerCreate"))
-        XCTAssertTrue(rawValues.contains("swissKnifeGrantChain"))
-        XCTAssertTrue(rawValues.contains("mobileDocumentsCarrier"))
-        XCTAssertTrue(rawValues.contains("hotd0gInodeSweep"))
-        XCTAssertTrue(PasscodeGrantStrategy.automatic.title.contains("bookmark Caches"))
+        XCTAssertTrue(rawValues.contains("mcmPartDomain"))
+        XCTAssertTrue(rawValues.contains("automatic"))
+        XCTAssertTrue(PasscodeGrantStrategy.mcmPartDomain.title.contains("MCM partDomain"))
     }
 
     func testPasscodeGrantStrategyNewRouteTitles() {
-        XCTAssertEqual(PasscodeGrantStrategy.mobilePhoneContainer.rawValue, "mobilePhoneContainer")
-        XCTAssertEqual(PasscodeGrantStrategy.icloudDriveCarrier.rawValue, "icloudDriveCarrier")
-        XCTAssertEqual(PasscodeGrantStrategy.appGroupContainer.rawValue, "appGroupContainer")
-        XCTAssertEqual(PasscodeGrantStrategy.mediaTraversal.rawValue, "mediaTraversal")
-        XCTAssertTrue(PasscodeGrantStrategy.mobilePhoneContainer.title.localizedCaseInsensitiveContains("mobilephone"))
-        XCTAssertTrue(PasscodeGrantStrategy.icloudDriveCarrier.title.contains("iCloud Drive"))
-        XCTAssertTrue(PasscodeGrantStrategy.appGroupContainer.title.contains("App Group"))
-        XCTAssertTrue(PasscodeGrantStrategy.mediaTraversal.title.contains("Media"))
-        XCTAssertTrue(PasscodeGrantStrategy.mobilePhonePhotos.title.localizedCaseInsensitiveContains("mobilephone"))
-        XCTAssertTrue(PasscodeGrantStrategy.mobilePhoneContainerCreate.title.contains("mkdir"))
-        XCTAssertTrue(PasscodeGrantStrategy.appGroupPhotos.title.contains("App Group"))
-        XCTAssertTrue(PasscodeGrantStrategy.appGroupContainerCreate.title.contains("mkdir"))
-        XCTAssertEqual(PasscodeGrantStrategy.swissKnifeGrantChain.rawValue, "swissKnifeGrantChain")
-        XCTAssertEqual(PasscodeGrantStrategy.mobileDocumentsCarrier.rawValue, "mobileDocumentsCarrier")
-        XCTAssertEqual(PasscodeGrantStrategy.hotd0gInodeSweep.rawValue, "hotd0gInodeSweep")
-        XCTAssertTrue(PasscodeGrantStrategy.swissKnifeGrantChain.title.contains("MobilePhone"))
-        XCTAssertTrue(PasscodeGrantStrategy.mobileDocumentsCarrier.title.contains("Mobile Documents"))
-        XCTAssertTrue(PasscodeGrantStrategy.hotd0gInodeSweep.title.contains("inode"))
+        XCTAssertEqual(PasscodeGrantStrategy.mcmPartDomain.rawValue, "mcmPartDomain")
+        XCTAssertTrue(PasscodeGrantStrategy.mcmPartDomain.title.contains("MobileContainerManager"))
+        XCTAssertTrue(PasscodeGrantStrategy.mcmPartDomain.title.contains("com.apple.mobilephone"))
     }
 }
 
@@ -273,6 +245,7 @@ final class PasscodeContainerDiscoveryTests: XCTestCase {
 
     func testAppGroupContainerPathsFiltersSweep() {
         let sweep: [[String: Any]] = [
+            ["path": "/private/var/mobile/Containers/Data/Application/AAA"],
             ["path": "/private/var/mobile/Containers/Shared/AppGroup/BBB"],
             ["path": "/private/var/mobile/Containers/Shared/AppGroup/CCC"],
             ["ino": 1]
