@@ -162,29 +162,29 @@ struct TweaksView: View {
                 respringSection
                 walletSection
                 StatusBarSectionView(model: statusBar)
-                soonSection(title: "Иконки", symbol: "app.badge",
-                            info: TweakCatalog.iconsInfo, rowTitle: "Иконки приложений",
-                            rowSubtitle: "Своя картинка вместо значка на домашнем экране",
+                soonSection(title: L("Иконки","Icons"), symbol: "app.badge",
+                            info: TweakCatalog.iconsInfo, rowTitle: L("Иконки приложений","App icons"),
+                            rowSubtitle: L("Своя картинка вместо значка на домашнем экране","Custom image instead of a home screen icon"),
                             rowSymbol: "square.grid.2x2.fill", id: "icons")
-                soonSection(title: "Бейджи", symbol: "circle.badge.fill",
-                            info: TweakCatalog.badgesInfo, rowTitle: "Бейджи на иконках",
-                            rowSubtitle: "Свой красный бейдж с числом или текстом",
+                soonSection(title: L("Бейджи","Badges"), symbol: "circle.badge.fill",
+                            info: TweakCatalog.badgesInfo, rowTitle: L("Бейджи на иконках","Icon badges"),
+                            rowSubtitle: L("Свой красный бейдж с числом или текстом","Custom red badge with a number or text"),
                             rowSymbol: "number.circle.fill", id: "badges")
                 soonSection(title: "SpringBoard", symbol: "switch.2",
-                            info: TweakCatalog.springBoardInfo, rowTitle: "SpringBoard-мелочи",
-                            rowSubtitle: "Скрыть предупреждения, заморозить часы, Metal HUD и другое",
+                            info: TweakCatalog.springBoardInfo, rowTitle: L("SpringBoard-мелочи","SpringBoard extras"),
+                            rowSubtitle: L("Скрыть предупреждения, заморозить часы, Metal HUD и другое","Hide warnings, freeze clock, Metal HUD and more"),
                             rowSymbol: "gearshape.2.fill", id: "springboard")
-                soonSection(title: "Звуки", symbol: "speaker.slash.fill",
-                            info: TweakCatalog.soundsInfo, rowTitle: "Тишина для тона записи звонка",
-                            rowSubtitle: "Тон начала и конца записи звонка",
+                soonSection(title: L("Звуки","Sounds"), symbol: "speaker.slash.fill",
+                            info: TweakCatalog.soundsInfo, rowTitle: L("Тишина для тона записи звонка","Silence call recording tone"),
+                            rowSubtitle: L("Тон начала и конца записи звонка","Start and end tone for call recording"),
                             rowSymbol: "waveform.slash", id: "sounds")
                 soonSection(title: "CarPlay", symbol: "car.fill",
-                            info: TweakCatalog.carPlayInfo, rowTitle: "Обои CarPlay",
-                            rowSubtitle: "Своя картинка на фон CarPlay с обрезкой",
+                            info: TweakCatalog.carPlayInfo, rowTitle: L("Обои CarPlay","CarPlay wallpapers"),
+                            rowSubtitle: L("Своя картинка на фон CarPlay с обрезкой","Custom CarPlay background image with crop"),
                             rowSymbol: "photo.fill", id: "carplay")
-                soonSection(title: "Экспериментальное", symbol: "flask.fill",
-                            info: TweakCatalog.experimentalInfo, rowTitle: "Шрифты",
-                            rowSubtitle: "Экспериментально: установка TTF/OTF в Library",
+                soonSection(title: L("Экспериментальное","Experimental"), symbol: "flask.fill",
+                            info: TweakCatalog.experimentalInfo, rowTitle: L("Шрифты","Fonts"),
+                            rowSubtitle: L("Экспериментально: установка TTF/OTF в Library","Experimental: install TTF/OTF into Library"),
                             rowSymbol: "textformat", id: "fonts", rowInfo: TweakCatalog.fontsInfo)
                 operationLogSection
                 Spacer(minLength: 8)
@@ -203,41 +203,41 @@ struct TweaksView: View {
             WalletEditorView(card: card, model: wallet)
                 .environmentObject(themeManager)
         }
-        .confirmationDialog("Вернуть все карты Wallet?", isPresented: $showRestoreAllConfirmation, titleVisibility: .visible) {
-            Button("Вернуть все карты", role: .destructive) {
+        .confirmationDialog(L("Вернуть все карты Wallet?","Restore all Wallet cards?"), isPresented: $showRestoreAllConfirmation, titleVisibility: .visible) {
+            Button(L("Вернуть все карты","Restore all cards"), role: .destructive) {
                 wallet.restoreAll()
             }
-            Button("Отмена", role: .cancel) { }
+            Button(L("Отмена","Cancel"), role: .cancel) { }
         } message: {
-            Text("NIME запишет обратно все сохранённые оригиналы обложек и вернёт кэш карт. Баланс и данные карт не меняются.")
+            Text(L("NIME запишет обратно все сохранённые оригиналы обложек и вернёт кэш карт. Баланс и данные карт не меняются.","NIME writes back all saved original artwork and restores the card cache. Balances and card data stay unchanged."))
         }
-        .confirmationDialog("Точно перезапустить?", isPresented: $respring.showConfirmation, titleVisibility: .visible) {
-            Button("Перезапустить", role: .destructive) {
+        .confirmationDialog(L("Точно перезапустить?","Restart now?"), isPresented: $respring.showConfirmation, titleVisibility: .visible) {
+            Button(L("Перезапустить","Restart"), role: .destructive) {
                 respring.confirm()
             }
-            Button("Отмена", role: .cancel) {
+            Button(L("Отмена","Cancel"), role: .cancel) {
                 respring.cancel()
             }
         } message: {
-            Text("Экран мигнёт, NIME закроется. Рабочий стол загрузится заново. Несохранённые данные в других приложениях могут прерваться.")
+            Text(L("Экран мигнёт, NIME закроется. Рабочий стол загрузится заново. Несохранённые данные в других приложениях могут прерваться.","The screen will flash and NIME will close. The home screen reloads. Unsaved data in other apps may be interrupted."))
         }
-        .confirmationDialog("Очистить журнал операций?", isPresented: $showLogClearConfirmation, titleVisibility: .visible) {
-            Button("Очистить", role: .destructive) { operationLog.clear() }
-            Button("Отмена", role: .cancel) { }
+        .confirmationDialog(L("Очистить журнал операций?","Clear operation log?"), isPresented: $showLogClearConfirmation, titleVisibility: .visible) {
+            Button(L("Очистить","Clear"), role: .destructive) { operationLog.clear() }
+            Button(L("Отмена","Cancel"), role: .cancel) { }
         } message: {
-            Text("Будут удалены только строки журнала на вкладке «Твики». Резервные копии оригиналов останутся.")
+            Text(L("Будут удалены только строки журнала на вкладке «Твики». Резервные копии оригиналов останутся.","Only operation log lines in Tweaks will be removed. Original backups stay."))
         }
     }
 
     private var pageTitle: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text("КАСТОМИЗАЦИЯ")
+            Text(L("КАСТОМИЗАЦИЯ","CUSTOMIZATION"))
                 .nimeFont(size: 10, weight: .bold, design: .rounded)
                 .foregroundStyle(readableAccentText)
-            Text("Твики")
+            Text(L("Твики","Tweaks"))
                 .nimeFont(size: 34, weight: .bold)
                 .foregroundStyle(.primary)
-            Text("Настройки телефона через Hotd0g: карточки Wallet и будущие твики")
+            Text(L("Настройки телефона через Hotd0g: карточки Wallet и будущие твики","Phone customization via Hotd0g: Wallet cards and upcoming tweaks"))
                 .nimeFont(size: 14, weight: .medium, design: .rounded)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -250,12 +250,12 @@ struct TweaksView: View {
     private var mainSection: some View {
         GlassCard(surface: .featured) {
             VStack(alignment: .leading, spacing: 0) {
-                TweakSectionHeader(title: "Основное", symbol: "square.stack.3d.up.fill", info: TweakCatalog.mainSectionInfo)
+                TweakSectionHeader(title: L("Основное","General"), symbol: "square.stack.3d.up.fill", info: TweakCatalog.mainSectionInfo)
                 settingsDivider
                 Button {
                     onOpenWallpapers()
                 } label: {
-                    TweakItemRow(title: "Обои PosterBoard", subtitle: ".tendies · открыть вкладку «Обои»",
+                    TweakItemRow(title: L("Обои PosterBoard","PosterBoard Wallpapers"), subtitle: L(".tendies · открыть вкладку «Обои»",".tendies · open Wallpapers"),
                                  symbol: "photo.on.rectangle", info: TweakCatalog.wallpapersInfo) {
                         Image(systemName: "chevron.right")
                             .nimeFont(size: 11, weight: .bold)
@@ -269,7 +269,7 @@ struct TweaksView: View {
                 Button {
                     onOpenPasswords()
                 } label: {
-                    TweakItemRow(title: "Темы экрана пароля", subtitle: ".passthm · открыть вкладку «Пароли»",
+                    TweakItemRow(title: L("Темы экрана пароля","Passcode screen themes"), subtitle: L(".passthm · открыть вкладку «Пароли»",".passthm · open Passwords"),
                                  symbol: "circle.grid.3x3.fill", info: TweakCatalog.passcodeInfo) {
                         Image(systemName: "chevron.right")
                             .nimeFont(size: 11, weight: .bold)
@@ -287,17 +287,17 @@ struct TweaksView: View {
     private var respringSection: some View {
         GlassCard(surface: .featured) {
             VStack(alignment: .leading, spacing: 0) {
-                TweakSectionHeader(title: "Рабочий стол", symbol: "arrow.clockwise", info: TweakCatalog.respringInfo)
+                TweakSectionHeader(title: L("Рабочий стол","Home Screen"), symbol: "arrow.clockwise", info: TweakCatalog.respringInfo)
                 settingsDivider
-                TweakItemRow(title: "Перезапустить рабочий стол",
-                             subtitle: "Экран мигнёт, приложение закроется. NIME пробует kill SpringBoard, launchctl kickstart и системное уведомление.",
+                TweakItemRow(title: L("Перезапустить рабочий стол","Restart Home Screen"),
+                             subtitle: L("Экран мигнёт, приложение закроется. NIME пробует kill SpringBoard, launchctl kickstart и системное уведомление.","The screen will flash and the app will close. NIME tries kill SpringBoard, launchctl kickstart and a system notification."),
                              symbol: "power", info: TweakCatalog.respringInfo) {
                     if respring.busy {
                         ProgressView()
                             .tint(accentColor)
                     }
                 }
-                Text("Перезапуск выполняется только по нажатию и после подтверждения. Автоматического перезапуска нет.")
+                Text(L("Перезапуск выполняется только по нажатию и после подтверждения. Автоматического перезапуска нет.","Restart happens only when you tap and confirm. There is no automatic restart."))
                     .nimeFont(size: 11, weight: .medium, design: .rounded)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -308,7 +308,7 @@ struct TweaksView: View {
                     HStack(spacing: 8) {
                         if respring.busy { ProgressView().tint(.white) }
                         else { Image(systemName: "arrow.clockwise") }
-                        Text(respring.busy ? "Перезапускаю…" : "Перезапустить рабочий стол")
+                        Text(respring.busy ? L("Перезапускаю…","Restarting…") : L("Перезапустить рабочий стол","Restart Home Screen"))
                             .nimeFont(size: 12, weight: .semibold, design: .rounded)
                     }
                     .frame(maxWidth: .infinity, minHeight: 46)
@@ -332,17 +332,17 @@ struct TweaksView: View {
     private var walletSection: some View {
         GlassCard(surface: .featured) {
             VStack(alignment: .leading, spacing: 0) {
-                TweakSectionHeader(title: "Кошелёк", symbol: "creditcard.fill", info: TweakCatalog.walletInfo)
+                TweakSectionHeader(title: L("Кошелёк","Wallet"), symbol: "creditcard.fill", info: TweakCatalog.walletInfo)
                 settingsDivider
-                TweakItemRow(title: "Карточки Apple Wallet",
-                             subtitle: "Своя обложка для выбранной карты: обрезка, сохранение оригиналов, возврат",
+                TweakItemRow(title: L("Карточки Apple Wallet","Apple Wallet cards"),
+                             subtitle: L("Своя обложка для выбранной карты: обрезка, сохранение оригиналов, возврат","Custom artwork for a card: crop, save originals, restore"),
                              symbol: "creditcard.fill", info: TweakCatalog.walletInfo) {
                     if wallet.busy && wallet.busyTitle == "Ищу карты Wallet…" {
                         ProgressView()
                             .tint(accentColor)
                     }
                 }
-                Text("NIME находит карты в /var/mobile/Library/Passes/Cards. У Apple Card и Apple Cash нет статичной обложки — их изменить нельзя.")
+                Text(L("NIME находит карты в /var/mobile/Library/Passes/Cards. У Apple Card и Apple Cash нет статичной обложки — их изменить нельзя.","NIME finds cards in /var/mobile/Library/Passes/Cards. Apple Card and Apple Cash have no static artwork, so they cannot be changed."))
                     .nimeFont(size: 11, weight: .medium, design: .rounded)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -354,7 +354,7 @@ struct TweaksView: View {
                         HStack(spacing: 8) {
                             if wallet.busy { ProgressView().tint(.white) }
                             else { Image(systemName: "magnifyingglass") }
-                            Text(wallet.busy ? (wallet.busyTitle.isEmpty ? "Работаю…" : wallet.busyTitle) : (wallet.cards.isEmpty ? "Найти карты Wallet" : "Обновить список"))
+                            Text(wallet.busy ? (wallet.busyTitle.isEmpty ? L("Работаю…","Working…") : wallet.busyTitle) : (wallet.cards.isEmpty ? L("Найти карты Wallet","Find Wallet cards") : L("Обновить список","Refresh list")))
                                 .nimeFont(size: 12, weight: .semibold, design: .rounded)
                         }
                         .frame(maxWidth: .infinity, minHeight: 46)
@@ -366,7 +366,7 @@ struct TweaksView: View {
                         GlassButton {
                             showRestoreAllConfirmation = true
                         } label: {
-                            Label("Вернуть все", systemImage: "arrow.uturn.backward")
+                            Label(L("Вернуть все","Restore all"), systemImage: "arrow.uturn.backward")
                                 .nimeFont(size: 11, weight: .semibold, design: .rounded)
                                 .padding(.horizontal, 4)
                                 .padding(.vertical, 8)
@@ -394,7 +394,7 @@ struct TweaksView: View {
                     }
                     .padding(.top, 6)
                 } else if wallet.hasLoaded && !wallet.busy {
-                    Text("Карты не найдены. Проверь, что в Wallet есть хотя бы одна карта, и что Hotd0g подключён.")
+                    Text(L("Карты не найдены. Проверь, что в Wallet есть хотя бы одна карта, и что Hotd0g подключён.","No cards found. Make sure Wallet has at least one card and Hotd0g is connected."))
                         .nimeFont(size: 11, weight: .medium, design: .rounded)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -429,7 +429,7 @@ struct TweaksView: View {
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                         if customized {
-                            Text("Обложка изменена")
+                            Text(L("Обложка изменена","Artwork customized"))
                                 .nimeFont(size: 9, weight: .bold, design: .rounded)
                                 .foregroundStyle(accentColor)
                         }
@@ -449,7 +449,7 @@ struct TweaksView: View {
                 Button {
                     wallet.restore(card: card)
                 } label: {
-                    Text("Вернуть")
+                    Text(L("Вернуть","Restore"))
                         .nimeFont(size: 10, weight: .bold, design: .rounded)
                         .foregroundStyle(readableAccentText)
                         .padding(.horizontal, 9)
@@ -493,11 +493,11 @@ struct TweaksView: View {
                              rowInfo: TweakInfo? = nil) -> some View {
         GlassCard {
             VStack(alignment: .leading, spacing: 0) {
-                TweakSectionHeader(title: title, symbol: symbol, info: info, badge: "Скоро")
+                TweakSectionHeader(title: title, symbol: symbol, info: info, badge: L("Скоро","Soon"))
                 settingsDivider
                 TweakItemRow(title: rowTitle, subtitle: "Скоро · \(rowSubtitle)", symbol: rowSymbol,
                              info: rowInfo ?? info, dimmed: true) {
-                    Text("СКОРО")
+                    Text(L("СКОРО","SOON"))
                         .nimeFont(size: 8, weight: .bold, design: .rounded)
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 8)
@@ -516,12 +516,12 @@ struct TweaksView: View {
                     Image(systemName: "list.bullet.rectangle.fill")
                         .nimeFont(size: 11, weight: .bold)
                         .foregroundStyle(accentColor)
-                    Text("ЖУРНАЛ ОПЕРАЦИЙ")
+                    Text(L("ЖУРНАЛ ОПЕРАЦИЙ","OPERATION LOG"))
                         .nimeFont(size: 10, weight: .bold, design: .rounded)
                         .foregroundStyle(readableAccentText)
                     Spacer()
                     if !operationLog.lines.isEmpty {
-                        Button("Очистить") { showLogClearConfirmation = true }
+                        Button(L("Очистить","Clear")) { showLogClearConfirmation = true }
                             .nimeFont(size: 10, weight: .semibold, design: .rounded)
                             .foregroundStyle(readableAccentText)
                             .accessibilityIdentifier("tweaks-log-clear-button")
@@ -529,7 +529,7 @@ struct TweaksView: View {
                 }
                 ScrollView {
                     if operationLog.lines.isEmpty {
-                        Text("Пока пусто. Операции с твиками появятся здесь.")
+                        Text(L("Пока пусто. Операции с твиками появятся здесь.","Nothing here yet. Tweak operations will appear here."))
                             .nimeFont(size: 10, weight: .regular, design: .monospaced)
                             .foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -644,7 +644,7 @@ struct WalletEditorView: View {
                     HStack(spacing: 9) {
                         if model.busy { ProgressView().tint(.white) }
                         else { Image(systemName: "checkmark.seal.fill") }
-                        Text(model.busy ? (model.busyTitle.isEmpty ? "Работаю…" : model.busyTitle) : "Применить обложку")
+                        Text(model.busy ? (model.busyTitle.isEmpty ? L("Работаю…","Working…") : model.busyTitle) : "Применить обложку")
                             .nimeFont(size: 14, weight: .semibold, design: .rounded)
                     }
                     .frame(maxWidth: .infinity, minHeight: 50)
@@ -712,7 +712,7 @@ struct WalletEditorView: View {
             Button("Вернуть как было", role: .destructive) {
                 model.restore(card: card)
             }
-            Button("Отмена", role: .cancel) { }
+            Button(L("Отмена","Cancel"), role: .cancel) { }
         } message: {
             Text("NIME запишет сохранённые оригиналы файлов обложки и кэша этой карты и проверит результат.")
         }

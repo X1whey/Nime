@@ -55,10 +55,27 @@ final class AppModel: ObservableObject {
     @Published var currentArchiveInstalled = false
     @Published var summary = ""
     @Published var showRefreshHelp = false
-    @Published var passcodeSummary = "Поддерживаются архивы .passthm с проверенными PNG клавиш."
+    @Published var passcodeSummary = L("Поддерживаются архивы .passthm с проверенными PNG клавиш.","Supported: .passthm archives with validated key PNGs.")
 
     var statusIsError: Bool {
         ["Hotd0g недоступен", "файл не поддерживается", "не вышло"].contains(status)
+    }
+
+    var localizedStatus: String {
+        switch status {
+        case "Hotd0g подключён": return L("Hotd0g подключён", "Hotd0g connected")
+        case "Hotd0g не подключён": return L("Hotd0g не подключён", "Hotd0g not connected")
+        case "Hotd0g недоступен": return L("Hotd0g недоступен", "Hotd0g unavailable")
+        case "готово": return L("готово", "done")
+        case "не вышло": return L("не вышло", "failed")
+        case "устанавливаю…": return L("устанавливаю…", "installing…")
+        case "подключаюсь…": return L("подключаюсь…", "connecting…")
+        case "файл выбран": return L("файл выбран", "file selected")
+        case "файл не поддерживается": return L("файл не поддерживается", "unsupported file")
+        case "галерея очищена": return L("галерея очищена", "gallery cleared")
+        case "все обои удалены": return L("все обои удалены", "all wallpapers deleted")
+        default: return status
+        }
     }
 
     private var importedURL: URL?
@@ -272,7 +289,7 @@ final class AppModel: ObservableObject {
     func applyPasscodeTheme(archive: URL) {
         guard !busy else { return }
         busy = true
-        passcodeSummary = "Проверяю архив и доступ Hotd0g…"
+        passcodeSummary = L("Проверяю архив и доступ Hotd0g…","Checking archive and Hotd0g access…")
         DispatchQueue.global(qos: .userInitiated).async {
             do {
                 let report = try self.passcodeThemeInstaller.apply(archive: archive)
@@ -295,7 +312,7 @@ final class AppModel: ObservableObject {
     func restorePasscodeTheme() {
         guard !busy else { return }
         busy = true
-        passcodeSummary = "Сбрасываю кэш клавиш для темы Apple…"
+        passcodeSummary = L("Сбрасываю кэш клавиш для темы Apple…","Resetting key cache for the Apple theme…")
         DispatchQueue.global(qos: .userInitiated).async {
             do {
                 let report = try self.passcodeThemeInstaller.restoreAppleTheme()
@@ -318,7 +335,7 @@ final class AppModel: ObservableObject {
     func restorePasscodeOriginals() {
         guard !busy else { return }
         busy = true
-        passcodeSummary = "Возвращаю сохранённые оригиналы клавиш…"
+        passcodeSummary = L("Возвращаю сохранённые оригиналы клавиш…","Restoring saved original key files…")
         DispatchQueue.global(qos: .userInitiated).async {
             do {
                 let report = try self.passcodeThemeInstaller.restoreOriginals()
@@ -340,11 +357,29 @@ final class AppModel: ObservableObject {
 }
 
 enum MainTab: Hashable {
-    case home
-    case passwords
-    case settings
-    case logs
+    case tools
+    case backups
+    case about
+}
+
+enum ToolPage: String, Identifiable {
+    case wallpapers
+    case passcode
     case tweaks
+    case journal
+    case diagnostics
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .wallpapers: return L("Обои PosterBoard", "PosterBoard Wallpapers")
+        case .passcode: return L("Темы код-пароля", "Passcode Themes")
+        case .tweaks: return L("Твики и тюнинг", "Tweaks & Tuning")
+        case .journal: return L("Журнал", "Session Log")
+        case .diagnostics: return L("Диагностика Hotd0g", "Hotd0g Diagnostics")
+        }
+    }
 }
 
 private enum NIMEHapticEvent: Equatable {
@@ -392,11 +427,19 @@ private struct NIMEHaptics: ViewModifier {
 }
 
 enum SettingsSection: String, CaseIterable, Identifiable {
-    case general = "Основные"
-    case customization = "Кастомизация"
-    case engine = "Движок"
+    case general = "general"
+    case customization = "customization"
+    case engine = "engine"
 
     var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .general: return L("Основные", "General")
+        case .customization: return L("Кастомизация", "Customization")
+        case .engine: return L("Движок", "Engine")
+        }
+    }
 }
 
 struct ContentView: View {
@@ -406,8 +449,12 @@ struct ContentView: View {
     @StateObject private var themeManager = ThemeManager()
     @State private var showImporter = false
     @State private var showPasscodeImporter = false
-    @State private var selectedTab: MainTab = .home
+    @State private var selectedTab: MainTab = .tools
+    @State private var activeTool: ToolPage?
     @State private var settingsSection: SettingsSection = .general
+    @AppStorage("appLanguage") private var appLanguage = AppLanguage.ru.rawValue
+    @StateObject private var backupWallet = WalletTweaksModel()
+    @StateObject private var backupStatusBar = StatusBarTweaksModel()
     @State private var showResetConfirmation = false
     @State private var showClearAllWallpapersConfirmation = false
     @State private var hapticTrigger = 0
@@ -422,6 +469,15 @@ struct ContentView: View {
     @AppStorage("passcodeGrantStrategy") private var passcodeGrantStrategy = PasscodeGrantStrategy.hotd0g.rawValue
     private var installEngine: InstallEngine { .hotd0g }
     private var palette: NIMETheme { themeManager.theme }
+    private var languageBinding: Binding<String> {
+        Binding(
+            get: { appLanguage },
+            set: { newValue in
+                appLanguage = newValue
+                UIAccessibility.post(notification: .announcement, argument: L("Язык изменён", "Language changed"))
+            }
+        )
+    }
     private var accentColor: Color { themeManager.accentColor }
     private var customAccentBinding: Binding<Color> {
         Binding(
@@ -458,49 +514,29 @@ struct ContentView: View {
     var body: some View {
         ZStack(alignment: .top) {
             TabView(selection: $selectedTab) {
-                    homeScreen
+                    toolsTabContent
                         .modifier(TransparentTabPage())
                         .tabItem {
-                            Label("Обои", systemImage: "photo.on.rectangle")
-                                .accessibilityIdentifier("tab-home")
+                            Label(L("Инструменты", "Tools"), systemImage: "square.grid.2x2")
+                                .accessibilityIdentifier("tab-tools")
                         }
-                        .tag(MainTab.home)
+                        .tag(MainTab.tools)
 
-                    passwordsScreen
+                    backupsScreen
                         .modifier(TransparentTabPage())
                         .tabItem {
-                            Label("Пароли", systemImage: "circle.grid.3x3.fill")
-                                .accessibilityIdentifier("tab-passwords")
+                            Label(L("Бэкапы", "Backups"), systemImage: "clock.arrow.circlepath")
+                                .accessibilityIdentifier("tab-backups")
                         }
-                        .tag(MainTab.passwords)
+                        .tag(MainTab.backups)
 
-                    settingsScreen
+                    aboutScreen
                         .modifier(TransparentTabPage())
                         .tabItem {
-                            Label("Настройки", systemImage: "gearshape.fill")
-                                .accessibilityIdentifier("tab-settings")
+                            Label(L("О приложении", "About"), systemImage: "info.circle")
+                                .accessibilityIdentifier("tab-about")
                         }
-                        .tag(MainTab.settings)
-
-                    logsScreen
-                        .modifier(TransparentTabPage())
-                        .tabItem {
-                            Label("Журнал", systemImage: "doc.text.fill")
-                                .accessibilityIdentifier("tab-logs")
-                        }
-                        .tag(MainTab.logs)
-
-                    TweaksView(
-                        topInset: floatingHeaderClearance,
-                        onOpenWallpapers: { selectedTab = .home },
-                        onOpenPasswords: { selectedTab = .passwords }
-                    )
-                        .modifier(TransparentTabPage())
-                        .tabItem {
-                            Label("Твики", systemImage: "wand.and.stars")
-                                .accessibilityIdentifier("tab-tweaks")
-                        }
-                        .tag(MainTab.tweaks)
+                        .tag(MainTab.about)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color.clear)
@@ -523,6 +559,7 @@ struct ContentView: View {
                 .accessibilityIdentifier("theme-background-layer")
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .id(appLanguage)
         .tint(accentColor)
         .animation(NIMEAnimation.spring(reduceMotion: reduceMotion), value: model.busy)
         .animation(NIMEAnimation.ease(reduceMotion: reduceMotion, baseDuration: 0.28), value: model.importedName)
@@ -556,28 +593,29 @@ struct ContentView: View {
             }
             .ignoresSafeArea()
         }
-        .alert("Открыть PosterBoard", isPresented: $model.showRefreshHelp) {
-            Button("Открыть PosterBoard") {
+        .alert(L("Открыть PosterBoard","Open PosterBoard"), isPresented: $model.showRefreshHelp) {
+            Button(L("Открыть PosterBoard","Open PosterBoard")) {
                 haptic(.light)
                 let opened = Engine.openPosterBoard()
-                model.append(opened ? "PosterBoard открыт через LaunchServices" : "LaunchServices не смог открыть PosterBoard")
+                model.append(opened ? L("PosterBoard открыт через LaunchServices","PosterBoard opened via LaunchServices") : L("LaunchServices не смог открыть PosterBoard","LaunchServices could not open PosterBoard"))
             }
-            Button("Позже", role: .cancel) { }
+            Button(L("Позже","Later"), role: .cancel) { }
         } message: {
-            Text("После запуска закрой PosterBoard через переключатель приложений и открой галерею обоев на экране блокировки. Перезагрузка всего устройства не требуется")
+            Text(L("После запуска закрой PosterBoard через переключатель приложений и открой галерею обоев на экране блокировки. Перезагрузка всего устройства не требуется","After launch, close PosterBoard from the app switcher and open the wallpaper gallery on the lock screen. A full restart is not needed."))
         }
-        .confirmationDialog("Удалить обои, установленные приложением?", isPresented: $showResetConfirmation, titleVisibility: .visible) {
-            Button("Очистить галерею", role: .destructive) {
+        .confirmationDialog(L("Удалить обои, установленные приложением?","Delete wallpapers installed by this app?"), isPresented: $showResetConfirmation, titleVisibility: .visible) {
+            Button(L("Очистить галерею","Clear gallery"), role: .destructive) {
                 haptic(.heavy)
                 model.reset(engine: installEngine)
             }
             .accessibilityIdentifier("reset-confirm-button")
-            Button("Отмена", role: .cancel) { }
+            Button(L("Отмена","Cancel"), role: .cancel) { }
                 .accessibilityIdentifier("reset-cancel-button")
         } message: {
-            Text("Будут удалены только дескрипторы, записанные этим приложением и сохранённые в его manifest. Системные и сторонние записи не из manifest останутся нетронутыми.")
+            Text(L("Будут удалены только дескрипторы, записанные этим приложением и сохранённые в его manifest. Системные и сторонние записи не из manifest останутся нетронутыми.","Only descriptors written by this app and stored in its manifest will be removed. System and third-party records will stay untouched."))
         }
         .onChange(of: selectedTab) { _ in
+            if selectedTab != .tools { activeTool = nil }
             selectionHaptic()
         }
         .onChange(of: settingsSection) { _ in
@@ -593,20 +631,365 @@ struct ContentView: View {
     }
 
     private var header: some View {
-        GlassNavigation(title: "NIME", subtitle: "Студия обоев", isBusy: model.busy, isReady: model.engineConnected, tint: accentColor)
+        GlassNavigation(
+            title: "NIME",
+            subtitle: L("Студия кастомизации", "Customization studio"),
+            isBusy: model.busy,
+            isReady: model.engineConnected,
+            tint: accentColor,
+            onBack: (selectedTab == .tools && activeTool != nil) ? { activeTool = nil } : nil
+        )
+    }
+
+    @ViewBuilder
+    private var toolsTabContent: some View {
+        if let tool = activeTool {
+            toolDetail(tool)
+        } else {
+            toolsHome
+
+        }
+    }
+
+    @ViewBuilder
+    private func toolDetail(_ tool: ToolPage) -> some View {
+        switch tool {
+        case .wallpapers: homeScreen
+        case .passcode: passwordsScreen
+        case .tweaks:
+            TweaksView(
+                topInset: floatingHeaderClearance,
+                onOpenWallpapers: { activeTool = .wallpapers },
+                onOpenPasswords: { activeTool = .passcode }
+            )
+        case .journal: logsScreen
+        case .diagnostics: settingsScreen
+        }
+    }
+
+    private var toolsHome: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: pageSectionSpacing) {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(L("ИНСТРУМЕНТЫ", "TOOLS"))
+                        .nimeFont(size: 10, weight: .bold, design: .rounded)
+                        .foregroundStyle(readableAccentText)
+                    Text(L("Все инструменты", "All tools"))
+                        .nimeFont(size: 34, weight: .bold)
+                        .foregroundStyle(.primary)
+                    Text(L("Обои, темы код-пароля, твики и диагностика в одном месте", "Wallpapers, passcode themes, tweaks and diagnostics in one place"))
+                        .nimeFont(size: 14, weight: .medium, design: .rounded)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.top, 8)
+
+                GlassCard(surface: .featured) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        settingHeading(L("ВНЕШНИЙ ВИД", "APPEARANCE"), symbol: "paintbrush.pointed.fill")
+                        settingsDivider
+                        toolLink(.wallpapers, icon: "photo.on.rectangle", detail: L(".tendies · импорт и установка обоев", ".tendies · import and install wallpapers"))
+                        settingsDivider
+                        toolLink(.passcode, icon: "circle.grid.3x3.fill", detail: L(".passthm · клавиши экрана блокировки", ".passthm · lock screen keypad"))
+                        settingsDivider
+                        toolLink(.tweaks, icon: "wand.and.stars", detail: L("Wallet, статус-бар, respring и другое", "Wallet, status bar, respring and more"))
+                    }
+                }
+                .accessibilityIdentifier("tools-section-appearance")
+
+                GlassCard(surface: .quiet) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        settingHeading(L("СИСТЕМА", "SYSTEM"), symbol: "gearshape.2.fill")
+                        settingsDivider
+                        toolLink(.diagnostics, icon: "bolt.horizontal.circle.fill", detail: L("Состояние Hotd0g, PosterBoard и Настройки", "Hotd0g, PosterBoard and Settings"))
+                        settingsDivider
+                        toolLink(.journal, icon: "doc.text.fill", detail: L("Что сделала каждая операция", "What each operation did"))
+                    }
+                }
+                .accessibilityIdentifier("tools-section-system")
+
+                Text(L("Все изменения выполняются через Hotd0g. Перед записью NIME сохраняет оригиналы в резервную копию.", "NIME performs every change through Hotd0g. Originals are backed up before writing."))
+                    .nimeFont(size: 11, weight: .medium, design: .rounded)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 3)
+            }
+            .frame(maxWidth: 720, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .center)
+            .padding(.horizontal, 20)
+            .padding(.top, floatingHeaderClearance + 10)
+            .padding(.bottom, 24)
+        }
+        .accessibilityIdentifier("tools-scroll-view")
+        .nimeTransparentScrollSurface()
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            Color.clear.frame(height: bottomScrollClearance).accessibilityHidden(true)
+        }
+    }
+
+    private func toolLink(_ tool: ToolPage, icon: String, detail: String) -> some View {
+        Button {
+            haptic(.light)
+            activeTool = tool
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: icon)
+                    .nimeFont(size: 16, weight: .semibold)
+                    .foregroundStyle(accentColor)
+                    .frame(width: 26)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(tool.title)
+                        .nimeFont(size: 14, weight: .semibold, design: .rounded)
+                        .foregroundStyle(.primary)
+                    Text(detail)
+                        .nimeFont(size: 10, weight: .medium, design: .rounded)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.leading)
+                }
+                Spacer(minLength: 6)
+                Image(systemName: "chevron.right")
+                    .nimeFont(size: 11, weight: .bold)
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
+            .padding(.vertical, 13)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("tool-link-\(tool.rawValue)")
+    }
+
+    private var backupsScreen: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: pageSectionSpacing) {
+                pageTitle(L("Бэкапы", "Backups"), subtitle: L("Сохранённые оригиналы и быстрый возврат", "Saved originals and quick restore"))
+
+                GlassCard(surface: .featured) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        settingHeading(L("ОБОИ POSTERBOARD", "POSTERBOARD WALLPAPERS"), symbol: "photo.on.rectangle")
+                        settingsDivider
+                        Text(L("Удалённые обои возвращаются только если они были установлены через NIME и есть в его manifest. Сброс галереи необратим без обновления iOS.", "Removed wallpapers can only be restored if NIME installed them and they exist in its manifest. Gallery reset requires an iOS update to fully undo."))
+                            .nimeFont(size: 11, weight: .medium, design: .rounded)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.top, 10)
+                            .padding(.bottom, 10)
+                        GlassButton {
+                            haptic(.light)
+                            activeTool = .wallpapers
+                            selectedTab = .tools
+                        } label: {
+                            Label(L("Открыть обои", "Open wallpapers"), systemImage: "arrow.right.circle")
+                                .nimeFont(size: 12, weight: .semibold, design: .rounded)
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .accessibilityIdentifier("backup-open-wallpapers")
+                    }
+                }
+
+                GlassCard {
+                    VStack(alignment: .leading, spacing: 0) {
+                        settingHeading(L("ТЕМЫ КОД-ПАРОЛЯ", "PASSCODE THEMES"), symbol: "circle.grid.3x3.fill")
+                        settingsDivider
+                        Text(L("NIME хранит копию оригинальных файлов клавиш. Можно вернуть их из копии или сбросить кэш для темы Apple.", "NIME keeps a copy of the original key images. Restore them from the backup or reset the cache for the Apple theme."))
+                            .nimeFont(size: 11, weight: .medium, design: .rounded)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.vertical, 10)
+                        HStack(spacing: 10) {
+                            GlassButton {
+                                haptic(.light)
+                                model.restorePasscodeOriginals()
+                            } label: {
+                                Label(L("Вернуть оригиналы", "Restore originals"), systemImage: "arrow.counterclockwise")
+                                    .nimeFont(size: 12, weight: .semibold, design: .rounded)
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                            }
+                            .disabled(model.busy)
+                            .accessibilityIdentifier("backup-restore-passcode-originals")
+
+                            GlassButton {
+                                haptic(.light)
+                                model.restorePasscodeTheme()
+                            } label: {
+                                Label(L("Тема Apple", "Apple theme"), systemImage: "arrow.uturn.backward")
+                                    .nimeFont(size: 12, weight: .semibold, design: .rounded)
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                            }
+                            .disabled(model.busy)
+                            .accessibilityIdentifier("backup-restore-passcode-apple")
+                        }
+                        if !model.passcodeSummary.isEmpty {
+                            Text(model.passcodeSummary)
+                                .nimeFont(size: 11, weight: .medium, design: .rounded)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .padding(.top, 10)
+                                .accessibilityIdentifier("backup-passcode-status")
+                        }
+                    }
+                }
+
+                GlassCard(surface: .quiet) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        settingHeading(L("КАРТЫ WALLET", "WALLET CARDS"), symbol: "creditcard.fill")
+                        settingsDivider
+                        Text(backupWallet.hasAnyBackup
+                             ? L("Сохранено карт: \(backupWallet.store.backedUpCardIDs.count).", "Saved cards: \(backupWallet.store.backedUpCardIDs.count).")
+                             : L("Сохранённых обложек карт пока нет.", "No saved card artwork yet."))
+                            .nimeFont(size: 11, weight: .medium, design: .rounded)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.vertical, 10)
+                        GlassButton {
+                            haptic(.light)
+                            backupWallet.restoreAll()
+                        } label: {
+                            Label(L("Вернуть все карты", "Restore all cards"), systemImage: "arrow.uturn.backward")
+                                .nimeFont(size: 12, weight: .semibold, design: .rounded)
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .disabled(!backupWallet.hasAnyBackup || backupWallet.busy)
+                        .accessibilityIdentifier("backup-restore-wallet")
+                        if let message = backupWallet.message, !message.isEmpty {
+                            Text(message)
+                                .nimeFont(size: 11, weight: .medium, design: .rounded)
+                                .foregroundStyle(backupWallet.messageIsError ? Color(red: 1, green: 0.42, blue: 0.44) : .secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .padding(.top, 10)
+                        }
+                    }
+                }
+
+                GlassCard(surface: .quiet) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        settingHeading(L("СТАТУС-БАР", "STATUS BAR"), symbol: "antenna.radiowaves.left.and.right")
+                        settingsDivider
+                        Text(backupStatusBar.store.hasBackup()
+                             ? L("Сохранён оригинал статус-бара.", "Original status bar is saved.")
+                             : L("Сохранённых изменений статус-бара нет.", "No saved status bar changes."))
+                            .nimeFont(size: 11, weight: .medium, design: .rounded)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.vertical, 10)
+                        GlassButton {
+                            haptic(.light)
+                            backupStatusBar.revertAll()
+                        } label: {
+                            Label(L("Вернуть статус-бар", "Restore status bar"), systemImage: "arrow.uturn.backward")
+                                .nimeFont(size: 12, weight: .semibold, design: .rounded)
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .disabled(!backupStatusBar.store.hasBackup() || backupStatusBar.busy)
+                        .accessibilityIdentifier("backup-restore-statusbar")
+                        if let message = backupStatusBar.message, !message.isEmpty {
+                            Text(message)
+                                .nimeFont(size: 11, weight: .medium, design: .rounded)
+                                .foregroundStyle(backupStatusBar.messageIsError ? Color(red: 1, green: 0.42, blue: 0.44) : .secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .padding(.top, 10)
+                        }
+                    }
+                }
+
+                Text(L("Бэкапы хранятся внутри NIME и системных каталогов. Не удаляй приложение до возврата оригиналов.", "Backups live inside NIME and system folders. Keep the app installed until originals are restored."))
+                    .nimeFont(size: 11, weight: .medium, design: .rounded)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 3)
+            }
+            .frame(maxWidth: 720, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .center)
+            .padding(.horizontal, 20)
+            .padding(.top, floatingHeaderClearance)
+            .padding(.bottom, 24)
+        }
+        .accessibilityIdentifier("backups-scroll-view")
+        .nimeTransparentScrollSurface()
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            Color.clear.frame(height: bottomScrollClearance).accessibilityHidden(true)
+        }
+    }
+
+    private var aboutScreen: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: pageSectionSpacing) {
+                pageTitle(L("О приложении", "About"), subtitle: L("NIME · кастомизация iPhone через Hotd0g", "NIME · iPhone customization with Hotd0g"))
+
+                GlassCard(surface: .featured) {
+                    VStack(alignment: .leading, spacing: 13) {
+                        settingHeading(L("ЯЗЫК", "LANGUAGE"), symbol: "globe")
+                        Picker(L("Язык интерфейса", "Interface language"), selection: languageBinding) {
+                            ForEach(AppLanguage.allCases) { language in
+                                Text(language.title).tag(language.rawValue)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .accessibilityIdentifier("language-picker")
+                        Text(L("Язык меняется сразу и сохраняется.", "The language changes immediately and is saved."))
+                            .nimeFont(size: 11, weight: .medium, design: .rounded)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                GlassCard {
+                    VStack(alignment: .leading, spacing: 11) {
+                        settingHeading(L("NIME", "NIME"), symbol: "sparkles")
+                        Text(L("Обои PosterBoard, темы код-пароля, карты Wallet, статус-бар и другие инструменты в одном приложении.", "PosterBoard wallpapers, passcode themes, Wallet cards, status bar and other tools in one app."))
+                            .nimeFont(size: 12, weight: .medium, design: .rounded)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        settingsDivider
+                        externalLinkRow(
+                            title: L("GitHub проекта", "Project GitHub"),
+                            detail: L("Исходный код и обновления", "Source code and updates"),
+                            icon: "chevron.left.forwardslash.chevron.right",
+                            url: URL(string: "https://github.com/X1whey/Nime")!,
+                            accessibilityID: "about-github-link"
+                        )
+                        settingsDivider
+                        externalLinkRow(
+                            title: L("Telegram автора", "Author Telegram"),
+                            detail: "@clugg",
+                            icon: "paperplane.fill",
+                            url: URL(string: "https://t.me/clugg")!,
+                            accessibilityID: "about-telegram-link"
+                        )
+                        settingsDivider
+                        Text("NIME · iOS \(UIDevice.current.systemVersion) · BUILD \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—")")
+                            .nimeFont(size: 10, weight: .semibold, design: .rounded)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                customizationSettings
+                generalSettings
+            }
+            .frame(maxWidth: 720, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .center)
+            .padding(.horizontal, 20)
+            .padding(.top, floatingHeaderClearance)
+            .padding(.bottom, 24)
+        }
+        .accessibilityIdentifier("about-scroll-view")
+        .nimeTransparentScrollSurface()
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            Color.clear.frame(height: bottomScrollClearance).accessibilityHidden(true)
+        }
     }
 
     private var homeScreen: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("КОЛЛЕКЦИЯ")
+                    Text(L("КОЛЛЕКЦИЯ","COLLECTION"))
                         .nimeFont(size: 10, weight: .bold, design: .rounded)
                         .foregroundStyle(readableAccentText)
-                    Text("Твои обои")
+                    Text(L("Твои обои","Your wallpapers"))
                         .nimeFont(size: 35, weight: .heavy, design: .rounded)
                         .foregroundStyle(.primary)
-                    Text("Импортируй и применяй обои в формате .tendies")
+                    Text(L("Импортируй и применяй обои в формате .tendies","Import and apply wallpapers in .tendies format"))
                         .nimeFont(size: 14, weight: .medium, design: .rounded)
                         .lineSpacing(3)
                         .foregroundStyle(.secondary)
@@ -615,11 +998,11 @@ struct ContentView: View {
                 .padding(.top, 8)
 
                 HStack(alignment: .firstTextBaseline) {
-                    Text("Мои обои")
+                    Text(L("Мои обои","My wallpapers"))
                         .nimeFont(size: 29, weight: .bold)
                         .foregroundStyle(.primary)
                     Spacer()
-                    Text(model.importedName == nil ? "0 ФАЙЛОВ" : "1 ФАЙЛ")
+                    Text(model.importedName == nil ? L("0 ФАЙЛОВ","0 FILES") : L("1 ФАЙЛ","1 FILE"))
                         .nimeFont(size: 9, weight: .bold, design: .monospaced)
                         .foregroundStyle(.secondary)
                 }
@@ -640,7 +1023,7 @@ struct ContentView: View {
                                         .foregroundStyle(.primary)
                                         .lineLimit(2)
                                         .fixedSize(horizontal: false, vertical: true)
-                                    Text(model.currentArchiveInstalled ? "Установка подтверждена" : "Импортировано · не установлено")
+                                    Text(model.currentArchiveInstalled ? L("Установка подтверждена","Installation confirmed") : L("Импортировано · не установлено","Imported · not installed"))
                                         .nimeFont(size: 10, weight: .medium, design: .rounded)
                                         .foregroundStyle(.secondary)
                                         .nimeOpacityContentTransition()
@@ -655,7 +1038,7 @@ struct ContentView: View {
                                 haptic(.light)
                                 showImporter = true
                             } label: {
-                                Label("Выбрать другие обои", systemImage: "arrow.triangle.2.circlepath")
+                                Label(L("Выбрать другие обои","Choose other wallpapers"), systemImage: "arrow.triangle.2.circlepath")
                                     .nimeFont(size: 11, weight: .semibold, design: .rounded)
                                     .foregroundStyle(readableAccentText)
                                     .padding(.horizontal, 12)
@@ -671,17 +1054,17 @@ struct ContentView: View {
                             Image(systemName: "photo.on.rectangle")
                                 .nimeFont(size: 32, weight: .light)
                                 .foregroundStyle(accentColor)
-                            Text("Здесь пока пусто")
+                            Text(L("Здесь пока пусто","Nothing here yet"))
                                 .nimeFont(size: 16, weight: .semibold)
                                 .foregroundStyle(.primary)
-                            Text("Добавь первый набор обоев")
+                            Text(L("Добавь первый набор обоев","Add your first wallpaper set"))
                                 .nimeFont(size: 12, weight: .regular)
                                 .foregroundStyle(.secondary)
                             GlassButton {
                                 haptic(.light)
                                 showImporter = true
                             } label: {
-                                Label("Выбрать обои", systemImage: "folder.badge.plus")
+                                Label(L("Выбрать обои","Choose wallpapers"), systemImage: "folder.badge.plus")
                                     .nimeFont(size: 12, weight: .semibold, design: .rounded)
                                     .foregroundStyle(readableAccentText)
                                     .padding(.horizontal, 14)
@@ -713,7 +1096,7 @@ struct ContentView: View {
                         HStack(spacing: 10) {
                             if model.busy { ProgressView() }
                             else { Image(systemName: "sparkles.rectangle.stack.fill") }
-                            Text(model.busy ? "Устанавливаю…" : "Применить обои")
+                            Text(model.busy ? L("Устанавливаю…","Installing…") : L("Применить обои","Apply wallpapers"))
                                 .nimeFont(size: 14, weight: .semibold)
                                 .nimeOpacityContentTransition()
                             Spacer()
@@ -731,14 +1114,14 @@ struct ContentView: View {
 
                 AdaptiveGlassContainer(spacing: 10) {
                     HStack(spacing: 10) {
-                        smallAction(title: "Очистить", icon: "trash", tint: Color(red: 1, green: 0.45, blue: 0.48), accessibilityID: "home-reset-button") {
+                        smallAction(title: L("Очистить","Clear"), icon: "trash", tint: Color(red: 1, green: 0.45, blue: 0.48), accessibilityID: "home-reset-button") {
                             haptic(.light)
                             if confirmReset { showResetConfirmation = true } else { model.reset(engine: installEngine) }
                         }
                         smallAction(title: "PosterBoard", icon: "rectangle.stack.fill", tint: accentColor, accessibilityID: "home-posterboard-button") {
                             haptic(.light)
                             let opened = Engine.openPosterBoard()
-                            model.append(opened ? "PosterBoard открыт через LaunchServices" : "LaunchServices не смог открыть PosterBoard")
+                            model.append(opened ? L("PosterBoard открыт через LaunchServices","PosterBoard opened via LaunchServices") : L("LaunchServices не смог открыть PosterBoard","LaunchServices could not open PosterBoard"))
                         }
                     }
                 }
@@ -748,14 +1131,14 @@ struct ContentView: View {
                         Circle()
                             .fill(model.status == "Hotd0g подключён" ? Color.green : accentColor)
                             .frame(width: 7, height: 7)
-                        Text(model.status)
+                        Text(model.localizedStatus)
                             .nimeFont(size: 10, weight: .medium, design: .rounded)
                             .foregroundStyle(.secondary)
                             .nimeOpacityContentTransition()
                         Spacer()
-                        Button("Диагностика") {
+                        Button(L("Диагностика","Diagnostics")) {
                             haptic(.light)
-                            selectedTab = .settings
+                            activeTool = .diagnostics
                             settingsSection = .engine
                         }
                         .nimeFont(size: 10, weight: .semibold, design: .rounded)
@@ -781,7 +1164,7 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: pageSectionSpacing) {
             GlassCard(surface: .featured) {
                 VStack(alignment: .leading, spacing: 14) {
-                    settingHeading("СОСТОЯНИЕ HOTD0G", symbol: "bolt.horizontal.circle.fill")
+                    settingHeading(L("СОСТОЯНИЕ HOTD0G","HOTD0G STATUS"), symbol: "bolt.horizontal.circle.fill")
                     HStack(spacing: 12) {
                         Image(systemName: model.busy ? "arrow.triangle.2.circlepath" : (model.status == "Hotd0g подключён" ? "checkmark.shield.fill" : "exclamationmark.shield.fill"))
                             .modifier(NIMEActivityRotation(isActive: model.busy))
@@ -791,11 +1174,11 @@ struct ContentView: View {
                             .frame(width: 44, height: 44)
                             .background(accentColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(model.status)
+                            Text(model.localizedStatus)
                                 .nimeFont(size: 14, weight: .semibold, design: .rounded)
                                 .foregroundStyle(.primary)
                                 .nimeOpacityContentTransition()
-                            Text("Hotd0g · проверка фактического доступа")
+                            Text(L("Hotd0g · проверка фактического доступа","Hotd0g · real access check"))
                                 .nimeFont(size: 10, weight: .medium, design: .rounded)
                                 .foregroundStyle(.secondary)
                         }
@@ -806,7 +1189,7 @@ struct ContentView: View {
                         .foregroundStyle(model.engineConnected ? .secondary : readableAccentText)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("engine-connection-detail")
-                    Text("Поддержка зависит от версии iOS, состояния устройства и наличия системного кэша. NIME проверяет доступ перед операцией и не считает неподтверждённый ответ успешным.")
+                    Text(L("Поддержка зависит от версии iOS, состояния устройства и наличия системного кэша. NIME проверяет доступ перед операцией и не считает неподтверждённый ответ успешным.","Support depends on the iOS version, device state and existing system cache. NIME checks access before each operation and does not treat an unconfirmed reply as success."))
                         .nimeFont(size: 11, weight: .medium, design: .rounded)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -823,7 +1206,7 @@ struct ContentView: View {
                     } else {
                         Image(systemName: "bolt.fill").transition(.opacity.combined(with: .scale))
                     }
-                    Text(model.busy ? "Проверяю…" : "Проверить Hotd0g")
+                    Text(model.busy ? L("Проверяю…","Checking…") : L("Проверить Hotd0g","Check Hotd0g"))
                         .nimeFont(size: 14, weight: .semibold)
                         .nimeOpacityContentTransition()
                 }
@@ -837,18 +1220,18 @@ struct ContentView: View {
             GlassCard(surface: .quiet) {
                 VStack(alignment: .leading, spacing: 11) {
                     settingHeading("POSTERBOARD", symbol: "rectangle.stack.fill")
-                    Text("После установки обоев открой PosterBoard, закрой его через переключатель приложений и снова открой галерею обоев. Перезагрузка устройства обычно не требуется.")
+                    Text(L("После установки обоев открой PosterBoard, закрой его через переключатель приложений и снова открой галерею обоев. Перезагрузка устройства обычно не требуется.","After applying wallpapers, open PosterBoard, close it from the app switcher and open the wallpaper gallery again. A full restart is usually not needed."))
                         .nimeFont(size: 11, weight: .medium, design: .rounded)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     GlassButton {
                         haptic(.light)
                         let opened = Engine.openPosterBoard()
-                        model.append(opened ? "PosterBoard открыт через LaunchServices" : "LaunchServices не смог открыть PosterBoard")
+                        model.append(opened ? L("PosterBoard открыт через LaunchServices","PosterBoard opened via LaunchServices") : L("LaunchServices не смог открыть PosterBoard","LaunchServices could not open PosterBoard"))
                     } label: {
                         HStack(spacing: 8) {
                             Image(systemName: "arrow.up.right.square").foregroundStyle(accentColor).accessibilityHidden(true)
-                            Text("Открыть PosterBoard").foregroundStyle(readableAccentText)
+                            Text(L("Открыть PosterBoard","Open PosterBoard")).foregroundStyle(readableAccentText)
                         }
                         .nimeFont(size: 12, weight: .semibold, design: .rounded)
                         .padding(.horizontal, 12)
@@ -860,7 +1243,7 @@ struct ContentView: View {
             if !model.logText.isEmpty {
                 GlassCard(surface: .quiet) {
                     VStack(alignment: .leading, spacing: 8) {
-                        settingHeading("ПОСЛЕДНЯЯ ДИАГНОСТИКА", symbol: "waveform.path.ecg")
+                        settingHeading(L("ПОСЛЕДНЯЯ ДИАГНОСТИКА","LATEST DIAGNOSTICS"), symbol: "waveform.path.ecg")
                         Text(model.logText.components(separatedBy: .newlines).last(where: { !$0.isEmpty }) ?? "—")
                             .nimeFont(size: 10, weight: .regular, design: .monospaced)
                             .foregroundStyle(.primary.opacity(0.86))
@@ -876,29 +1259,29 @@ struct ContentView: View {
     private var passwordsScreen: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: pageSectionSpacing) {
-                pageTitle("Пароли", subtitle: "Темы экрана ввода код-пароля")
+                pageTitle(L("Пароли","Passwords"), subtitle: L("Темы экрана ввода код-пароля","Passcode screen themes"))
                 GlassCard(surface: .featured) {
                     VStack(alignment: .leading, spacing: 13) {
-                        settingHeading("ТЕМА КОД-ПАРОЛЯ", symbol: "circle.grid.3x3.fill")
-                        Text("Импортируй совместимую тему .passthm. Перед установкой NIME проверит структуру ZIP и изображения, затем запросит доступ Hotd0g только к найденному кэшу TelephonyUI.")
+                        settingHeading(L("ТЕМА КОД-ПАРОЛЯ","PASSCODE THEME"), symbol: "circle.grid.3x3.fill")
+                        Text(L("Импортируй совместимую тему .passthm. Перед установкой NIME проверит структуру ZIP и изображения, затем запросит доступ Hotd0g только к найденному кэшу TelephonyUI.","Import a compatible .passthm theme. NIME validates the ZIP structure and images, then requests Hotd0g access only to the detected TelephonyUI cache."))
                             .nimeFont(size: 12, weight: .medium, design: .rounded)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
-                        Text("Сначала открой системный экран ввода код-пароля, чтобы iOS создала кэш клавиш, затем вернись сюда. Поддержка зависит от версии iOS и состояния устройства.")
+                        Text(L("Сначала открой системный экран ввода код-пароля, чтобы iOS создала кэш клавиш, затем вернись сюда. Поддержка зависит от версии iOS и состояния устройства.","First open the system passcode screen so iOS creates the key cache, then return here. Support depends on the iOS version and device state."))
                             .nimeFont(size: 11, weight: .medium, design: .rounded)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("СПОСОБ ДОСТУПА HOTD0G")
+                            Text(L("СПОСОБ ДОСТУПА HOTD0G","HOTD0G ACCESS METHOD"))
                                 .font(.system(size: 10, weight: .bold, design: .rounded))
                                 .foregroundStyle(.secondary)
-                            Picker("Способ доступа", selection: $passcodeGrantStrategy) {
+                            Picker(L("Способ доступа","Access method"), selection: $passcodeGrantStrategy) {
                                 ForEach(PasscodeGrantStrategy.allCases) { strategy in
                                     Text(strategy.title).tag(strategy.rawValue)
                                 }
                             }
                             .pickerStyle(.menu)
-                            Text("NIME меняет только существующие файлы клавиш в кэше TelephonyUI. Если вариант из темы отсутствует в кэше, он пропускается. Установка подтверждается только после проверки содержимого и записи.")
+                            Text(L("NIME меняет только существующие файлы клавиш в кэше TelephonyUI. Если вариант из темы отсутствует в кэше, он пропускается. Установка подтверждается только после проверки содержимого и записи.","NIME changes only existing key files in the TelephonyUI cache. Theme variants missing from the cache are skipped. Installation is confirmed only after content verification and writing."))
                                 .nimeFont(size: 10, weight: .medium, design: .rounded)
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -907,7 +1290,7 @@ struct ContentView: View {
                             haptic(.light)
                             showPasscodeImporter = true
                         } label: {
-                            Label("Выбрать тему .passthm", systemImage: "square.and.arrow.down")
+                            Label(L("Выбрать тему .passthm","Choose .passthm theme"), systemImage: "square.and.arrow.down")
                                 .nimeFont(size: 13, weight: .semibold)
                                 .frame(maxWidth: .infinity, minHeight: 48)
                         }
@@ -925,8 +1308,8 @@ struct ContentView: View {
                 }
                 GlassCard(surface: .quiet) {
                     VStack(alignment: .leading, spacing: 11) {
-                        settingHeading("ВОССТАНОВЛЕНИЕ", symbol: "arrow.uturn.backward.circle.fill")
-                        Text("Сброс удаляет только кэшированные файлы клавиш TelephonyUI. После открытия экрана код-пароля iOS должна заново создать стандартные изображения Apple — это не зависит от того, какое приложение установило тему.")
+                        settingHeading(L("ВОССТАНОВЛЕНИЕ","RESTORE"), symbol: "arrow.uturn.backward.circle.fill")
+                        Text(L("Сброс удаляет только кэшированные файлы клавиш TelephonyUI. После открытия экрана код-пароля iOS должна заново создать стандартные изображения Apple — это не зависит от того, какое приложение установило тему.","Reset deletes only cached TelephonyUI key files. After opening the passcode screen, iOS should recreate the standard Apple images. This does not depend on which app installed the theme."))
                             .nimeFont(size: 11, weight: .medium, design: .rounded)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -934,7 +1317,7 @@ struct ContentView: View {
                             haptic(.light)
                             model.restorePasscodeOriginals()
                         } label: {
-                            Label("Вернуть оригиналы из копии NIME", systemImage: "arrow.counterclockwise")
+                            Label(L("Вернуть оригиналы из копии NIME","Restore originals from NIME backup"), systemImage: "arrow.counterclockwise")
                                 .nimeFont(size: 12, weight: .semibold, design: .rounded)
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 9)
@@ -945,7 +1328,7 @@ struct ContentView: View {
                             haptic(.light)
                             model.restorePasscodeTheme()
                         } label: {
-                            Label("Вернуть тему Apple", systemImage: "arrow.uturn.backward")
+                            Label(L("Вернуть тему Apple","Restore Apple theme"), systemImage: "arrow.uturn.backward")
                                 .nimeFont(size: 12, weight: .semibold, design: .rounded)
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 9)
@@ -970,11 +1353,11 @@ struct ContentView: View {
     private var settingsScreen: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: pageSectionSpacing) {
-                pageTitle("Настройки", subtitle: settingsSection == .engine ? "Диагностика и управление Hotd0g" : "Подстрой приложение под себя")
+                pageTitle(L("Настройки","Settings"), subtitle: settingsSection == .engine ? L("Диагностика и управление Hotd0g","Hotd0g diagnostics and control") : L("Подстрой приложение под себя","Tune the app to your taste"))
 
-                Picker("Раздел настроек", selection: $settingsSection) {
+                Picker(L("Раздел настроек","Settings section"), selection: $settingsSection) {
                     ForEach(SettingsSection.allCases) { section in
-                        Text(section.rawValue)
+                        Text(section.title)
                             .nimeFont(size: 12, weight: .semibold, design: .rounded)
                             .tag(section)
                             .accessibilityIdentifier("settings-section-\(section.id)")
@@ -1011,10 +1394,10 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: 17) {
             GlassCard(surface: .featured) {
                 VStack(alignment: .leading, spacing: 15) {
-                    settingHeading("ЦВЕТ ИНТЕРФЕЙСА", symbol: "paintpalette.fill")
-                    Picker("Цвет интерфейса", selection: selectedThemeBinding) {
+                    settingHeading(L("ЦВЕТ ИНТЕРФЕЙСА","INTERFACE COLOR"), symbol: "paintpalette.fill")
+                    Picker(L("Цвет интерфейса","Interface color"), selection: selectedThemeBinding) {
                         ForEach(NIMETheme.allCases) { theme in
-                            Text(theme.rawValue == NIMETheme.custom.rawValue ? "Свой" : theme.rawValue)
+                            Text(theme.rawValue == NIMETheme.custom.rawValue ? L("Свой","Custom") : theme.rawValue)
                                 .nimeFont(size: 10, weight: .semibold, design: .rounded)
                                 .minimumScaleFactor(0.78)
                                 .lineLimit(1)
@@ -1023,27 +1406,27 @@ struct ContentView: View {
                         }
                     }
                     .pickerStyle(.segmented)
-                    .accessibilityLabel("Готовая палитра или собственный цвет")
+                    .accessibilityLabel(L("Готовая палитра или собственный цвет","Preset palette or custom color"))
                     .accessibilityIdentifier("theme-picker")
 
-                    ColorPicker("Свой оттенок", selection: customAccentBinding, supportsOpacity: false)
+                    ColorPicker(L("Свой оттенок","Custom tint"), selection: customAccentBinding, supportsOpacity: false)
                         .nimeFont(size: 13, weight: .semibold, design: .rounded)
                         .accessibilityIdentifier("custom-accent-color-picker")
 
                     if themeManager.hasCustomAccent {
-                        Text("\(themeManager.customAccentHex ?? "") · цвет сразу применяется ко всему интерфейсу")
+                        Text("\(themeManager.customAccentHex ?? "") · " + L("цвет сразу применяется ко всему интерфейсу", "color applies to the whole interface immediately"))
                             .nimeFont(size: 10, weight: .medium, design: .monospaced)
                             .foregroundStyle(.secondary)
                             .accessibilityIdentifier("custom-accent-hex")
                         customizationSlider(
-                            title: "Яркость оттенка",
-                            subtitle: "Настрой светлоту, не меняя выбранный тон",
+                            title: L("Яркость оттенка","Tint brightness"),
+                            subtitle: L("Настрой светлоту, не меняя выбранный тон","Adjust lightness without changing the hue"),
                             symbol: "sun.max.fill",
                             value: customBrightnessBinding,
                             range: 0.35...1.0,
                             identifier: "custom-accent-brightness-slider"
                         )
-                        Button("Сбросить свой цвет") { selectTheme(.ice) }
+                        Button(L("Сбросить свой цвет","Reset custom color")) { selectTheme(.ice) }
                             .nimeFont(size: 12, weight: .semibold, design: .rounded)
                             .foregroundStyle(readableAccentText)
                             .tint(accentColor)
@@ -1054,10 +1437,10 @@ struct ContentView: View {
 
             GlassCard(surface: .quiet) {
                 VStack(alignment: .leading, spacing: 17) {
-                    settingHeading("ОФОРМЛЕНИЕ", symbol: "paintbrush.pointed")
+                    settingHeading(L("ОФОРМЛЕНИЕ","APPEARANCE"), symbol: "paintbrush.pointed")
                     customizationSlider(
-                        title: "Интенсивность волн",
-                        subtitle: "Яркость цветных световых лент фона",
+                        title: L("Интенсивность волн","Wave intensity"),
+                        subtitle: L("Яркость цветных световых лент фона","Brightness of colored background light ribbons"),
                         symbol: "water.waves",
                         value: $backgroundWaveIntensity,
                         range: 0.0...1.0,
@@ -1072,24 +1455,24 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: 17) {
             GlassCard {
                 VStack(spacing: 0) {
-                    settingToggle("Тактильный отклик", subtitle: "Лёгкая вибрация кнопок", icon: "waveform", isOn: $hapticsEnabled)
+                    settingToggle(L("Тактильный отклик","Haptic feedback"), subtitle: L("Лёгкая вибрация кнопок","Light vibration on buttons"), icon: "waveform", isOn: $hapticsEnabled)
                     settingsDivider
-                    settingToggle("Открыть PosterBoard после установки", subtitle: "Предложить перейти к системным обоям", icon: "rectangle.stack.fill", isOn: $autoOpenPosterBoard)
+                    settingToggle(L("Открыть PosterBoard после установки","Open PosterBoard after install"), subtitle: L("Предложить перейти к системным обоям","Offer to open the system wallpaper gallery"), icon: "rectangle.stack.fill", isOn: $autoOpenPosterBoard)
                     settingsDivider
-                    settingToggle("Подтверждать очистку", subtitle: "Защита от случайного удаления", icon: "exclamationmark.shield.fill", isOn: $confirmReset)
+                    settingToggle(L("Подтверждать очистку","Confirm clearing"), subtitle: L("Защита от случайного удаления","Protection against accidental deletion"), icon: "exclamationmark.shield.fill", isOn: $confirmReset)
                     settingsDivider
-                    settingToggle("Сохранять журнал", subtitle: "Хранить диагностику между запусками", icon: "doc.text.fill", isOn: $saveLogs)
+                    settingToggle(L("Сохранять журнал","Save log"), subtitle: L("Хранить диагностику между запусками","Keep diagnostics between launches"), icon: "doc.text.fill", isOn: $saveLogs)
                 }
             }
 
             GlassCard(surface: .quiet) {
                 VStack(alignment: .leading, spacing: 11) {
-                    settingHeading("ДВИЖОК", symbol: "cpu.fill")
-                    Text("Для диагностики и управления открой внутреннюю вкладку Hotd0g.")
+                    settingHeading(L("ДВИЖОК","ENGINE"), symbol: "cpu.fill")
+                    Text(L("Для диагностики и управления открой внутреннюю вкладку Hotd0g.","Open Hotd0g diagnostics to check status and control the engine."))
                         .nimeFont(size: 11, weight: .medium, design: .rounded)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
-                    utilityRow(title: "Настройки Hotd0g", detail: "Статус подключения и диагностика", icon: "gearshape.fill", accessibilityID: "open-hotd0g-settings-button") {
+                    utilityRow(title: L("Настройки Hotd0g","Hotd0g settings"), detail: L("Статус подключения и диагностика","Connection status and diagnostics"), icon: "gearshape.fill", accessibilityID: "open-hotd0g-settings-button") {
                         settingsSection = .engine
                     }
                 }
@@ -1097,28 +1480,28 @@ struct ContentView: View {
 
             GlassCard(surface: .quiet) {
                 VStack(alignment: .leading, spacing: 13) {
-                    settingHeading("УТИЛИТЫ", symbol: "wrench.and.screwdriver.fill")
-                    utilityRow(title: "Подключить Hotd0g", detail: "Проверить системный канал", icon: "bolt.horizontal.circle.fill") {
+                    settingHeading(L("УТИЛИТЫ","UTILITIES"), symbol: "wrench.and.screwdriver.fill")
+                    utilityRow(title: L("Подключить Hotd0g","Connect Hotd0g"), detail: L("Проверить системный канал","Check the system channel"), icon: "bolt.horizontal.circle.fill") {
                         haptic(.light)
                         model.connect()
                     }
                     settingsDivider
-                    utilityRow(title: "Удалить все обои", detail: "Включая системные Apple и сторонние", icon: "trash.fill", tint: Color(red: 1, green: 0.35, blue: 0.42), accessibilityID: "clear-all-wallpapers-button") {
+                    utilityRow(title: L("Удалить все обои","Delete all wallpapers"), detail: L("Включая системные Apple и сторонние","Including Apple system and third-party wallpapers"), icon: "trash.fill", tint: Color(red: 1, green: 0.35, blue: 0.42), accessibilityID: "clear-all-wallpapers-button") {
                         haptic(.light)
                         showClearAllWallpapersConfirmation = true
                     }
-                    .confirmationDialog("Удалить вообще все обои?", isPresented: $showClearAllWallpapersConfirmation, titleVisibility: .visible) {
-                        Button("Удалить все, включая системные Apple", role: .destructive) {
+                    .confirmationDialog(L("Удалить вообще все обои?","Delete absolutely all wallpapers?"), isPresented: $showClearAllWallpapersConfirmation, titleVisibility: .visible) {
+                        Button(L("Удалить все, включая системные Apple","Delete all, including Apple system wallpapers"), role: .destructive) {
                             haptic(.heavy)
                             model.resetAllWallpapers(engine: installEngine)
                         }
                         .accessibilityIdentifier("clear-all-wallpapers-confirm-button")
-                        Button("Отмена", role: .cancel) { }
+                        Button(L("Отмена","Cancel"), role: .cancel) { }
                     } message: {
-                        Text("Это удалит все распознанные дескрипторы из хранилищ PosterBoard: NIME, сторонних приложений и системные/заводские Apple. Записи не входят в резервную копию NIME; восстановление может потребовать обновления iOS. Продолжайте только если готовы потерять их.")
+                        Text(L("Это удалит все распознанные дескрипторы из хранилищ PosterBoard: NIME, сторонних приложений и системные/заводские Apple. Записи не входят в резервную копию NIME; восстановление может потребовать обновления iOS. Продолжайте только если готовы потерять их.","This deletes all recognized descriptors from PosterBoard storage: NIME, third-party apps and Apple system/factory records. They are not included in NIME backups; recovery may require updating iOS. Continue only if you accept losing them."))
                     }
                     settingsDivider
-                    utilityRow(title: "Очистить журнал", detail: "Удалить сохранённую диагностику", icon: "trash.slash.fill", tint: Color(red: 1, green: 0.48, blue: 0.50)) {
+                    utilityRow(title: L("Очистить журнал","Clear log"), detail: L("Удалить сохранённую диагностику","Delete saved diagnostics"), icon: "trash.slash.fill", tint: Color(red: 1, green: 0.48, blue: 0.50)) {
                         haptic(.light)
                         model.clearLogs()
                     }
@@ -1127,9 +1510,9 @@ struct ContentView: View {
 
             GlassCard(surface: .quiet) {
                 VStack(alignment: .leading, spacing: 11) {
-                    settingHeading("О ПРОЕКТЕ", symbol: "info.circle.fill")
+                    settingHeading(L("О ПРОЕКТЕ","ABOUT"), symbol: "info.circle.fill")
                     HStack {
-                        Text("Автор")
+                        Text(L("Автор","Author"))
                             .nimeFont(size: 13, weight: .semibold, design: .rounded)
                             .foregroundStyle(.primary)
                         Spacer()
@@ -1139,16 +1522,16 @@ struct ContentView: View {
                     }
                     settingsDivider
                     externalLinkRow(
-                        title: "Telegram автора",
-                        detail: "Связаться с @clugg",
+                        title: L("Telegram автора", "Author Telegram"),
+                        detail: L("Связаться с @clugg","Contact @clugg"),
                         icon: "paperplane.fill",
                         url: URL(string: "https://t.me/clugg")!,
                         accessibilityID: "author-telegram-link"
                     )
                     settingsDivider
                     externalLinkRow(
-                        title: "GitHub проекта",
-                        detail: "Исходный код и обновления",
+                        title: L("GitHub проекта", "Project GitHub"),
+                        detail: L("Исходный код и обновления", "Source code and updates"),
                         icon: "chevron.left.forwardslash.chevron.right",
                         url: URL(string: "https://github.com/X1whey/Nime")!,
                         accessibilityID: "project-github-link"
@@ -1204,11 +1587,11 @@ struct ContentView: View {
     private var logsScreen: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: pageSectionSpacing) {
-                pageTitle("Журнал", subtitle: "Диагностика установки и PosterBoard")
+                pageTitle(L("Журнал", "Session Log"), subtitle: L("Диагностика установки и PosterBoard","Installation and PosterBoard diagnostics"))
 
                 GlassCard {
                     ScrollView {
-                        Text(model.logText.isEmpty ? "Пока пусто. После проверки или установки здесь появится журнал." : model.logText)
+                        Text(model.logText.isEmpty ? L("Пока пусто. После проверки или установки здесь появится журнал.","Empty for now. The log will appear here after a check or installation.") : model.logText)
                             .nimeFont(size: 11, weight: .regular, design: .monospaced)
                             .foregroundStyle(.primary.opacity(0.86))
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1221,13 +1604,13 @@ struct ContentView: View {
                 GlassButton {
                     haptic(.light)
                     UIPasteboard.general.string = model.logText
-                    model.append("журнал скопирован в буфер обмена")
+                    model.append(L("журнал скопирован в буфер обмена","log copied to clipboard"))
                 } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "doc.on.doc.fill")
                             .foregroundStyle(accentColor)
                             .accessibilityHidden(true)
-                        Text("Скопировать журнал")
+                        Text(L("Скопировать журнал","Copy log"))
                             .foregroundStyle(readableAccentText)
                     }
                     .nimeFont(size: 13, weight: .semibold, design: .rounded)

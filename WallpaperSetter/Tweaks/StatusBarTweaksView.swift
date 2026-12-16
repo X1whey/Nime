@@ -130,7 +130,7 @@ struct StatusBarSectionView: View {
     var body: some View {
         GlassCard(surface: .featured) {
             VStack(alignment: .leading, spacing: 0) {
-                TweakSectionHeader(title: "Статус-бар", symbol: "antenna.radiowaves.left.and.right",
+                TweakSectionHeader(title: L("Статус-бар","Status Bar"), symbol: "antenna.radiowaves.left.and.right",
                                    info: TweakCatalog.statusBarInfo)
                 divider
                 hintBlock
@@ -149,51 +149,51 @@ struct StatusBarSectionView: View {
                 divider
                 networkTypeRow
                 divider
-                toggleRow(.numericSignal, title: "Уровень сигнала цифрами",
-                          subtitle: "Сырое числовое значение сотового сигнала вместо шкалы",
+                toggleRow(.numericSignal, title: L("Уровень сигнала цифрами","Signal strength as a number"),
+                          subtitle: L("Сырое числовое значение сотового сигнала вместо шкалы","Raw cellular signal value instead of bars"),
                           symbol: "cellularbars", isOn: binding(\.numericSignal))
                 divider
-                unsupportedRow(.wifiSpeed, title: "Скорость Wi-Fi в реальном времени",
-                               subtitle: "Текущая скорость Wi-Fi в статус-баре",
+                unsupportedRow(.wifiSpeed, title: L("Скорость Wi-Fi в реальном времени","Live Wi-Fi speed"),
+                               subtitle: L("Текущая скорость Wi-Fi в статус-баре","Current Wi-Fi speed in the status bar"),
                                symbol: "wifi.slash")
                 divider
-                toggleRow(.hideWiFi, title: "Скрыть значок Wi-Fi",
-                          subtitle: "Значок Wi-Fi скрыт, сеть продолжает работать",
+                toggleRow(.hideWiFi, title: L("Скрыть значок Wi-Fi","Hide Wi-Fi icon"),
+                          subtitle: L("Значок Wi-Fi скрыт, сеть продолжает работать","Wi-Fi icon hidden, network keeps working"),
                           symbol: "wifi", isOn: binding(\.hideWiFi))
                 divider
-                unsupportedRow(.batteryPercent, title: "Процент заряда рядом с батареей",
-                               subtitle: "Живой процент заряда рядом со значком батареи",
+                unsupportedRow(.batteryPercent, title: L("Процент заряда рядом с батареей","Battery percentage"),
+                               subtitle: L("Живой процент заряда рядом со значком батареи","Live battery percentage next to the battery icon"),
                                symbol: "battery.100")
                 divider
-                unsupportedRow(.clockSeconds, title: "Секунды в часах",
-                               subtitle: "Секунды в часах статус-бара",
+                unsupportedRow(.clockSeconds, title: L("Секунды в часах","Clock seconds"),
+                               subtitle: L("Секунды в часах статус-бара","Seconds in the status bar clock"),
                                symbol: "clock")
                 divider
-                toggleRow(.hideBattery, title: "Скрыть значок батареи",
-                          subtitle: "Значок батареи скрыт, заряд не меняется",
+                toggleRow(.hideBattery, title: L("Скрыть значок батареи","Hide battery icon"),
+                          subtitle: L("Значок батареи скрыт, заряд не меняется","Battery icon hidden, charge works as usual"),
                           symbol: "battery.75", isOn: binding(\.hideBattery))
                 divider
-                toggleRow(.hideBluetooth, title: "Скрыть значок Bluetooth",
-                          subtitle: "Значок Bluetooth скрыт, Bluetooth продолжает работать",
+                toggleRow(.hideBluetooth, title: L("Скрыть значок Bluetooth","Hide Bluetooth icon"),
+                          subtitle: L("Значок Bluetooth скрыт, Bluetooth продолжает работать","Bluetooth icon hidden, Bluetooth keeps working"),
                           symbol: "bolt.horizontal.circle", isOn: binding(\.hideBluetooth))
                 divider
-                toggleRow(.hideSignal, title: "Скрыть индикатор сигнала",
-                          subtitle: "Шкала сотового сигнала скрыта, связь работает",
+                toggleRow(.hideSignal, title: L("Скрыть индикатор сигнала","Hide signal indicator"),
+                          subtitle: L("Шкала сотового сигнала скрыта, связь работает","Cellular bars hidden, connection keeps working"),
                           symbol: "cellularbars", isOn: binding(\.hideSignal))
                 divider
-                toggleRow(.hideFocus, title: "Скрыть значок оповещений (Focus)",
-                          subtitle: "Значок режима фокусировки / «Не беспокоить»",
+                toggleRow(.hideFocus, title: L("Скрыть значок оповещений (Focus)","Hide Focus icon"),
+                          subtitle: L("Значок режима фокусировки / «Не беспокоить»","Focus / Do Not Disturb icon"),
                           symbol: "bell.slash", isOn: binding(\.hideFocus))
             }
         }
         .accessibilityIdentifier("tweak-section-statusbar")
-        .confirmationDialog("Вернуть оригинал статус-бара?", isPresented: $showRevertAllConfirmation, titleVisibility: .visible) {
-            Button("Вернуть всё", role: .destructive) {
+        .confirmationDialog(L("Вернуть оригинал статус-бара?","Restore original status bar?"), isPresented: $showRevertAllConfirmation, titleVisibility: .visible) {
+            Button(L("Вернуть всё","Restore all"), role: .destructive) {
                 model.revertAll()
             }
-            Button("Отмена", role: .cancel) { }
+            Button(L("Отмена","Cancel"), role: .cancel) { }
         } message: {
-            Text("NIME запишет сохранённый оригинал файла переопределений обратно (или удалит файл, если его не было) и проверит запись.")
+            Text(L("NIME запишет сохранённый оригинал файла переопределений обратно (или удалит файл, если его не было) и проверит запись.","NIME writes the saved original overrides file back (or removes it if it did not exist) and verifies the write."))
         }
         .onAppear {
             model.load()
@@ -205,7 +205,7 @@ struct StatusBarSectionView: View {
     }
 
     private var hintBlock: some View {
-        Text("После изменения нужен respring — перезагрузка SpringBoard. Кнопка «Перезапустить рабочий стол» находится в разделе «Твики» выше.")
+        Text(L("После изменения нужен respring — перезагрузка SpringBoard. Кнопка «Перезапустить рабочий стол» находится в разделе «Твики» выше.","A respring is required after changes. The Restart Home Screen button is in Tweaks above."))
             .nimeFont(size: 10, weight: .medium, design: .rounded)
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
@@ -223,7 +223,7 @@ struct StatusBarSectionView: View {
             }
             Spacer(minLength: 0)
             if model.hasChanges && !model.busy {
-                smallButton("Вернуть всё", destructive: true) {
+                smallButton(L("Вернуть всё","Restore all"), destructive: true) {
                     showRevertAllConfirmation = true
                 }
                 .accessibilityIdentifier("statusbar-revert-all-button")
@@ -238,20 +238,20 @@ struct StatusBarSectionView: View {
         let supported = model.isSupported(feature)
         let activeCarrier = (model.settings.carrier ?? "").isEmpty ? nil : model.settings.carrier
         return VStack(alignment: .leading, spacing: 0) {
-            TweakItemRow(title: "Своё имя оператора",
+            TweakItemRow(title: L("Своё имя оператора","Custom carrier name"),
                          subtitle: supported
-                            ? (activeCarrier.map { "Сейчас: \($0)" } ?? "Текст вместо названия оператора в статус-баре")
+                            ? (activeCarrier.map { "Сейчас: \($0)" } ?? L("Текст вместо названия оператора в статус-баре","Text instead of the carrier name in the status bar"))
                             : "не поддерживается на этой iOS · \(model.unsupportedReason(feature))",
                          symbol: "antenna.radiowaves.left.and.right", info: info, dimmed: !supported) {
                 if activeCarrier != nil {
-                    activePill("включено")
+                    activePill(L("включено","enabled"))
                 } else if !supported {
                     unsupportedPill
                 }
             }
             if supported {
                 HStack(spacing: 8) {
-                    TextField("Например, NIME", text: $carrierDraft)
+                    TextField(L("Например, NIME","For example, NIME"), text: $carrierDraft)
                         .nimeFont(size: 12, weight: .medium, design: .rounded)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -260,13 +260,13 @@ struct StatusBarSectionView: View {
                         .background(Color.secondary.opacity(0.10), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                         .disabled(model.busy)
                         .accessibilityIdentifier("statusbar-carrier-field")
-                    smallButton("Применить") {
+                    smallButton(L("Применить","Apply")) {
                         model.applyCarrier(carrierDraft)
                     }
                     .disabled(model.busy || carrierDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     .accessibilityIdentifier("statusbar-carrier-apply-button")
                     if activeCarrier != nil {
-                        smallButton("Вернуть", destructive: true) {
+                        smallButton(L("Вернуть","Restore"), destructive: true) {
                             carrierDraft = ""
                             model.revertCarrier()
                         }
@@ -285,15 +285,15 @@ struct StatusBarSectionView: View {
         let info = TweakCatalog.statusBarFeatureInfo(feature, iosMajor: model.iosMajor)
         let supported = model.isSupported(feature)
         let current = model.settings.networkType.flatMap { StatusBarNetworkType(rawValue: $0) }
-        return TweakItemRow(title: "Тип сети (4G / LTE / 5G)",
+        return TweakItemRow(title: L("Тип сети (4G / LTE / 5G)","Network type (4G / LTE / 5G)"),
                             subtitle: supported
-                                ? "Подпись типа сети в статус-баре. Скорость интернета не меняется."
+                                ? L("Подпись типа сети в статус-баре. Скорость интернета не меняется.","Network type label in the status bar. Internet speed is unchanged.")
                                 : "не поддерживается на этой iOS · \(model.unsupportedReason(feature))",
                             symbol: "network", info: info, dimmed: !supported) {
             if supported {
                 HStack(spacing: 6) {
                     if current != nil {
-                        smallButton("Вернуть", destructive: true) {
+                        smallButton(L("Вернуть","Restore"), destructive: true) {
                             model.revertNetworkType()
                         }
                         .disabled(model.busy)
@@ -306,12 +306,12 @@ struct StatusBarSectionView: View {
                             }
                         }
                         if current != nil {
-                            Button("Вернуть по умолчанию", role: .destructive) {
+                            Button(L("Вернуть по умолчанию","Reset to default"), role: .destructive) {
                                 model.revertNetworkType()
                             }
                         }
                     } label: {
-                        Text(current?.title ?? "Выбрать")
+                        Text(current?.title ?? L("Выбрать","Choose"))
                             .nimeFont(size: 10, weight: .bold, design: .rounded)
                             .foregroundStyle(readableAccentText)
                             .padding(.horizontal, 9)
@@ -366,7 +366,7 @@ struct StatusBarSectionView: View {
     }
 
     private var unsupportedPill: some View {
-        Text("не поддерживается на этой iOS")
+        Text(L("не поддерживается на этой iOS","not supported on this iOS"))
             .nimeFont(size: 8, weight: .bold, design: .rounded)
             .foregroundStyle(.secondary)
             .multilineTextAlignment(.trailing)
@@ -374,7 +374,7 @@ struct StatusBarSectionView: View {
             .padding(.horizontal, 7)
             .padding(.vertical, 4)
             .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .accessibilityLabel("Не поддерживается на этой iOS")
+            .accessibilityLabel(L("Не поддерживается на этой iOS","Not supported on this iOS"))
     }
 
     private func activePill(_ text: String) -> some View {
