@@ -3,6 +3,7 @@ import Foundation
 /// Результат попытки получить доступ к пути через hotd0g.
 struct GrantOutcome {
     var ok: Bool
+    var inode: Int
     var resolvedPath: String
     var tokenClass: String
     var handle: Int64
@@ -46,12 +47,17 @@ enum Engine {
     static func connect() -> (ok: Bool, detail: String) {
         let d = asDict(hd_connect())
         connected = bool(d["ok"])
+        let gotProxy = bool(d["gotProxy"])
         if connected {
             let real = bool(d["protocolReal"])
             let control = d["control"] as? String ?? "?"
-            return (true, "канал открыт (\(real ? "реальный протокол" : "локальный протокол")), контроль: \(control)")
+            let detail = "канал открыт (\(real ? "реальный протокол" : "локальный протокол")), контроль: \(control)"
+            diagnostic("hotd0g connect gotProxy=\(gotProxy) control reply=\(control)")
+            return (true, detail)
         }
-        return (false, d["error"] as? String ?? "сервис не ответил")
+        let detail = d["error"] as? String ?? "сервис не ответил"
+        diagnostic("hotd0g connect gotProxy=\(gotProxy) control reply=\(detail)")
+        return (false, detail)
     }
 
     /// Прямой маршрут: bookmarked path -> sandbox extension.
@@ -70,7 +76,14 @@ enum Engine {
     static func grantByInode(path: String) -> GrantOutcome {
         let d = asDict(hd_fid_grant(path))
         let ino = (d["ino"] as? NSNumber)?.intValue ?? -1
-        diagnostic("hotd0g fid path=\(path) inode=\(ino) stage=\(d["stage"] as? String ?? "?") resolved=\(d["resolved"] as? String ?? d["path"] as? String ?? path)")
+        let carrierBlob = d["carrierBlob"] as? String ?? ""
+        let carrierDomain = d["carrierDomain"] as? String ?? ""
+        let provider = d["provider"] as? String ?? "com.apple.FileProvider.LocalStorage"
+        let item = d["item"] as? String ?? "fid=\(ino)"
+        let resolved = d["resolved"] as? String ?? d["path"] as? String ?? path
+        diagnostic("hotd0g fid carrier blob=\(carrierBlob) domain=\(carrierDomain)")
+        diagnostic("hotd0g fid forged provider=\(provider) item=\(item)")
+        diagnostic("hotd0g fid path=\(path) inode=\(ino) stage=\(d["stage"] as? String ?? "?") resolved=\(resolved) tokenClass=\(d["tokenClass"] as? String ?? "none") writable=\(bool(d["writable"])) entries=\(d["entries"] ?? -1)")
         return outcome(d, requestedPath: path, route: "LocalStorage/fid",
                        resolvedKeys: ["resolved", "path"], detailKeys: ["detail", "error"])
     }
@@ -89,6 +102,7 @@ enum Engine {
         if detail.isEmpty { detail = stage }
         let result = GrantOutcome(
             ok: bool(d["ok"]),
+            inode: (d["ino"] as? NSNumber)?.intValue ?? -1,
             resolvedPath: firstString(d, keys: resolvedKeys, fallback: requestedPath),
             tokenClass: d["tokenClass"] as? String ?? "none",
             handle: (d["handle"] as? NSNumber)?.int64Value ?? -1,
