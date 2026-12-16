@@ -1,0 +1,24 @@
+name: Apply Nime swipe patch
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Apply patch and push
+        run: |
+          set -euo pipefail
+          curl -L --fail -o nime-swipe.patch 'https://www.dropbox.com/scl/fi/n05qb5g3cc9p4j0g65jza/nime-swipe.patch?rlkey=c5gqik1vqhnz3hupnjbdubgif&dl=1'
+          git apply --index nime-swipe.patch
+          git rm .github/workflows/apply-swipe.yml
+          git config user.name 'Nime Bot'
+          git config user.email 'bot@users.noreply.github.com'
+          git commit -m 'ui: use native half-screen swipe back'
+          git push origin HEAD:main
