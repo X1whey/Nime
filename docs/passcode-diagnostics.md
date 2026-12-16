@@ -44,7 +44,17 @@ NIME does not create `TelephonyUI-*` folders in its own container. It uses an ex
 
 ## Route order
 
-Selectable routes: a single hotd0g route. The passcode method grants `/private/var/mobile/Library/Caches` through its inode first, then grants the `TelephonyUI-<version>` directory through its own inode. Each attempt writes its own stage lines; there is no automatic fallback chain.
+Selectable routes: a single hotd0g route. `accessibleCache` tries these variants in order, releasing each failed grant, and stops at the first granted + writable + directory result:
+
+1. `fid-caches` — parent walk from a brute-forced `/private/var/mobile` root, taking each child inode from `d_ino`, ending in `/private/var/mobile/Library/Caches`.
+2. `fid-library` — same parent walk ending in `/private/var/mobile/Library`.
+3. `fid-mobile` — same parent walk ending in `/private/var/mobile`.
+4. `fid-telephonyui-direct` — same parent walk ending in the `TelephonyUI-<version>` directory.
+5. `photos-5dot`, `photos-4dot`, `photos-6dot` — PhotosFileProvider traversal items with 5, 4, and 6 `../` components targeting `Library/Caches/TelephonyUI-<version>`.
+6. `symlink-bookmark` — a symlink in the app container to the cache, granted as a normal bookmark.
+7. `mobile-documents-library-route` — Mobile Documents grant kept alive, then Library and target.
+
+Each attempt writes `stage=variant-<name> inode=... source=... resolved=... tokenClass=... writable=... entries=... errno=... granted=...`.
 
 ## File names
 
