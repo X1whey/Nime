@@ -1,1 +1,183 @@
-x
+diff --git a/WallpaperSetter/Tweaks/BadgeDatabase.swift b/WallpaperSetter/Tweaks/BadgeDatabase.swift
+new file mode 100644
+index 0000000..9a66f3f
+--- /dev/null
++++ b/WallpaperSetter/Tweaks/BadgeDatabase.swift
+@@ -0,0 +1,177 @@
++import Foundation
++import SQLite3
++
++/// Reads and writes app badge values in FrontBoard's `applicationState.db`.
++/// The table layout matches the existing FrontBoard key-value schema:
++/// `kvs(application_identifier, key, value)` references
++/// `application_identifier_tab(id, application_identifier)` and
++/// `key_tab(id, key)`; the badge key is `SBApplicationBadgeKey`.
++enum BadgeDatabase {
++    static let badgeKey = "SBApplicationBadgeKey"
++
++    enum DatabaseError: LocalizedError {
++        case open(String)
++        case sqlite(String)
++
++        var errorDescription: String? {
++            switch self {
++            case .open(let detail): return "Не удалось открыть базу бейджей FrontBoard: \(detail)"
++            case .sqlite(let detail): return "Ошибка базы бейджей FrontBoard: \(detail)"
++            }
++        }
++    }
++
++    private static let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
++
++    static func readBadge(dbPath: String, bundleID: String) throws -> String? {
++        var db: OpaquePointer?
++        let rc = sqlite3_open_v2(dbPath, &db, SQLITE_OPEN_READONLY, nil)
++        guard rc == SQLITE_OK, let handle = db else {
++            let message = db.flatMap { String(cString: sqlite3_errmsg($0)) } ?? "rc=\(rc)"
++            if let db { sqlite3_close(db) }
++            throw DatabaseError.open(message)
++        }
++        defer { sqlite3_close(handle) }
++        sqlite3_busy_timeout(handle, 3000)
++
++        let sql = """
++            SELECT kvs.value
++            FROM kvs
++            JOIN application_identifier_tab a ON kvs.application_identifier = a.id
++            JOIN key_tab k ON kvs.key = k.id
++            WHERE a.application_identifier = ? AND k.key = ?
++            LIMIT 1
++            """
++        var stmt: OpaquePointer?
++        guard sqlite3_prepare_v2(handle, sql, -1, &stmt, nil) == SQLITE_OK, let statement = stmt else {
++            throw DatabaseError.sqlite(String(cString: sqlite3_errmsg(handle)))
++        }
++        defer { sqlite3_finalize(statement) }
++        sqlite3_bind_text(statement, 1, (bundleID as NSString).utf8String, -1, transient)
++        sqlite3_bind_text(statement, 2, (badgeKey as NSString).utf8String, -1, transient)
++        guard sqlite3_step(statement) == SQLITE_ROW else { return nil }
++        return decodeValue(statement, index: 0)
++    }
++
++    static func writeBadge(dbPath: String, bundleID: String, value: String?) throws {
++        var db: OpaquePointer?
++        let rc = sqlite3_open_v2(dbPath, &db, SQLITE_OPEN_READWRITE, nil)
++        guard rc == SQLITE_OK, let handle = db else {
++            let message = db.flatMap { String(cString: sqlite3_errmsg($0)) } ?? "rc=\(rc)"
++            if let db { sqlite3_close(db) }
++            throw DatabaseError.open(message)
++        }
++        defer {
++            sqlite3_exec(handle, "PRAGMA wal_checkpoint(PASSIVE);", nil, nil, nil)
++            sqlite3_close(handle)
++        }
++        sqlite3_busy_timeout(handle, 3000)
++
++        let trimmed = (value ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
++        if trimmed.isEmpty || trimmed == "0" {
++            let sql = """
++                DELETE FROM kvs
++                WHERE application_identifier IN (SELECT id FROM application_identifier_tab WHERE application_identifier = ?)
++                  AND key IN (SELECT id FROM key_tab WHERE key = ?)
++                """
++            var stmt: OpaquePointer?
++            guard sqlite3_prepare_v2(handle, sql, -1, &stmt, nil) == SQLITE_OK, let statement = stmt else {
++                throw DatabaseError.sqlite(String(cString: sqlite3_errmsg(handle)))
++            }
++            defer { sqlite3_finalize(statement) }
++            sqlite3_bind_text(statement, 1, (bundleID as NSString).utf8String, -1, transient)
++            sqlite3_bind_text(statement, 2, (badgeKey as NSString).utf8String, -1, transient)
++            guard sqlite3_step(statement) == SQLITE_DONE else {
++                throw DatabaseError.sqlite(String(cString: sqlite3_errmsg(handle)))
++            }
++            return
++        }
++
++        try execBindOne(handle, sql: "INSERT OR IGNORE INTO application_identifier_tab (application_identifier) VALUES (?)", text: bundleID)
++        try execBindOne(handle, sql: "INSERT OR IGNORE INTO key_tab (key) VALUES (?)", text: badgeKey)
++        guard let appRow = queryRowID(handle, sql: "SELECT id FROM application_identifier_tab WHERE application_identifier = ?", text: bundleID),
++              let keyRow = queryRowID(handle, sql: "SELECT id FROM key_tab WHERE key = ?", text: badgeKey) else {
++            throw DatabaseError.sqlite("не найдены ID приложения или ключа бейджа")
++        }
++
++        var exists = false
++        var check: OpaquePointer?
++        if sqlite3_prepare_v2(handle, "SELECT 1 FROM kvs WHERE application_identifier = ? AND key = ?", -1, &check, nil) == SQLITE_OK,
++           let statement = check {
++            defer { sqlite3_finalize(statement) }
++            sqlite3_bind_int64(statement, 1, appRow)
++            sqlite3_bind_int64(statement, 2, keyRow)
++            exists = sqlite3_step(statement) == SQLITE_ROW
++        }
++
++        let sql = exists
++            ? "UPDATE kvs SET value = ? WHERE application_identifier = ? AND key = ?"
++            : "INSERT INTO kvs (value, application_identifier, key) VALUES (?, ?, ?)"
++        var stmt: OpaquePointer?
++        guard sqlite3_prepare_v2(handle, sql, -1, &stmt, nil) == SQLITE_OK, let statement = stmt else {
++            throw DatabaseError.sqlite(String(cString: sqlite3_errmsg(handle)))
++        }
++        defer { sqlite3_finalize(statement) }
++        if let number = Int64(trimmed) {
++            sqlite3_bind_int64(statement, 1, number)
++        } else {
++            sqlite3_bind_text(statement, 1, (trimmed as NSString).utf8String, -1, transient)
++        }
++        sqlite3_bind_int64(statement, 2, appRow)
++        sqlite3_bind_int64(statement, 3, keyRow)
++        guard sqlite3_step(statement) == SQLITE_DONE else {
++            throw DatabaseError.sqlite(String(cString: sqlite3_errmsg(handle)))
++        }
++    }
++
++    private static func execBindOne(_ db: OpaquePointer, sql: String, text: String) throws {
++        var stmt: OpaquePointer?
++        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK, let statement = stmt else {
++            throw DatabaseError.sqlite(String(cString: sqlite3_errmsg(db)))
++        }
++        defer { sqlite3_finalize(statement) }
++        sqlite3_bind_text(statement, 1, (text as NSString).utf8String, -1, transient)
++        guard sqlite3_step(statement) == SQLITE_DONE else {
++            throw DatabaseError.sqlite(String(cString: sqlite3_errmsg(db)))
++        }
++    }
++
++    private static func queryRowID(_ db: OpaquePointer, sql: String, text: String) -> Int64? {
++        var stmt: OpaquePointer?
++        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK, let statement = stmt else { return nil }
++        defer { sqlite3_finalize(statement) }
++        sqlite3_bind_text(statement, 1, (text as NSString).utf8String, -1, transient)
++        guard sqlite3_step(statement) == SQLITE_ROW else { return nil }
++        return sqlite3_column_int64(statement, 0)
++    }
++
++    private static func decodeValue(_ stmt: OpaquePointer, index: Int32) -> String? {
++        switch sqlite3_column_type(stmt, index) {
++        case SQLITE_INTEGER:
++            let value = sqlite3_column_int64(stmt, index)
++            return value == 0 ? nil : String(value)
++        case SQLITE_FLOAT:
++            let value = Int64(sqlite3_column_double(stmt, index))
++            return value == 0 ? nil : String(value)
++        case SQLITE_TEXT:
++            guard let cstr = sqlite3_column_text(stmt, index) else { return nil }
++            let text = String(cString: cstr)
++            return text.isEmpty || text == "0" ? nil : text
++        case SQLITE_BLOB:
++            guard let bytes = sqlite3_column_blob(stmt, index) else { return nil }
++            let length = Int(sqlite3_column_bytes(stmt, index))
++            let data = Data(bytes: bytes, count: length)
++            if let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) {
++                if let number = plist as? NSNumber {
++                    return number.int64Value == 0 ? nil : number.stringValue
++                }
++                if let text = plist as? String {
++                    return text.isEmpty ? nil : text
++                }
++            }
++            return nil
++        default:
++            return nil
++        }
++    }
++}
