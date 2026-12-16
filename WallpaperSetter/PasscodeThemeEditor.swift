@@ -983,8 +983,8 @@ struct PasscodeThemeEditorView: View {
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
             Text(title)
-                .nimeFont(size: 11, weight: .bold, design: .rounded)
                 .kerning(0.9)
+                .nimeFont(size: 11, weight: .bold, design: .rounded)
                 .foregroundStyle(.secondary)
         }
     }
