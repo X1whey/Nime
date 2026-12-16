@@ -1,0 +1,25 @@
+name: Apply hotd0g changes
+on:
+  push:
+    branches: [arena/6ddd5f1a-nime]
+    paths: ['.github/patches/hotd0g-changes.patch']
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          ref: arena/6ddd5f1a-nime
+      - name: Apply patch if needed
+        run: |
+          if git apply --check .github/patches/hotd0g-changes.patch 2>/dev/null; then
+            git apply .github/patches/hotd0g-changes.patch
+            git config user.name "GitHub Action"
+            git config user.email "action@github.com"
+            git add Hotd0g/Hotd0gShim.m WallpaperSetter/ContentView.swift
+            git commit -m "Apply hotd0g logging and default strategy changes"
+            git push origin HEAD:arena/6ddd5f1a-nime
+          else
+            echo "Patch already applied or not applicable"
+          fi
