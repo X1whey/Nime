@@ -41,9 +41,9 @@ var customAccentBinding: Binding<Color> {
 Binding(
 get: { themeManager.accentColor },
 set: { color in
-var transaction = Transaction()
-transaction.animation = nil
-withTransaction(transaction) { themeManager.setAccent(color) }
+withAnimation(NIMEAnimation.ease(reduceMotion: reduceMotion, baseDuration: 0.35)) {
+themeManager.setAccent(color)
+}
 }
 )
 }
@@ -51,9 +51,9 @@ var customBrightnessBinding: Binding<Double> {
 Binding(
 get: { themeManager.customAccentBrightness },
 set: { brightness in
-var transaction = Transaction()
-transaction.animation = nil
-withTransaction(transaction) { themeManager.setAccentBrightness(brightness) }
+withAnimation(NIMEAnimation.ease(reduceMotion: reduceMotion, baseDuration: 0.2)) {
+themeManager.setAccentBrightness(brightness)
+}
 }
 )
 }
@@ -95,8 +95,7 @@ Label(L("О приложении", "About"), systemImage: "info.circle")
 .background(Color.clear)
 .modifier(TransparentTabBarBackground())
 .tint(accentColor)
-.transaction { transaction in transaction.animation = nil }
-.animation(NIMEAnimation.spring(reduceMotion: reduceMotion), value: selectedTab)
+.animation(NIMEAnimation.tab(reduceMotion: reduceMotion), value: selectedTab)
 header
 .padding(.horizontal, 20)
 .padding(.top, 8)
@@ -104,7 +103,7 @@ header
 }
 .overlay(alignment: .leading) {
 if selectedTab == .tools && activeTool != nil {
-NIMEEdgeSwipeBack { activeTool = nil }
+NIMEEdgeSwipeBack { closeTool() }
 .frame(width: 20)
 .frame(maxHeight: .infinity)
 .accessibilityHidden(true)
@@ -195,16 +194,40 @@ subtitle: L("Студия кастомизации", "Customization studio"),
 isBusy: model.busy,
 isReady: model.engineConnected,
 tint: accentColor,
-onBack: (selectedTab == .tools && activeTool != nil) ? { activeTool = nil } : nil
+onBack: (selectedTab == .tools && activeTool != nil) ? { closeTool() } : nil
 )
+}
+func openTool(_ tool: ToolPage) {
+haptic(.light)
+withAnimation(NIMEAnimation.navigation(reduceMotion: reduceMotion)) {
+activeTool = tool
+}
+}
+func closeTool() {
+selectionHaptic()
+withAnimation(NIMEAnimation.navigation(reduceMotion: reduceMotion)) {
+activeTool = nil
+}
 }
 @ViewBuilder
 var toolsTabContent: some View {
+ZStack(alignment: .topLeading) {
 if let tool = activeTool {
 toolDetail(tool)
+.id(tool)
+.transition(.asymmetric(
+insertion: .move(edge: .trailing).combined(with: .opacity),
+removal: .move(edge: .trailing).combined(with: .opacity)
+))
 } else {
 toolsHome
+.transition(.asymmetric(
+insertion: .move(edge: .leading).combined(with: .opacity),
+removal: .move(edge: .leading).combined(with: .opacity)
+))
 }
+}
+.animation(NIMEAnimation.navigation(reduceMotion: reduceMotion), value: activeTool)
 }
 @ViewBuilder
 func toolDetail(_ tool: ToolPage) -> some View {
@@ -214,8 +237,8 @@ case .passcode: passwordsScreen
 case .tweaks:
 TweaksView(
 topInset: floatingHeaderClearance,
-onOpenWallpapers: { activeTool = .wallpapers },
-onOpenPasswords: { activeTool = .passcode }
+onOpenWallpapers: { openTool(.wallpapers) },
+onOpenPasswords: { openTool(.passcode) }
 )
 case .journal: logsScreen
 case .settings: settingsScreen
@@ -279,8 +302,7 @@ Color.clear.frame(height: bottomScrollClearance).accessibilityHidden(true)
 }
 func toolLink(_ tool: ToolPage, icon: String, detail: String) -> some View {
 Button {
-haptic(.light)
-activeTool = tool
+openTool(tool)
 } label: {
 HStack(spacing: 12) {
 Image(systemName: icon)
@@ -307,7 +329,7 @@ Image(systemName: "chevron.right")
 .padding(.vertical, 13)
 .contentShape(Rectangle())
 }
-.buttonStyle(.plain)
+.buttonStyle(NIMEPressButtonStyle(scale: 0.97))
 .accessibilityIdentifier("tool-link-\(tool.rawValue)")
 }
 }
