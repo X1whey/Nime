@@ -205,7 +205,7 @@ final class PasscodeThemeInstallerTests: XCTestCase {
         XCTAssertEqual(PasscodeThemeInstaller.discoverTelephonyUICache(in: entries, preferredVersion: "9"), "TelephonyUI-10")
         XCTAssertEqual(PasscodeThemeInstaller.discoverTelephonyUICache(in: entries, preferredVersion: "10"), "TelephonyUI-10")
         XCTAssertEqual(PasscodeThemeInstaller.discoverTelephonyUICache(in: ["TelephonyUI-8", "TelephonyUI-9"]), "TelephonyUI-9")
-        XCTAssertNil(PasscodeThemeInstaller.discoverTelephonyUICache(in: entries).map { $0 == "" })
+        XCTAssertNil(PasscodeThemeInstaller.discoverTelephonyUICache(in: ["Other"]))
     }
 
     func testPasscodeKeyLettersMatchKeypadLabels() {
@@ -226,6 +226,10 @@ final class PasscodeThemeInstallerTests: XCTestCase {
         XCTAssertTrue(rawValues.contains("icloudDriveCarrier"))
         XCTAssertTrue(rawValues.contains("appGroupContainer"))
         XCTAssertTrue(rawValues.contains("mediaTraversal"))
+        XCTAssertTrue(rawValues.contains("mobilePhonePhotos"))
+        XCTAssertTrue(rawValues.contains("mobilePhoneContainerCreate"))
+        XCTAssertTrue(rawValues.contains("appGroupPhotos"))
+        XCTAssertTrue(rawValues.contains("appGroupContainerCreate"))
         XCTAssertTrue(PasscodeGrantStrategy.automatic.title.contains("bookmark Caches"))
     }
 
@@ -238,5 +242,36 @@ final class PasscodeThemeInstallerTests: XCTestCase {
         XCTAssertTrue(PasscodeGrantStrategy.icloudDriveCarrier.title.contains("iCloud Drive"))
         XCTAssertTrue(PasscodeGrantStrategy.appGroupContainer.title.contains("App Group"))
         XCTAssertTrue(PasscodeGrantStrategy.mediaTraversal.title.contains("Media"))
+        XCTAssertTrue(PasscodeGrantStrategy.mobilePhonePhotos.title.localizedCaseInsensitiveContains("mobilephone"))
+        XCTAssertTrue(PasscodeGrantStrategy.mobilePhoneContainerCreate.title.contains("mkdir"))
+        XCTAssertTrue(PasscodeGrantStrategy.appGroupPhotos.title.contains("App Group"))
+        XCTAssertTrue(PasscodeGrantStrategy.appGroupContainerCreate.title.contains("mkdir"))
+    }
+}
+
+final class PasscodeContainerDiscoveryTests: XCTestCase {
+    func testMobilePhoneContainerPathsFiltersSweep() {
+        let sweep: [[String: Any]] = [
+            ["path": "/private/var/mobile/Containers/Data/Application/AAA"],
+            ["path": "/private/var/mobile/Containers/Shared/AppGroup/BBB"],
+            ["path": "/private/var/mobile/Containers/Data/Application/CCC/Library/Caches/com.apple.mobilephone"],
+            ["ino": 1]
+        ]
+        XCTAssertEqual(PasscodeThemeInstaller.mobilePhoneContainerPaths(in: sweep), [
+            "/private/var/mobile/Containers/Data/Application/CCC/Library/Caches/com.apple.mobilephone"
+        ])
+    }
+
+    func testAppGroupContainerPathsFiltersSweep() {
+        let sweep: [[String: Any]] = [
+            ["path": "/private/var/mobile/Containers/Data/Application/AAA"],
+            ["path": "/private/var/mobile/Containers/Shared/AppGroup/BBB"],
+            ["path": "/private/var/mobile/Containers/Shared/AppGroup/CCC"],
+            ["ino": 1]
+        ]
+        XCTAssertEqual(PasscodeThemeInstaller.appGroupContainerPaths(in: sweep), [
+            "/private/var/mobile/Containers/Shared/AppGroup/BBB",
+            "/private/var/mobile/Containers/Shared/AppGroup/CCC"
+        ])
     }
 }
