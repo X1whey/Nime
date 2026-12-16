@@ -362,7 +362,7 @@ enum MainTab: Hashable {
     case about
 }
 
-enum ToolPage: String, Identifiable {
+enum ToolPage: String, Identifiable, Hashable {
     case wallpapers
     case passcode
     case tweaks
@@ -379,6 +379,20 @@ enum ToolPage: String, Identifiable {
         case .journal: return L("Журнал", "Session Log")
         case .diagnostics: return L("Диагностика Hotd0g", "Hotd0g Diagnostics")
         }
+    }
+}
+
+@available(iOS 16.0, *)
+private struct ToolNavigationBarChrome: ViewModifier {
+    let title: String
+
+    func body(content: Content) -> some View {
+        content
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar(.visible, for: .navigationBar)
+            .toolbarBackground(.ultraThinMaterial, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
     }
 }
 
@@ -450,7 +464,7 @@ struct ContentView: View {
     @State private var showImporter = false
     @State private var showPasscodeImporter = false
     @State private var selectedTab: MainTab = .tools
-    @State private var activeTool: ToolPage?
+    @State private var toolPath: [ToolPage] = []
     @State private var settingsSection: SettingsSection = .general
     @AppStorage("appLanguage") private var appLanguage = AppLanguage.ru.rawValue
     @StateObject private var backupWallet = WalletTweaksModel()
@@ -510,6 +524,8 @@ struct ContentView: View {
         if dynamicTypeSize.isAccessibilitySize { return verticalSizeClass == .compact ? 78 : 86 }
         return verticalSizeClass == .compact ? 46 : 54
     }
+    private var activeTool: ToolPage? { toolPath.last }
+    private var toolDetailTopPadding: CGFloat { dynamicTypeSize.isAccessibilitySize ? 12 : 8 }
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -546,10 +562,12 @@ struct ContentView: View {
                 .transaction { transaction in transaction.animation = nil }
                 .animation(NIMEAnimation.spring(reduceMotion: reduceMotion), value: selectedTab)
 
-                header
-                    .padding(.horizontal, 20)
-                    .padding(.top, 8)
-                    .zIndex(2)
+                if !(selectedTab == .tools && activeTool != nil) {
+                    header
+                        .padding(.horizontal, 20)
+                        .padding(.top, 8)
+                        .zIndex(2)
+                }
         }
         .background {
             ThemeBackground(theme: palette, accent: accentColor)
@@ -615,7 +633,7 @@ struct ContentView: View {
             Text(L("Будут удалены только дескрипторы, записанные этим приложением и сохранённые в его manifest. Системные и сторонние записи не из manifest останутся нетронутыми.","Only descriptors written by this app and stored in its manifest will be removed. System and third-party records will stay untouched."))
         }
         .onChange(of: selectedTab) { _ in
-            if selectedTab != .tools { activeTool = nil }
+            if selectedTab != .tools { toolPath.removeAll() }
             selectionHaptic()
         }
         .onChange(of: settingsSection) { _ in
@@ -636,18 +654,38 @@ struct ContentView: View {
             subtitle: L("Студия кастомизации", "Customization studio"),
             isBusy: model.busy,
             isReady: model.engineConnected,
-            tint: accentColor,
-            onBack: (selectedTab == .tools && activeTool != nil) ? { activeTool = nil } : nil
+            tint: accentColor
         )
     }
 
     @ViewBuilder
     private var toolsTabContent: some View {
+        if #available(iOS 16.0, *) {
+            modernToolsNavigation
+        } else {
+            legacyToolsNavigation
+        }
+    }
+
+    @available(iOS 16.0, *)
+    private var modernToolsNavigation: some View {
+        NavigationStack(path: $toolPath) {
+            toolsHome
+                .toolbar(.hidden, for: .navigationBar)
+                .navigationDestination(for: ToolPage.self) { tool in
+                    toolDetail(tool)
+                        .modifier(ToolNavigationBarChrome(title: tool.title))
+                }
+        }
+        .tint(accentColor)
+    }
+
+    @ViewBuilder
+    private var legacyToolsNavigation: some View {
         if let tool = activeTool {
             toolDetail(tool)
         } else {
             toolsHome
-
         }
     }
 
@@ -658,9 +696,9 @@ struct ContentView: View {
         case .passcode: passwordsScreen
         case .tweaks:
             TweaksView(
-                topInset: floatingHeaderClearance,
-                onOpenWallpapers: { activeTool = .wallpapers },
-                onOpenPasswords: { activeTool = .passcode }
+                topInset: toolDetailTopPadding,
+                onOpenWallpapers: { toolPath = [.wallpapers] },
+                onOpenPasswords: { toolPath = [.passcode] }
             )
         case .journal: logsScreen
         case .diagnostics: settingsScreen
@@ -730,7 +768,7 @@ struct ContentView: View {
     private func toolLink(_ tool: ToolPage, icon: String, detail: String) -> some View {
         Button {
             haptic(.light)
-            activeTool = tool
+            toolPath.append(tool)
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: icon)
@@ -777,8 +815,8 @@ struct ContentView: View {
                             .padding(.bottom, 10)
                         GlassButton {
                             haptic(.light)
-                            activeTool = .wallpapers
                             selectedTab = .tools
+                            toolPath = [.wallpapers]
                         } label: {
                             Label(L("Открыть обои", "Open wallpapers"), systemImage: "arrow.right.circle")
                                 .nimeFont(size: 12, weight: .semibold, design: .rounded)
@@ -1138,7 +1176,7 @@ struct ContentView: View {
                         Spacer()
                         Button(L("Диагностика","Diagnostics")) {
                             haptic(.light)
-                            activeTool = .diagnostics
+                            toolPath = [.diagnostics]
                             settingsSection = .engine
                         }
                         .nimeFont(size: 10, weight: .semibold, design: .rounded)
@@ -1152,7 +1190,7 @@ struct ContentView: View {
             .frame(maxWidth: 720, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .center)
             .padding(.horizontal, 20)
-            .padding(.top, floatingHeaderClearance + 10)
+            .padding(.top, toolDetailTopPadding)
         }
         .nimeTransparentScrollSurface()
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -1341,7 +1379,7 @@ struct ContentView: View {
             .frame(maxWidth: 720, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .center)
             .padding(.horizontal, 20)
-            .padding(.top, floatingHeaderClearance)
+            .padding(.top, toolDetailTopPadding)
         }
         .accessibilityIdentifier("passwords-scroll-view")
         .nimeTransparentScrollSurface()
@@ -1381,7 +1419,7 @@ struct ContentView: View {
             .frame(maxWidth: 720, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .center)
             .padding(.horizontal, 20)
-            .padding(.top, floatingHeaderClearance)
+            .padding(.top, toolDetailTopPadding)
         }
         .accessibilityIdentifier("settings-scroll-view")
         .nimeTransparentScrollSurface()
@@ -1623,7 +1661,7 @@ struct ContentView: View {
             .frame(maxWidth: 720, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .center)
             .padding(.horizontal, 20)
-            .padding(.top, floatingHeaderClearance)
+            .padding(.top, toolDetailTopPadding)
             .padding(.bottom, 16)
         }
         .nimeTransparentScrollSurface()

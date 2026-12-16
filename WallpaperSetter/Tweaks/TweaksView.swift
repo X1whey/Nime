@@ -158,7 +158,6 @@ struct TweaksView: View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 16) {
                 pageTitle
-                mainSection
                 respringSection
                 walletSection
                 StatusBarSectionView(model: statusBar)
@@ -245,43 +244,6 @@ struct TweaksView: View {
         }
         .padding(.top, 8)
         .padding(.bottom, 2)
-    }
-
-    private var mainSection: some View {
-        GlassCard(surface: .featured) {
-            VStack(alignment: .leading, spacing: 0) {
-                TweakSectionHeader(title: L("Основное","General"), symbol: "square.stack.3d.up.fill", info: TweakCatalog.mainSectionInfo)
-                settingsDivider
-                Button {
-                    onOpenWallpapers()
-                } label: {
-                    TweakItemRow(title: L("Обои PosterBoard","PosterBoard Wallpapers"), subtitle: L(".tendies · открыть вкладку «Обои»",".tendies · open Wallpapers"),
-                                 symbol: "photo.on.rectangle", info: TweakCatalog.wallpapersInfo) {
-                        Image(systemName: "chevron.right")
-                            .nimeFont(size: 11, weight: .bold)
-                            .foregroundStyle(.tertiary)
-                            .accessibilityHidden(true)
-                    }
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("tweak-link-wallpapers")
-                settingsDivider
-                Button {
-                    onOpenPasswords()
-                } label: {
-                    TweakItemRow(title: L("Темы экрана пароля","Passcode screen themes"), subtitle: L(".passthm · открыть вкладку «Пароли»",".passthm · open Passwords"),
-                                 symbol: "circle.grid.3x3.fill", info: TweakCatalog.passcodeInfo) {
-                        Image(systemName: "chevron.right")
-                            .nimeFont(size: 11, weight: .bold)
-                            .foregroundStyle(.tertiary)
-                            .accessibilityHidden(true)
-                    }
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("tweak-link-passcode")
-            }
-        }
-        .accessibilityIdentifier("tweak-section-main")
     }
 
     private var respringSection: some View {

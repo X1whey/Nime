@@ -7,7 +7,6 @@ struct GlassNavigation: View {
     let isBusy: Bool
     var isReady = false
     var tint: Color = .accentColor
-    var onBack: (() -> Void)? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.colorScheme) private var colorScheme
@@ -29,18 +28,6 @@ struct GlassNavigation: View {
                 }
             } else {
                 HStack(spacing: 11) {
-                    if let onBack {
-                        Button(action: onBack) {
-                            Image(systemName: "chevron.left")
-                                .font(.system(size: 14, weight: .bold))
-                                .foregroundStyle(.primary)
-                                .frame(width: 34, height: 34)
-                                .background(.ultraThinMaterial, in: Circle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(L("Назад", "Back"))
-                        .accessibilityIdentifier("navigation-back-button")
-                    }
                     brandLockup
                     Spacer(minLength: 4)
                     statusIndicator
