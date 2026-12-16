@@ -1,4 +1,6 @@
 on: push
+permissions:
+  contents: write
 jobs:
   a:
     runs-on: ubuntu-latest
