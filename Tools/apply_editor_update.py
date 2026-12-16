@@ -3,7 +3,7 @@ import pathlib
 import subprocess
 
 root = pathlib.Path(__file__).resolve().parent.parent
-url = "https://www.dropbox.com/scl/fi/a7dhmietsz2mj8p1nixv5/nime-editor-v2.patch.gz?rlkey=hubz2nmkyqxj2zeu1f4ijs6hk&dl=1"
+url = "https://www.dropbox.com/scl/fi/9b3u6m7yq3vkzmsxp7dp8/nime-editor-v2.patch-1.gz?rlkey=zaq64kirqp0cixtjcbnkr3e2d&dl=1"
 gz_path = pathlib.Path("/tmp/nime_editor_v2.patch.gz")
 patch_path = pathlib.Path("/tmp/nime_editor_update.patch")
 subprocess.run(["curl", "-L", "--fail", "-sS", "-A", "Mozilla/5.0", "-o", str(gz_path), url], check=True)
