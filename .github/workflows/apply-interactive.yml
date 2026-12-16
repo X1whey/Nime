@@ -1,0 +1,24 @@
+name: Apply Nime interactive patch
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Apply patch and push
+        run: |
+          set -euo pipefail
+          curl -L --fail -o nime-interactive.patch 'https://www.dropbox.com/scl/fi/uwjkj2v2dje33dc11i0vi/nime-interactive.patch?rlkey=xs5k95ruw8j8z1yfah7qd23vo&dl=1'
+          git apply --index nime-interactive.patch
+          git rm .github/workflows/apply-interactive.yml
+          git config user.name 'Nime Bot'
+          git config user.email 'bot@users.noreply.github.com'
+          git commit -m 'ui: make half-screen back swipe interactive'
+          git push origin HEAD:main
