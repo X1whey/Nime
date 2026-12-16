@@ -2,6 +2,11 @@ import SwiftUI
 import Combine
 import UniformTypeIdentifiers
 import UIKit
+
+extension Notification.Name {
+static let nimeBackupsChanged = Notification.Name("nimeBackupsChanged")
+}
+
 struct ImportedArchiveReference: Equatable {
 let fileURL: URL
 let displayName: String
@@ -46,6 +51,8 @@ final class AppModel: ObservableObject {
 @Published var connectionDetail = "Запусти проверку подключения, чтобы увидеть причину и доступный маршрут."
 @Published var importedName: String?
 @Published var currentArchiveInstalled = false
+@Published var hasWallpaperBackup = false
+@Published var hasPasscodeBackup = false
 @Published var summary = ""
 @Published var showRefreshHelp = false
 @Published var passcodeSummary = L("Поддерживаются архивы .passthm с проверенными PNG клавиш.","Supported: .passthm archives with validated key PNGs.")
@@ -71,6 +78,12 @@ default: return status
 private var importedURL: URL?
 private lazy var installer = Installer { [weak self] line in self?.append(line) }
 private lazy var passcodeThemeInstaller = PasscodeThemeInstaller()
+func refreshBackupAvailability() {
+let wallpaper = Installer.hasManagedBackup()
+let passcode = passcodeThemeInstaller.hasSavedOriginals()
+if hasWallpaperBackup != wallpaper { hasWallpaperBackup = wallpaper }
+if hasPasscodeBackup != passcode { hasPasscodeBackup = passcode }
+}
 init() {
 UserDefaults.standard.register(defaults: ["saveLogs": true])
 Engine.setLogHandler { [weak self] line in self?.append(line) }
@@ -87,6 +100,7 @@ if UserDefaults.standard.bool(forKey: "saveLogs") {
 logText = UserDefaults.standard.string(forKey: "savedLogs") ?? ""
 }
 append("Nime build \(build)")
+refreshBackupAvailability()
 }
 func append(_ line: String) {
 guard !line.isEmpty else { return }
@@ -194,6 +208,7 @@ DispatchQueue.main.async {
 self.busy = false
 self.engineConnected = Engine.connected
 self.currentArchiveInstalled = true
+self.refreshBackupAvailability()
 self.status = "готово"
 self.summary = "Установлено: \(report.installed) · В хранилище: \(report.descriptorsTotal)"
 self.showRefreshHelp = openPosterBoardAfterward
@@ -222,6 +237,7 @@ DispatchQueue.main.async {
 self.busy = false
 self.engineConnected = Engine.connected
 self.currentArchiveInstalled = false
+self.refreshBackupAvailability()
 self.status = "галерея очищена"
 self.summary = removed > 0
 ? "Удалено дескрипторов, установленных этим приложением: \(removed). Чужие и системные обои не затронуты. Открой PosterBoard заново."
@@ -248,6 +264,7 @@ DispatchQueue.main.async {
 self.busy = false
 self.engineConnected = Engine.connected
 self.currentArchiveInstalled = false
+self.refreshBackupAvailability()
 self.status = "все обои удалены"
 self.summary = "Удалено дескрипторов во всех провайдерах PosterBoard: \(removed), включая системные и сторонние записи. Если системная галерея окажется пустой, потребуется восстановление/обновление iOS."
 self.append(self.summary)
@@ -272,6 +289,7 @@ let report = try self.passcodeThemeInstaller.apply(archive: archive)
 DispatchQueue.main.async {
 self.busy = false
 self.engineConnected = Engine.connected
+self.refreshBackupAvailability()
 self.passcodeSummary = "Применено файлов: \(report.installedFiles) · пропущено: \(report.skippedFiles) · \(report.variant). \(report.detail)"
 self.append("Тема код-пароля применена: \(report.variant), файлов \(report.installedFiles), пропущено \(report.skippedFiles)")
 }
@@ -294,6 +312,7 @@ let report = try self.passcodeThemeInstaller.restoreAppleTheme()
 DispatchQueue.main.async {
 self.busy = false
 self.engineConnected = Engine.connected
+self.refreshBackupAvailability()
 self.passcodeSummary = report.detail
 self.append("Сброшены файлы кэша клавиш для восстановления темы Apple: \(report.installedFiles)")
 }
@@ -316,6 +335,7 @@ let report = try self.passcodeThemeInstaller.restoreOriginals()
 DispatchQueue.main.async {
 self.busy = false
 self.engineConnected = Engine.connected
+self.refreshBackupAvailability()
 self.passcodeSummary = report.detail
 self.append("Оригиналы клавиш код-пароля восстановлены: \(report.installedFiles)")
 }

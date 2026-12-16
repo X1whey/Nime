@@ -514,6 +514,26 @@ final class PasscodeThemeInstaller {
                 else { Engine.releaseGrant(handle: grant.handle) }
             }
 
+            // 6. Hidden fallback bookmarks after the primary routes fail.
+            if selectedGrant == nil {
+                let grant = Engine.grant(path: candidate.path)
+                let inspection = Engine.inspectDirectory(at: candidate.path)
+                if attempt("direct-bookmark-fallback", inodeSource: "bookmark", grant: grant, inspection: inspection) { selectedGrant = grant }
+                else { Engine.releaseGrant(handle: grant.handle) }
+            }
+            if selectedGrant == nil {
+                let grant = Engine.grant(path: "/private/var/mobile/Library/Caches")
+                let inspection = Engine.inspectDirectory(at: candidate.path)
+                if attempt("bookmark-caches-fallback", inodeSource: "bookmark", grant: grant, inspection: inspection) { selectedGrant = grant }
+                else { Engine.releaseGrant(handle: grant.handle) }
+            }
+            if selectedGrant == nil {
+                let grant = Engine.grant(path: "/private/var/mobile/Library")
+                let inspection = Engine.inspectDirectory(at: candidate.path)
+                if attempt("bookmark-library-fallback", inodeSource: "bookmark", grant: grant, inspection: inspection) { selectedGrant = grant }
+                else { Engine.releaseGrant(handle: grant.handle) }
+            }
+
             if let grant = selectedGrant {
                 let cachesInspection = Engine.inspectDirectory(at: root.path)
                 let found = Self.telephonyUICacheFolders(in: cachesInspection.entries)
@@ -536,6 +556,17 @@ final class PasscodeThemeInstaller {
             return value
         }
         return normalized(a) == normalized(b)
+    }
+
+    /// True when NIME holds saved original key files that can be restored.
+    func hasSavedOriginals() -> Bool {
+        for version in Self.supportedVersions {
+            let manifestURL = backupDirectory(for: version).appendingPathComponent("manifest.json")
+            guard let data = try? Data(contentsOf: manifestURL),
+                  let manifest = try? JSONDecoder().decode(BackupManifest.self, from: data) else { continue }
+            if !manifest.touchedNames.isEmpty { return true }
+        }
+        return false
     }
 
     private func backupDirectory(for version: String) -> URL {

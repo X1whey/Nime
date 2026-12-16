@@ -70,6 +70,17 @@ final class Installer {
             .appendingPathComponent("PosterBoardManagedDescriptors.plist")
     }
 
+    /// True when NIME has descriptors recorded for restore/cleanup.
+    static func hasManagedBackup(fileManager: FileManager = .default) -> Bool {
+        let url = fileManager.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("PosterBoardManagedDescriptors.plist")
+        guard let data = try? Data(contentsOf: url),
+              let manifest = try? PropertyListDecoder().decode(ManagedManifest.self, from: data) else {
+            return false
+        }
+        return !manifest.descriptors.isEmpty
+    }
+
     init(log: @escaping (String) -> Void) {
         self.log = log
     }
@@ -101,6 +112,16 @@ final class Installer {
             }
             if !byInode.detail.isEmpty {
                 lastDetail = "\(candidate): \(byInode.detail)"
+            }
+            let libraryRoute = Engine.grantLibraryRoute(path: candidate)
+            if libraryRoute.ok {
+                let resolved = libraryRoute.resolvedPath.isEmpty ? candidate : libraryRoute.resolvedPath
+                log("доступ выдан через Library-маршрут: \(candidate) [\(libraryRoute.tokenClass)]")
+                return resolved
+            }
+            Engine.releaseGrant(handle: libraryRoute.handle)
+            if !libraryRoute.detail.isEmpty {
+                lastDetail = "\(candidate): \(libraryRoute.detail)"
             }
         }
         throw InstallError.access(lastDetail)
@@ -426,12 +447,77 @@ final class Installer {
     @discardableResult
     private func selectPosterBoardStoreRoot(engine: InstallEngine) -> Bool {
         log("выбран движок \(engine.title): поиск активного хранилища PosterBoard через Hotd0g")
-        if selectHotd0gLiveStoreRoot() { return true }
+        if selectHotd0gLiveStoreRoot() {
+            let inspection = Engine.inspectDirectory(at: Posterboard.activeStoreRoot)
+            if inspection.exists && inspection.isDirectory && inspection.writable { return true }
+            log("Hotd0g: активное хранилище найдено, но недоступно для записи; пробую запасные пути")
+            Posterboard.selectStoreRoot(Posterboard.storeRoot)
+        }
+        if selectFallbackLiveStoreRoot() { return true }
         Posterboard.selectStoreRoot(Posterboard.storeRoot)
         if requiresLiveStoreDiscovery {
             log("Hotd0g: активное хранилище не найдено; запись в устаревший путь запрещена")
         } else {
             log("Hotd0g: live store не найден; используется только штатный совместимый путь \(Posterboard.storeRoot)")
+        }
+        return false
+    }
+
+    /// Hidden secondary discovery for wallpapers: if the primary inode route fails,
+    /// try direct bookmarks and the Library route before giving up.
+    private func selectFallbackLiveStoreRoot() -> Bool {
+        guard Engine.connected || Engine.connect().ok else {
+            log("Hotd0g fallback: системный канал недоступен")
+            return false
+        }
+        let paths = Engine.inodeSweep().compactMap { $0["path"] as? String }
+        let candidates = Self.hotd0gStoreCandidates(from: paths)
+        guard !candidates.isEmpty else { return false }
+        let marker = "/Library/Application Support/PRBPosterExtensionDataStore"
+        let knownProviders = Set(Posterboard.providers.map { $0.id })
+
+        for candidate in candidates.prefix(500) {
+            let attempts: [(String, () -> GrantOutcome)] = [
+                ("bookmark", { Engine.grant(path: candidate) }),
+                ("library", { Engine.grantLibraryRoute(path: candidate) })
+            ]
+            for (name, makeGrant) in attempts {
+                let grant = makeGrant()
+                guard grant.ok else {
+                    Engine.releaseGrant(handle: grant.handle)
+                    continue
+                }
+                let store = grant.resolvedPath.isEmpty ? candidate : grant.resolvedPath
+                let versions = Engine.entries(at: store).filter { !$0.isEmpty && $0.allSatisfy(\.isNumber) }
+                guard let version = versions.max(by: { (Int($0) ?? 0) < (Int($1) ?? 0) }) else {
+                    Engine.releaseGrant(handle: grant.handle)
+                    continue
+                }
+                let providers = Engine.entries(at: "\(store)/\(version)/Extensions")
+                guard providers.contains(where: { knownProviders.contains($0) }),
+                      let markerRange = candidate.range(of: marker) else {
+                    Engine.releaseGrant(handle: grant.handle)
+                    continue
+                }
+                let container = String(candidate[..<markerRange.lowerBound])
+                let containerAttempts: [() -> GrantOutcome] = [
+                    { Engine.grant(path: container) },
+                    { Engine.grantLibraryRoute(path: container) },
+                    { Engine.grantByInode(path: container) }
+                ]
+                var accessibleContainer: String?
+                for (index, makeContainerGrant) in containerAttempts.enumerated() {
+                    let containerGrant = makeContainerGrant()
+                    if containerGrant.ok {
+                        accessibleContainer = containerGrant.resolvedPath.isEmpty ? container : containerGrant.resolvedPath
+                        break
+                    }
+                    if index < containerAttempts.count - 1 { Engine.releaseGrant(handle: containerGrant.handle) }
+                }
+                Posterboard.selectStoreRoot(store, containerAccessRoot: accessibleContainer)
+                log("Hotd0g fallback (\(name)): найдено активное хранилище PosterBoard \(store), структура \(version)")
+                return true
+            }
         }
         return false
     }

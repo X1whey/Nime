@@ -13,9 +13,13 @@ enum AppLanguage: String, CaseIterable, Identifiable {
         }
     }
 
-    static var current: AppLanguage {
-        AppLanguage(rawValue: UserDefaults.standard.string(forKey: "appLanguage") ?? "ru") ?? .ru
+    /// Follow the device language automatically. Russian when the system prefers Russian, otherwise English.
+    static var system: AppLanguage {
+        let preferred = Locale.preferredLanguages.first ?? Locale.current.identifier
+        return preferred.lowercased().hasPrefix("ru") ? .ru : .en
     }
+
+    static var current: AppLanguage { system }
 }
 
 /// Lightweight two-language helper. Every call passes Russian first and English second.

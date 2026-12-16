@@ -209,8 +209,15 @@ final class TweakBackupStore {
             try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
             let data = try JSONEncoder().encode(manifest)
             try data.write(to: manifestURL(in: directory), options: .atomic)
+            notifyBackupsChanged()
         } catch {
             throw TweakBackupError.io("Не удалось сохранить manifest резервной копии: \(error.localizedDescription)")
+        }
+    }
+
+    private func notifyBackupsChanged() {
+        DispatchQueue.main.async {
+            NotificationCenter.default.post(name: .nimeBackupsChanged, object: nil)
         }
     }
 
@@ -313,6 +320,7 @@ final class TweakBackupStore {
         }
         do {
             try fileManager.removeItem(at: directory)
+            notifyBackupsChanged()
         } catch {
             throw TweakBackupError.io("Файлы восстановлены, но не удалось очистить резервную копию: \(error.localizedDescription)")
         }

@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import Combine
 
 struct ContentView: View {
 @Environment(\.accessibilityReduceMotion) var reduceMotion
@@ -11,7 +12,6 @@ struct ContentView: View {
 @State var selectedTab: MainTab = .tools
 @State var activeTool: ToolPage?
 @State var settingsSection: SettingsSection = .general
-@AppStorage("appLanguage") var appLanguage = AppLanguage.ru.rawValue
 @StateObject var backupWallet = WalletTweaksModel()
 @StateObject var backupStatusBar = StatusBarTweaksModel()
 @State var showResetConfirmation = false
@@ -25,17 +25,7 @@ struct ContentView: View {
 @AppStorage("autoOpenPosterBoard") var autoOpenPosterBoard = true
 @AppStorage("confirmReset") var confirmReset = true
 @AppStorage("saveLogs") var saveLogs = true
-@AppStorage("passcodeGrantStrategy") var passcodeGrantStrategy = PasscodeGrantStrategy.hotd0g.rawValue
 var installEngine: InstallEngine { .hotd0g }
-var languageBinding: Binding<String> {
-Binding(
-get: { appLanguage },
-set: { newValue in
-appLanguage = newValue
-UIAccessibility.post(notification: .announcement, argument: L("Язык изменён", "Language changed"))
-}
-)
-}
 var accentColor: Color { themeManager.accentColor }
 var customAccentBinding: Binding<Color> {
 Binding(
@@ -60,6 +50,9 @@ themeManager.setAccentBrightness(brightness)
 var readableAccentText: Color {
 NIMEReadableTextColor.foreground(for: colorScheme)
 }
+var hasAnyBackup: Bool {
+model.hasWallpaperBackup || model.hasPasscodeBackup || backupWallet.hasAnyBackup || backupStatusBar.store.hasBackup()
+}
 let bottomScrollClearance: CGFloat = 20
 let pageSectionSpacing: CGFloat = 16
 var floatingHeaderClearance: CGFloat {
@@ -76,6 +69,7 @@ Label(L("Инструменты", "Tools"), systemImage: "square.grid.2x2")
 .accessibilityIdentifier("tab-tools")
 }
 .tag(MainTab.tools)
+if hasAnyBackup {
 backupsScreen
 .modifier(TransparentTabPage())
 .tabItem {
@@ -83,6 +77,7 @@ Label(L("Бэкапы", "Backups"), systemImage: "clock.arrow.circlepath")
 .accessibilityIdentifier("tab-backups")
 }
 .tag(MainTab.backups)
+}
 aboutScreen
 .modifier(TransparentTabPage())
 .tabItem {
@@ -117,7 +112,7 @@ ThemeBackground(accent: accentColor)
 .accessibilityIdentifier("theme-background-layer")
 }
 .frame(maxWidth: .infinity, maxHeight: .infinity)
-.id(appLanguage)
+.id(AppLanguage.current.rawValue)
 .tint(accentColor)
 .animation(NIMEAnimation.spring(reduceMotion: reduceMotion), value: model.busy)
 .animation(NIMEAnimation.ease(reduceMotion: reduceMotion, baseDuration: 0.28), value: model.importedName)
@@ -175,6 +170,19 @@ Text(L("Будут удалены только дескрипторы, запи�
 .onChange(of: selectedTab) { _ in
 if selectedTab != .tools { activeTool = nil }
 selectionHaptic()
+}
+.onReceive(NotificationCenter.default.publisher(for: .nimeBackupsChanged)) { _ in
+model.refreshBackupAvailability()
+backupWallet.objectWillChange.send()
+backupStatusBar.objectWillChange.send()
+}
+.onChange(of: hasAnyBackup) { hasBackup in
+if !hasBackup && selectedTab == .backups {
+selectedTab = .tools
+}
+}
+.onAppear {
+model.refreshBackupAvailability()
 }
 .onChange(of: settingsSection) { _ in
 selectionHaptic()

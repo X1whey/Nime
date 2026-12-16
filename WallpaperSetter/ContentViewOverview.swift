@@ -6,6 +6,7 @@ var backupsScreen: some View {
 ScrollView(showsIndicators: false) {
 VStack(alignment: .leading, spacing: pageSectionSpacing) {
 pageTitle(L("Бэкапы", "Backups"), subtitle: L("Сохранённые оригиналы и быстрый возврат", "Saved originals and quick restore"))
+if model.hasWallpaperBackup {
 GlassCard(surface: .featured) {
 VStack(alignment: .leading, spacing: 0) {
 settingHeading(L("ОБОИ POSTERBOARD", "POSTERBOARD WALLPAPERS"), symbol: "photo.on.rectangle")
@@ -18,8 +19,8 @@ Text(L("Удалённые обои возвращаются только есл
 .padding(.bottom, 10)
 GlassButton {
 haptic(.light)
-activeTool = .wallpapers
 selectedTab = .tools
+openTool(.wallpapers)
 } label: {
 Label(L("Открыть обои", "Open wallpapers"), systemImage: "arrow.right.circle")
 .nimeFont(size: 12, weight: .semibold, design: .rounded)
@@ -28,6 +29,8 @@ Label(L("Открыть обои", "Open wallpapers"), systemImage: "arrow.right
 .accessibilityIdentifier("backup-open-wallpapers")
 }
 }
+}
+if model.hasPasscodeBackup {
 GlassCard {
 VStack(alignment: .leading, spacing: 0) {
 settingHeading(L("ТЕМЫ КОД-ПАРОЛЯ", "PASSCODE THEMES"), symbol: "circle.grid.3x3.fill")
@@ -69,13 +72,13 @@ Text(model.passcodeSummary)
 }
 }
 }
+}
+if backupWallet.hasAnyBackup {
 GlassCard(surface: .quiet) {
 VStack(alignment: .leading, spacing: 0) {
 settingHeading(L("КАРТЫ WALLET", "WALLET CARDS"), symbol: "creditcard.fill")
 settingsDivider
-Text(backupWallet.hasAnyBackup
-? L("Сохранено карт: \(backupWallet.store.backedUpCardIDs.count).", "Saved cards: \(backupWallet.store.backedUpCardIDs.count).")
-: L("Сохранённых обложек карт пока нет.", "No saved card artwork yet."))
+Text(L("Сохранено карт: \(backupWallet.store.backedUpCardIDs.count).", "Saved cards: \(backupWallet.store.backedUpCardIDs.count)."))
 .nimeFont(size: 12, weight: .medium, design: .rounded)
 .foregroundStyle(.secondary)
 .fixedSize(horizontal: false, vertical: true)
@@ -88,7 +91,7 @@ Label(L("Вернуть все карты", "Restore all cards"), systemImage: "
 .nimeFont(size: 12, weight: .semibold, design: .rounded)
 .frame(maxWidth: .infinity, minHeight: 44)
 }
-.disabled(!backupWallet.hasAnyBackup || backupWallet.busy)
+.disabled(backupWallet.busy)
 .accessibilityIdentifier("backup-restore-wallet")
 if let message = backupWallet.message, !message.isEmpty {
 Text(message)
@@ -99,13 +102,13 @@ Text(message)
 }
 }
 }
+}
+if backupStatusBar.store.hasBackup() {
 GlassCard(surface: .quiet) {
 VStack(alignment: .leading, spacing: 0) {
 settingHeading(L("СТАТУС-БАР", "STATUS BAR"), symbol: "antenna.radiowaves.left.and.right")
 settingsDivider
-Text(backupStatusBar.store.hasBackup()
-? L("Сохранён оригинал статус-бара.", "Original status bar is saved.")
-: L("Сохранённых изменений статус-бара нет.", "No saved status bar changes."))
+Text(L("Сохранён оригинал статус-бара.", "Original status bar is saved."))
 .nimeFont(size: 12, weight: .medium, design: .rounded)
 .foregroundStyle(.secondary)
 .fixedSize(horizontal: false, vertical: true)
@@ -118,7 +121,7 @@ Label(L("Вернуть статус-бар", "Restore status bar"), systemImage
 .nimeFont(size: 12, weight: .semibold, design: .rounded)
 .frame(maxWidth: .infinity, minHeight: 44)
 }
-.disabled(!backupStatusBar.store.hasBackup() || backupStatusBar.busy)
+.disabled(backupStatusBar.busy)
 .accessibilityIdentifier("backup-restore-statusbar")
 if let message = backupStatusBar.message, !message.isEmpty {
 Text(message)
@@ -126,6 +129,7 @@ Text(message)
 .foregroundStyle(backupStatusBar.messageIsError ? Color(red: 1, green: 0.42, blue: 0.44) : .secondary)
 .fixedSize(horizontal: false, vertical: true)
 .padding(.top, 10)
+}
 }
 }
 }
@@ -151,21 +155,6 @@ var aboutScreen: some View {
 ScrollView(showsIndicators: false) {
 VStack(alignment: .leading, spacing: pageSectionSpacing) {
 pageTitle(L("О приложении", "About"), subtitle: L("NIME · кастомизация iPhone через Hotd0g", "NIME · iPhone customization with Hotd0g"))
-GlassCard(surface: .featured) {
-VStack(alignment: .leading, spacing: 13) {
-settingHeading(L("ЯЗЫК", "LANGUAGE"), symbol: "globe")
-Picker(L("Язык интерфейса", "Interface language"), selection: languageBinding) {
-ForEach(AppLanguage.allCases) { language in
-Text(language.title).tag(language.rawValue)
-}
-}
-.pickerStyle(.segmented)
-.accessibilityIdentifier("language-picker")
-Text(L("Язык меняется сразу и сохраняется.", "The language changes immediately and is saved."))
-.nimeFont(size: 11, weight: .medium, design: .rounded)
-.foregroundStyle(.secondary)
-}
-}
 GlassCard {
 VStack(alignment: .leading, spacing: 11) {
 settingHeading(L("NIME", "NIME"), symbol: "sparkles")
@@ -174,14 +163,6 @@ Text(L("Обои PosterBoard, темы код-пароля, карты Wallet, �
 .foregroundStyle(.secondary)
 .lineSpacing(2)
 .fixedSize(horizontal: false, vertical: true)
-settingsDivider
-externalLinkRow(
-title: L("GitHub проекта", "Project GitHub"),
-detail: L("Исходный код и обновления", "Source code and updates"),
-icon: "chevron.left.forwardslash.chevron.right",
-url: URL(string: "https://github.com/X1whey/Nime")!,
-accessibilityID: "about-github-link"
-)
 settingsDivider
 externalLinkRow(
 title: L("Telegram автора", "Author Telegram"),

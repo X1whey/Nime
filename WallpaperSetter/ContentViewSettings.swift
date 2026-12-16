@@ -109,21 +109,10 @@ Text(L("Сначала открой системный экран ввода к�
 .nimeFont(size: 12, weight: .medium, design: .rounded)
 .foregroundStyle(.secondary)
 .fixedSize(horizontal: false, vertical: true)
-VStack(alignment: .leading, spacing: 6) {
-Text(L("СПОСОБ ДОСТУПА HOTD0G","HOTD0G ACCESS METHOD"))
-.font(.system(size: 11, weight: .bold, design: .rounded))
-.foregroundStyle(.secondary)
-Picker(L("Способ доступа","Access method"), selection: $passcodeGrantStrategy) {
-ForEach(PasscodeGrantStrategy.allCases) { strategy in
-Text(strategy.title).tag(strategy.rawValue)
-}
-}
-.pickerStyle(.menu)
 Text(L("NIME меняет только существующие файлы клавиш в кэше TelephonyUI. Если вариант из темы отсутствует в кэше, он пропускается. Установка подтверждается только после проверки содержимого и записи.","NIME changes only existing key files in the TelephonyUI cache. Theme variants missing from the cache are skipped. Installation is confirmed only after content verification and writing."))
 .nimeFont(size: 11, weight: .medium, design: .rounded)
 .foregroundStyle(.secondary)
 .fixedSize(horizontal: false, vertical: true)
-}
 GlassButton(prominent: true) {
 haptic(.light)
 showPasscodeImporter = true
@@ -143,7 +132,7 @@ Text(model.passcodeSummary)
 }
 }
 }
-Text(L("Вернуть оригиналы и тему Apple можно во вкладке «Бэкапы».", "Restore originals and the Apple theme in the Backups tab."))
+Text(L("После установки темы вернуть оригиналы и тему Apple можно во вкладке «Бэкапы».", "After installing a theme, restore originals and the Apple theme in the Backups tab."))
 .nimeFont(size: 12, weight: .medium, design: .rounded)
 .foregroundStyle(.secondary)
 .fixedSize(horizontal: false, vertical: true)
