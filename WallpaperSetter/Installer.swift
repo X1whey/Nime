@@ -238,7 +238,7 @@ final class Installer {
         if !writePosterBoardRefreshPreferences() {
             report.warnings.append("не удалось записать флаги обновления PosterBoard; может потребовать респринг")
         }
-        Engine.diagnostic("wallpaper operation=apply stage=verified descriptors=\(report.installed) total=\(report.descriptorsTotal) providers=\(report.providers.joined(separator: \",\")) result=all-content-match")
+        Engine.diagnostic("wallpaper operation=apply stage=verified descriptors=\(report.installed) total=\(report.descriptorsTotal) providers=\(report.providers.joined(separator: ",")) result=all-content-match")
         return report
     }
 
