@@ -101,28 +101,38 @@ pageTitle(L("Пароли","Passwords"), subtitle: L("Темы экрана вв
 GlassCard(surface: .featured) {
 VStack(alignment: .leading, spacing: 13) {
 settingHeading(L("ТЕМА КОД-ПАРОЛЯ","PASSCODE THEME"), symbol: "circle.grid.3x3.fill")
-Text(L("Импортируй совместимую тему .passthm. Перед установкой NIME проверит структуру ZIP и изображения, затем запросит доступ Hotd0g только к найденному кэшу TelephonyUI.","Import a compatible .passthm theme. NIME validates the ZIP structure and images, then requests Hotd0g access only to the detected TelephonyUI cache."))
+Text(L("Импортируй готовую тему .passthm или собери свою из фото. NIME проверит ZIP и PNG, затем запросит доступ Hotd0g только к найденному кэшу TelephonyUI.","Import a ready .passthm theme or build your own from a photo. NIME validates ZIP and PNG, then requests Hotd0g access only to the detected TelephonyUI cache."))
 .nimeFont(size: 12, weight: .medium, design: .rounded)
 .foregroundStyle(.secondary)
 .fixedSize(horizontal: false, vertical: true)
-Text(L("Сначала открой системный экран ввода код-пароля, чтобы iOS создала кэш клавиш, затем вернись сюда. Поддержка зависит от версии iOS и состояния устройства.","First open the system passcode screen so iOS creates the key cache, then return here. Support depends on the iOS version and device state."))
-.nimeFont(size: 12, weight: .medium, design: .rounded)
-.foregroundStyle(.secondary)
-.fixedSize(horizontal: false, vertical: true)
-Text(L("NIME меняет только существующие файлы клавиш в кэше TelephonyUI. Если вариант из темы отсутствует в кэше, он пропускается. Установка подтверждается только после проверки содержимого и записи.","NIME changes only existing key files in the TelephonyUI cache. Theme variants missing from the cache are skipped. Installation is confirmed only after content verification and writing."))
+Text(L("Сначала открой системный экран ввода код-пароля, чтобы iOS создала кэш клавиш, затем вернись сюда. NIME меняет только существующие файлы клавиш и подтверждает установку проверкой содержимого.","First open the system passcode screen so iOS creates the key cache, then return here. NIME changes only existing key files and confirms installation by verifying content."))
 .nimeFont(size: 11, weight: .medium, design: .rounded)
 .foregroundStyle(.secondary)
 .fixedSize(horizontal: false, vertical: true)
-GlassButton(prominent: true) {
+HStack(spacing: 10) {
+GlassButton(prominent: passcodeScreenMode == .apply) {
 haptic(.light)
+passcodeScreenMode = .apply
 showPasscodeImporter = true
 } label: {
-Label(L("Выбрать тему .passthm","Choose .passthm theme"), systemImage: "square.and.arrow.down")
-.nimeFont(size: 13, weight: .semibold)
-.frame(maxWidth: .infinity, minHeight: 48)
+Label(L("Готовая тема","Ready theme"), systemImage: "square.and.arrow.down")
+.nimeFont(size: 12, weight: .semibold)
+.frame(maxWidth: .infinity, minHeight: 44)
 }
 .disabled(model.busy)
 .accessibilityIdentifier("passcode-theme-import-button")
+GlassButton(prominent: passcodeScreenMode == .editor) {
+haptic(.light)
+passcodeScreenMode = .editor
+} label: {
+Label(L("Редактор","Editor"), systemImage: "slider.horizontal.3")
+.nimeFont(size: 12, weight: .semibold)
+.frame(maxWidth: .infinity, minHeight: 44)
+}
+.disabled(model.busy)
+.accessibilityIdentifier("passcode-theme-editor-button")
+}
+if passcodeScreenMode == .apply {
 if let preview = model.passcodePreview {
 VStack(alignment: .leading, spacing: 12) {
 Text(preview.archiveName)
@@ -145,6 +155,17 @@ Label(L("Применить тему", "Apply theme"), systemImage: "checkmark.c
 .accessibilityIdentifier("passcode-theme-apply-button")
 GlassButton {
 haptic(.light)
+passcodeEditor.adopt(keys: preview.keys)
+passcodeScreenMode = .editor
+} label: {
+Label(L("Изменить в редакторе", "Edit in editor"), systemImage: "slider.horizontal.3")
+.nimeFont(size: 12, weight: .semibold)
+.frame(maxWidth: .infinity, minHeight: 42)
+}
+.disabled(model.busy)
+.accessibilityIdentifier("passcode-theme-edit-button")
+GlassButton {
+haptic(.light)
 model.clearPasscodePreview()
 } label: {
 Label(L("Выгрузить тему", "Unload theme"), systemImage: "xmark.circle")
@@ -163,6 +184,18 @@ Text(model.passcodeSummary)
 .fixedSize(horizontal: false, vertical: true)
 .accessibilityIdentifier("passcode-theme-status")
 }
+}
+}
+}
+if passcodeScreenMode == .editor {
+PasscodeThemeEditorView(editor: passcodeEditor, model: model)
+if !model.passcodeSummary.isEmpty {
+Text(model.passcodeSummary)
+.nimeFont(size: 11, weight: .medium, design: .rounded)
+.foregroundStyle(readableAccentText)
+.fixedSize(horizontal: false, vertical: true)
+.padding(.horizontal, 4)
+.accessibilityIdentifier("passcode-theme-status")
 }
 }
 Text(L("После установки темы вернуть оригиналы и тему Apple можно во вкладке «Бэкапы».", "After installing a theme, restore originals and the Apple theme in the Backups tab."))

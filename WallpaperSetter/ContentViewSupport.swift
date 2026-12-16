@@ -330,6 +330,37 @@ func clearPasscodePreview() {
 passcodePreview = nil
 passcodeSummary = L("Тема выгружена. Выбери другой архив .passthm.", "Theme unloaded. Choose another .passthm archive.")
 }
+func applyCreatedPasscodeTheme(editor: PasscodeThemeEditorModel) {
+guard !busy else { return }
+let keys = editor.effectiveKeys
+guard !keys.isEmpty else {
+passcodeSummary = L("Добавь хотя бы одну клавишу перед установкой.", "Add at least one key before applying.")
+return
+}
+let targetVersion = editor.targetVersion.code
+let language = editor.languageTarget
+let bold = editor.boldTarget
+busy = true
+passcodeSummary = L("Устанавливаю тему из редактора и проверяю запись…", "Applying editor theme and verifying writes…")
+DispatchQueue.global(qos: .userInitiated).async {
+do {
+let report = try self.passcodeThemeInstaller.apply(keys: keys, telephonyVersion: targetVersion, language: language, bold: bold)
+DispatchQueue.main.async {
+self.busy = false
+self.engineConnected = Engine.connected
+self.refreshBackupAvailability()
+self.passcodeSummary = "Применено файлов: \(report.installedFiles) · пропущено: \(report.skippedFiles) · \(report.variant). \(report.detail)"
+self.append("Тема из редактора применена: \(report.variant), файлов \(report.installedFiles), пропущено \(report.skippedFiles)")
+}
+} catch {
+DispatchQueue.main.async {
+self.busy = false
+self.passcodeSummary = error.localizedDescription
+self.append("Тема из редактора не применена: \(error.localizedDescription)")
+}
+}
+}
+}
 func restorePasscodeTheme() {
 guard !busy else { return }
 busy = true

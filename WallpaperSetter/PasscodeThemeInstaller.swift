@@ -102,6 +102,16 @@ final class PasscodeThemeInstaller {
         try apply(payload: loadPayload(archive: archive))
     }
 
+    func apply(keys: [String: UIImage], telephonyVersion: String, language: PasscodeLanguageTarget, bold: PasscodeBoldTarget) throws -> Report {
+        let payload = try PasscodeThemePackager.buildPayload(
+            keys: keys,
+            telephonyVersion: telephonyVersion,
+            language: language,
+            bold: bold
+        )
+        return try apply(payload: payload)
+    }
+
     func apply(payload: ThemePayload) throws -> Report {
         Engine.diagnostic("passcode operation=apply stage=payload-verified variant=TelephonyUI-\(payload.version) files=\(payload.files.count)")
         // The XPC diagnostic may time out even while Hotd0g can still grant a scoped path.
@@ -663,8 +673,11 @@ final class PasscodeThemeInstaller {
         }
 
         let viable = payloads.filter { !$0.value.isEmpty }.sorted { $0.key > $1.key }
-        guard viable.count == 1, let (version, files) = viable.first else {
-            throw ThemeError.invalidArchive(viable.isEmpty ? "«\(archiveName)»: не найдено поддерживаемых PNG" : "«\(archiveName)»: архив должен содержать одну версию TelephonyUI")
+        guard let (version, files) = viable.first else {
+            throw ThemeError.invalidArchive("«\(archiveName)»: не найдено поддерживаемых PNG")
+        }
+        if viable.count > 1 {
+            Engine.diagnostic("passcode operation=load stage=multi-version versions=\(viable.map { $0.key }.joined(separator: ",")) selected=\(version)")
         }
         return ThemePayload(version: version, files: files)
     }

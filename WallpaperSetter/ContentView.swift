@@ -9,6 +9,8 @@ struct ContentView: View {
 @StateObject var themeManager = ThemeManager()
 @State var showImporter = false
 @State var showPasscodeImporter = false
+@State var passcodeScreenMode: PasscodeScreenMode = .apply
+@StateObject var passcodeEditor = PasscodeThemeEditorModel()
 @State var selectedTab: MainTab = .tools
 @State var activeTool: ToolPage?
 @State var toolSwipeProgress: CGFloat = 0
@@ -152,13 +154,18 @@ TendiesDocumentPicker { selection in
 showPasscodeImporter = false
 DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
 switch selection {
-case .selected(let url): model.inspectPasscodeTheme(archive: url)
+case .selected(let url):
+passcodeScreenMode = .apply
+model.inspectPasscodeTheme(archive: url)
 case .failed(let error): model.passcodeSummary = "Не удалось открыть тему: \(error.localizedDescription)"
 case .cancelled: break
 }
 }
 }
 .ignoresSafeArea()
+}
+.sheet(item: $passcodeEditor.exportItem) { item in
+PasscodeShareSheet(items: [item.url])
 }
 .alert(L("Открыть PosterBoard","Open PosterBoard"), isPresented: $model.showRefreshHelp) {
 Button(L("Открыть PosterBoard","Open PosterBoard")) {
@@ -224,6 +231,7 @@ onBack: (selectedTab == .tools && activeTool != nil) ? { closeTool() } : nil
 }
 func openTool(_ tool: ToolPage) {
 haptic(.light)
+isInteractiveToolClose = false
 toolSwipeProgress = 0
 withAnimation(NIMEAnimation.navigation(reduceMotion: reduceMotion)) {
 activeTool = tool
@@ -246,15 +254,19 @@ if shouldClose {
 withAnimation(NIMEAnimation.navigation(reduceMotion: reduceMotion)) {
 toolSwipeProgress = 1
 }
-DispatchQueue.main.asyncAfter(deadline: .now() + 0.36) {
+DispatchQueue.main.asyncAfter(deadline: .now() + 0.34) {
 guard activeTool != nil else {
 toolSwipeProgress = 0
 return
 }
 isInteractiveToolClose = true
+var transaction = Transaction()
+transaction.disablesAnimations = true
+withTransaction(transaction) {
 activeTool = nil
 toolSwipeProgress = 0
-DispatchQueue.main.async {
+}
+DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) {
 isInteractiveToolClose = false
 }
 }
@@ -289,7 +301,7 @@ removal: .move(edge: .trailing).combined(with: .opacity)
 ))
 } else {
 toolsHome
-.transition(.asymmetric(
+.transition(isInteractiveToolClose ? .identity : .asymmetric(
 insertion: .move(edge: .leading).combined(with: .opacity),
 removal: .move(edge: .leading).combined(with: .opacity)
 ))
