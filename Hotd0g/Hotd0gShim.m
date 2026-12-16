@@ -1425,7 +1425,14 @@ static void ReleaseFidGrant(NSDictionary *result) {
 static unsigned long long ResolveInodeByWalk(NSString *path, NSString **outStage, NSString **outDetail) {
     if (outStage) *outStage = nil;
     if (outDetail) *outDetail = nil;
-    // Never trust the sweep map: bootstrap the data-volume root by brute force and walk
+    // WQFiles tries lstat first: metadata is readable for paths whose contents
+    // are denied, so the target inode is available without any provider probe.
+    struct stat directStat;
+    if (lstat(path.fileSystemRepresentation, &directStat) == 0 && directStat.st_ino) {
+        L(@"LocalStorage/fid walk stage=lstat inode=%llu path=%@", (unsigned long long)directStat.st_ino, path);
+        return directStat.st_ino;
+    }
+    // Fallback: bootstrap the data-volume root by brute force and walk
     // every component using d_ino.
     NSArray<NSString *> *comps = path.pathComponents;   // "/","private","var","mobile",...
     NSString *anchor = nil; unsigned long long anchorIno = 0; NSUInteger anchorIdx = 0;
