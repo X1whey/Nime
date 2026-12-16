@@ -80,7 +80,7 @@ final class PasscodeThemeInstaller {
         try fileManager.createDirectory(at: backupRoot, withIntermediateDirectories: true)
         let manifestURL = backupRoot.appendingPathComponent("manifest.json")
         var manifest = BackupManifest(touchedNames: [], originalNames: [])
-        fileManager.fileExists(atPath: manifestURL.path) {
+        if fileManager.fileExists(atPath: manifestURL.path) {
             guard let stored = try? readRegularFileIfPresent(at: manifestURL),
                   let decoded = try? JSONDecoder().decode(BackupManifest.self, from: stored),
                   Self.isValidManifest(decoded) else {
