@@ -4,8 +4,12 @@ import UIKit
 @testable import WallpaperSetter
 
 final class ThemeTextContrastTests: XCTestCase {
-    func testReadableAccentTextPassesContrastForEveryPresetAndSampleCustomColor() {
-        let accents = NIMETheme.allCases.map(\.color) + [
+    func testReadableAccentTextPassesContrastForSystemAndArbitraryColors() {
+        let accents: [Color] = [
+            Color(uiColor: .systemBlue),
+            Color(uiColor: .systemOrange),
+            Color(uiColor: .systemPurple),
+            Color(uiColor: .systemGray),
             Color(red: 1, green: 0.15, blue: 0.18),
             Color(red: 0.12, green: 0.82, blue: 0.45),
             Color(red: 0.18, green: 0.38, blue: 1)
@@ -26,7 +30,7 @@ final class ThemeTextContrastTests: XCTestCase {
                 XCTAssertGreaterThanOrEqual(
                     ratio,
                     4.5,
-                    "Readable accent label must meet WCAG AA over preset/custom tint #\(index) in \(scheme) mode (contrast \(ratio))"
+                    "Readable accent label must meet WCAG AA over sample tint #\(index) in \(scheme) mode (contrast \(ratio))"
                 )
             }
         }

@@ -100,7 +100,7 @@ struct TweakHelpSheet: View {
             .frame(maxWidth: .infinity, alignment: .center)
         }
         .nimeTransparentScrollSurface()
-        .background(ThemeBackground(theme: themeManager.theme, accent: themeManager.accentColor).ignoresSafeArea())
+        .background(ThemeBackground(accent: themeManager.accentColor).ignoresSafeArea())
     }
 
     private var riskNote: String {

@@ -4,75 +4,75 @@ import SwiftUI
 
 @MainActor
 final class ThemeManagerTests: XCTestCase {
-    func testFiftyConsecutiveSelectionsAndPersistence() {
+    func testArbitraryColorAndBrightnessPersistAcrossLaunches() {
         let suiteName = "ThemeManagerTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suiteName)!
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
         let manager = ThemeManager(defaults: defaults)
-        let expectedCycle: [NIMETheme] = [.sunset, .lavender, .graphite, .ice]
-        var successfulSelections = 0
+        XCTAssertFalse(manager.hasCustomAccent)
 
-        for interaction in 0..<50 {
-            let expected = expectedCycle[interaction % expectedCycle.count]
-            manager.select(expected)
-            XCTAssertEqual(manager.theme, expected, "Missed theme selection at interaction \(interaction + 1)")
-            XCTAssertEqual(defaults.string(forKey: "accentPalette"), expected.rawValue)
-            successfulSelections += 1
-        }
+        manager.setAccent(Color(red: 1.0, green: 0.2, blue: 0.4))
+        manager.setAccentBrightness(0.62)
 
-        XCTAssertEqual(successfulSelections, 50)
-        // Repeated selection of the active theme is an idempotent no-op, not a reset.
-        let active = manager.theme
-        manager.select(active)
-        XCTAssertEqual(manager.theme, active)
-        XCTAssertEqual(ThemeManager(defaults: defaults).theme, active)
-    }
-
-    func testCustomAccentAndBrightnessPersistAcrossLaunches() {
-        let suiteName = "ThemeManagerTests.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName)!
-        defer { defaults.removePersistentDomain(forName: suiteName) }
-
-        let manager = ThemeManager(defaults: defaults)
-        manager.setCustomAccent(Color(red: 1.0, green: 0.2, blue: 0.4))
-        manager.setCustomAccentBrightness(0.62)
-
-        XCTAssertEqual(manager.theme, .custom)
+        XCTAssertTrue(manager.hasCustomAccent)
         XCTAssertEqual(manager.customAccentHex, "#FF3366")
         XCTAssertEqual(manager.customAccentBrightness, 0.62, accuracy: 0.001)
-        XCTAssertEqual(defaults.string(forKey: "accentPalette"), NIMETheme.custom.rawValue)
+        XCTAssertEqual(defaults.string(forKey: "accentPalette"), "Свой цвет")
+        XCTAssertEqual(defaults.string(forKey: "customAccentHex"), "#FF3366")
 
         let restored = ThemeManager(defaults: defaults)
-        XCTAssertEqual(restored.theme, .custom)
+        XCTAssertTrue(restored.hasCustomAccent)
         XCTAssertEqual(restored.customAccentHex, "#FF3366")
         XCTAssertEqual(restored.customAccentBrightness, 0.62, accuracy: 0.001)
+        XCTAssertEqual(restored.accentColor, manager.accentColor)
     }
 
-    func testSelectingPresetClearsCustomAccent() {
+    func testRepeatedAccentSelectionIsStable() {
         let suiteName = "ThemeManagerTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suiteName)!
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
         let manager = ThemeManager(defaults: defaults)
-        manager.setCustomAccent(Color(red: 0.12, green: 0.68, blue: 0.40))
-        manager.select(.sunset)
+        for index in 0..<50 {
+            let color = Color(hue: Double(index % 12) / 12.0, saturation: 0.72, brightness: 0.88)
+            manager.setAccent(color)
+            XCTAssertNotNil(manager.customAccentHex)
+            XCTAssertTrue(manager.hasCustomAccent)
+        }
+        let restored = ThemeManager(defaults: defaults)
+        XCTAssertEqual(restored.customAccentHex, manager.customAccentHex)
+        XCTAssertEqual(restored.accentColor, manager.accentColor)
+    }
 
-        XCTAssertEqual(manager.theme, .sunset)
+    func testResetClearsCustomColorAndReturnsSystemDefault() {
+        let suiteName = "ThemeManagerTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let manager = ThemeManager(defaults: defaults)
+        manager.setAccent(Color(red: 0.12, green: 0.68, blue: 0.40))
+        manager.setAccentBrightness(0.7)
+        manager.resetAccent()
+
         XCTAssertFalse(manager.hasCustomAccent)
+        XCTAssertNil(manager.customAccentHex)
+        XCTAssertEqual(manager.customAccentBrightness, 1.0, accuracy: 0.001)
         XCTAssertNil(defaults.string(forKey: "customAccentHex"))
-        XCTAssertEqual(defaults.string(forKey: "accentPalette"), NIMETheme.sunset.rawValue)
+        XCTAssertEqual(manager.accentColor, ThemeManager.defaultAccent)
     }
 
-    func testEveryThemeCanBeSelectedInOrder() {
+    func testLegacyPresetMigratesToSystemColor() {
         let suiteName = "ThemeManagerTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suiteName)!
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
-        let manager = ThemeManager(defaults: defaults)
-        for theme in NIMETheme.allCases {
-            manager.select(theme)
-            XCTAssertEqual(manager.theme, theme)
+        for legacy in ["Лёд", "Закат", "Лаванда", "Графит"] {
+            defaults.set(legacy, forKey: "accentPalette")
+            defaults.removeObject(forKey: "customAccentHex")
+            let manager = ThemeManager(defaults: defaults)
+            XCTAssertTrue(manager.hasCustomAccent, "Legacy preset \(legacy) should migrate to a color")
+            XCTAssertNotNil(defaults.string(forKey: "customAccentHex"))
         }
     }
 }

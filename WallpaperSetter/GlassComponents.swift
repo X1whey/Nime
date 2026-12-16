@@ -221,7 +221,10 @@ private final class HostingSurfaceProbe: UIView {
 struct TransparentTabBarBackground: ViewModifier {
     @ViewBuilder
     func body(content: Content) -> some View {
-        if #available(iOS 16.0, *) {
+        if #available(iOS 26.0, *) {
+            // Keep the native Liquid Glass tab bar on iOS 26 and later.
+            content
+        } else if #available(iOS 16.0, *) {
             content.toolbarBackground(.hidden, for: .tabBar)
         } else {
             content
