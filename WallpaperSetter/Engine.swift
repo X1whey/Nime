@@ -60,6 +60,12 @@ enum Engine {
         return (false, detail)
     }
 
+    /// Состояние carrier-закладки: имя сработавшего источника и наличие fpid.
+    static func carrierStatus() -> (source: String, fpid: Bool) {
+        let d = asDict(hd_carrier_status())
+        return (d["source"] as? String ?? "none", bool(d["fpid"]))
+    }
+
     /// Прямой маршрут: bookmarked path -> sandbox extension.
     static func grant(path: String) -> GrantOutcome {
         outcome(asDict(hd_grant(path)), requestedPath: path, route: "bookmark",

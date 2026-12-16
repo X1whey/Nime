@@ -31,6 +31,7 @@
 void hd_set_logger(void (^log)(NSString *line));
 
 NSDictionary *hd_connect(void);
+NSDictionary *hd_carrier_status(void); // source name and whether a carrier with fpid is ready
 NSDictionary *hd_grant(NSString *path);         // resolve a user-space bookmark and consume its scope
 int hd_release_grant(int64_t handle);            // 0 on success or when there is no handle
 

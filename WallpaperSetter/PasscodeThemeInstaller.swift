@@ -76,7 +76,8 @@ final class PasscodeThemeInstaller {
             throw ThemeError.accessDenied("каталог кэша не подтвердил право записи")
         }
 
-        let backupRoot = backupDirectory(for: payload.version)
+        let cacheVersion = String(cache.lastPathComponent.dropFirst("TelephonyUI-".count))
+        let backupRoot = backupDirectory(for: cacheVersion)
         try fileManager.createDirectory(at: backupRoot, withIntermediateDirectories: true)
         let manifestURL = backupRoot.appendingPathComponent("manifest.json")
         var manifest = BackupManifest(touchedNames: [], originalNames: [])
@@ -214,7 +215,7 @@ final class PasscodeThemeInstaller {
     }
 
     private func clearPasscodeKeyCache(version: String) throws -> Int? {
-        let (cache, grant) = try accessibleCache(matching: version)
+        let (cache, grant) = try accessibleCache(matching: version, allowOtherVersions: false)
         defer { Engine.releaseGrant(handle: grant.handle) }
 
         var directoryStat = stat()
@@ -276,7 +277,7 @@ final class PasscodeThemeInstaller {
     }
 
     private func restore(version: String, backupRoot: URL, manifest: BackupManifest) throws {
-        let (cache, grant) = try accessibleCache(matching: version)
+        let (cache, grant) = try accessibleCache(matching: version, allowOtherVersions: false)
         defer { Engine.releaseGrant(handle: grant.handle) }
         var directoryStat = stat()
         guard lstat(cache.path, &directoryStat) == 0, (directoryStat.st_mode & S_IFMT) == S_IFDIR,
@@ -378,112 +379,122 @@ final class PasscodeThemeInstaller {
         return "TelephonyUI-\(highest)"
     }
 
-    private func accessibleCache(matching version: String) throws -> (URL, GrantOutcome) {
+    private func accessibleCache(matching version: String, allowOtherVersions: Bool = true) throws -> (URL, GrantOutcome) {
         guard Self.supportedVersions.contains(version) else { throw ThemeError.noCompatibleCache }
-        let root = URL(fileURLWithPath: "/private/var/mobile/Library/Caches", isDirectory: true)
-        let candidate = root.appendingPathComponent("TelephonyUI-\(version)", isDirectory: true)
+        let root = URL(fileURLWithPath: Self.passcodeCacheRoot, isDirectory: true)
         if !Engine.connected { _ = Engine.connect() }
-        Engine.diagnostic("passcode operation=access stage=route-selected route=hotd0g path=\(candidate.path)")
+        Engine.diagnostic("passcode operation=access stage=route-selected route=hotd0g path=\(root.appendingPathComponent("TelephonyUI-\(version)").path)")
 
-        var selectedGrant: GrantOutcome?
-        var selectedName = ""
-        var lastError = "Hotd0g fid grant не дал доступа к \(candidate.path)"
-        var attempts: [(String, GrantOutcome, DirectoryInspection)] = []
+        var versions = [version]
+        if allowOtherVersions {
+            versions += Self.supportedVersions.filter { $0 != version }
+        }
+        var lastError = "Hotd0g не дал доступа к TelephonyUI-\(version)"
+        var totalAttempts = 0
 
-        func attempt(_ name: String, inodeSource: String, grant: GrantOutcome, inspection: DirectoryInspection, requiredResolvedPath: String? = nil) -> Bool {
-            var granted = grant.ok && inspection.exists && inspection.isDirectory && inspection.writable
-            if granted, let required = requiredResolvedPath {
-                granted = Self.samePath(grant.resolvedPath, required)
+        for candidateVersion in versions {
+            let candidate = root.appendingPathComponent("TelephonyUI-\(candidateVersion)", isDirectory: true)
+            var selectedGrant: GrantOutcome?
+            var selectedName = ""
+
+            func attempt(_ name: String, inodeSource: String, grant: GrantOutcome, inspection: DirectoryInspection, requiredResolvedPath: String? = nil) -> Bool {
+                let carrier = Engine.carrierStatus()
+                var granted = grant.ok && inspection.exists && inspection.isDirectory && inspection.readable && inspection.writable
+                if granted, let required = requiredResolvedPath {
+                    granted = Self.samePath(grant.resolvedPath, required)
+                }
+                totalAttempts += 1
+                Engine.diagnostic("passcode operation=access stage=variant-\(name) version=\(candidateVersion) inode=\(grant.inode) inodeSource=\(inodeSource) resolved=\(grant.resolvedPath) tokenClass=\(grant.tokenClass) writable=\(inspection.writable) entries=\(inspection.entryCount) errno=\(inspection.listErrno)/\(inspection.statusErrno) granted=\(granted) carrierSource=\(carrier.source) fpid=\(carrier.fpid ? "yes" : "no")")
+                if granted, selectedGrant == nil {
+                    selectedGrant = grant
+                    selectedName = name
+                    return true
+                }
+                if !granted {
+                    lastError = "Hotd0g \(name) не дал доступа к \(candidate.path): inode=\(grant.inode), inodeSource=\(inodeSource), stage=\(grant.stage), detail=\(grant.detail), resolved=\(grant.resolvedPath), listErrno=\(inspection.listErrno), statusErrno=\(inspection.statusErrno)"
+                }
+                return false
             }
-            Engine.diagnostic("passcode operation=access stage=variant-\(name) inode=\(grant.inode) inodeSource=\(inodeSource) resolved=\(grant.resolvedPath) tokenClass=\(grant.tokenClass) writable=\(inspection.writable) entries=\(inspection.entryCount) errno=\(inspection.listErrno)/\(inspection.statusErrno) granted=\(granted)")
-            attempts.append((name, grant, inspection))
-            if granted, selectedGrant == nil {
-                selectedGrant = grant
-                selectedName = name
-                return true
-            }
-            if !granted {
-                lastError = "Hotd0g \(name) не дал доступа к \(candidate.path): inode=\(grant.inode), inodeSource=\(inodeSource), stage=\(grant.stage), detail=\(grant.detail), resolved=\(grant.resolvedPath), listErrno=\(inspection.listErrno), statusErrno=\(inspection.statusErrno)"
-            }
-            return false
-        }
 
-        // 1. Walk parents and grant Caches through its own inode.
-        do {
-            let grant = Engine.grantByInode(path: "/private/var/mobile/Library/Caches")
-            defer { } // release handled by caller for selected grant only; release non-selected below
-            let inspection = Engine.inspectDirectory(at: candidate.path)
-            if attempt("fid-caches", inodeSource: "parent-walk", grant: grant, inspection: inspection) { selectedGrant = grant }
-            else { Engine.releaseGrant(handle: grant.handle) }
-        }
-        if selectedGrant == nil {
-            // 2a. Grant the Library parent directly.
-            let grant = Engine.grantByInode(path: "/private/var/mobile/Library")
-            let inspection = Engine.inspectDirectory(at: candidate.path)
-            if attempt("fid-library", inodeSource: "parent-walk", grant: grant, inspection: inspection) { selectedGrant = grant }
-            else { Engine.releaseGrant(handle: grant.handle) }
-        }
-        if selectedGrant == nil {
-            // 2b. Grant the mobile root directly.
-            let grant = Engine.grantByInode(path: "/private/var/mobile")
-            let inspection = Engine.inspectDirectory(at: candidate.path)
-            if attempt("fid-mobile", inodeSource: "parent-walk", grant: grant, inspection: inspection) { selectedGrant = grant }
-            else { Engine.releaseGrant(handle: grant.handle) }
-        }
-        if selectedGrant == nil {
-            // 2c. Direct fid on TelephonyUI itself.
-            let grant = Engine.grantByInode(path: candidate.path)
-            let inspection = Engine.inspectDirectory(at: candidate.path)
-            if attempt("fid-telephonyui-direct", inodeSource: "parent-walk", grant: grant, inspection: inspection) { selectedGrant = grant }
-            else { Engine.releaseGrant(handle: grant.handle) }
-        }
-
-        // 3. PhotosFileProvider traversal variants.
-        if selectedGrant == nil {
-            let photosItems: [(String, String)] = [
-                ("photos-5dot", String(repeating: "../", count: 5) + "Library/Caches/TelephonyUI-\(version)"),
-                ("photos-4dot", String(repeating: "../", count: 4) + "Library/Caches/TelephonyUI-\(version)"),
-                ("photos-6dot", String(repeating: "../", count: 6) + "Library/Caches/TelephonyUI-\(version)"),
-                ("photos-root", "../../../../.."),
-            ]
-            for (name, item) in photosItems {
-                if selectedGrant != nil { break }
-                let grant = Engine.grantPhotosTraversal(item: item, expectedPath: candidate.path)
+            // 1. Walk parents and grant Caches through its own inode.
+            do {
+                let grant = Engine.grantByInode(path: "/private/var/mobile/Library/Caches")
                 let inspection = Engine.inspectDirectory(at: candidate.path)
-                if attempt(name, inodeSource: "photos-provider", grant: grant, inspection: inspection) { selectedGrant = grant }
+                if attempt("fid-caches", inodeSource: "parent-walk", grant: grant, inspection: inspection) { selectedGrant = grant }
                 else { Engine.releaseGrant(handle: grant.handle) }
             }
+            if selectedGrant == nil {
+                // 2a. Grant the Library parent directly.
+                let grant = Engine.grantByInode(path: "/private/var/mobile/Library")
+                let inspection = Engine.inspectDirectory(at: candidate.path)
+                if attempt("fid-library", inodeSource: "parent-walk", grant: grant, inspection: inspection) { selectedGrant = grant }
+                else { Engine.releaseGrant(handle: grant.handle) }
+            }
+            if selectedGrant == nil {
+                // 2b. Grant the mobile root directly.
+                let grant = Engine.grantByInode(path: "/private/var/mobile")
+                let inspection = Engine.inspectDirectory(at: candidate.path)
+                if attempt("fid-mobile", inodeSource: "parent-walk", grant: grant, inspection: inspection) { selectedGrant = grant }
+                else { Engine.releaseGrant(handle: grant.handle) }
+            }
+            if selectedGrant == nil {
+                // 2c. Direct fid on TelephonyUI itself.
+                let grant = Engine.grantByInode(path: candidate.path)
+                let inspection = Engine.inspectDirectory(at: candidate.path)
+                if attempt("fid-telephonyui-direct", inodeSource: "parent-walk", grant: grant, inspection: inspection) { selectedGrant = grant }
+                else { Engine.releaseGrant(handle: grant.handle) }
+            }
+
+            // 3. PhotosFileProvider traversal variants.
+            if selectedGrant == nil {
+                let photosItems: [(String, String)] = [
+                    ("photos-5dot", String(repeating: "../", count: 5) + "Library/Caches/TelephonyUI-\(candidateVersion)"),
+                    ("photos-4dot", String(repeating: "../", count: 4) + "Library/Caches/TelephonyUI-\(candidateVersion)"),
+                    ("photos-6dot", String(repeating: "../", count: 6) + "Library/Caches/TelephonyUI-\(candidateVersion)"),
+                ]
+                for (name, item) in photosItems {
+                    if selectedGrant != nil { break }
+                    let grant = Engine.grantPhotosTraversal(item: item, expectedPath: candidate.path)
+                    let inspection = Engine.inspectDirectory(at: candidate.path)
+                    if attempt(name, inodeSource: "photos-provider", grant: grant, inspection: inspection) { selectedGrant = grant }
+                    else { Engine.releaseGrant(handle: grant.handle) }
+                }
+            }
+
+            // 4. Symlink in the app container, then a normal bookmark grant.
+            if selectedGrant == nil {
+                let docs = fileManager.urls(for: .documentDirectory, in: .userDomainMask)[0]
+                let linkDir = docs.appendingPathComponent("mounted/PasscodeKeys", isDirectory: true)
+                try? fileManager.createDirectory(at: linkDir, withIntermediateDirectories: true)
+                let link = linkDir.appendingPathComponent("Caches")
+                try? fileManager.removeItem(at: link)
+                try? fileManager.createSymbolicLink(at: link, withDestinationURL: candidate)
+                Engine.diagnostic("passcode operation=access stage=symlink-created link=\(link.path) target=\(candidate.path)")
+                let grant = Engine.grant(path: link.path)
+                let inspection = Engine.inspectDirectory(at: candidate.path)
+                if attempt("symlink-bookmark", inodeSource: "bookmark", grant: grant, inspection: inspection, requiredResolvedPath: candidate.path) { selectedGrant = grant }
+                else { Engine.releaseGrant(handle: grant.handle) }
+            }
+
+            // 5. Mobile Documents grant kept alive, then Library, then target.
+            if selectedGrant == nil {
+                let grant = Engine.grantLibraryRoute(path: candidate.path)
+                let inspection = Engine.inspectDirectory(at: candidate.path)
+                if attempt("mobile-documents-library-route", inodeSource: "library-route", grant: grant, inspection: inspection) { selectedGrant = grant }
+                else { Engine.releaseGrant(handle: grant.handle) }
+            }
+
+            if let grant = selectedGrant {
+                let cachesInspection = Engine.inspectDirectory(at: root.path)
+                let found = Self.telephonyUICacheFolders(in: cachesInspection.entries)
+                Engine.diagnostic("passcode operation=access stage=cache-discovery path=\(root.path) found=\(found.joined(separator: ",")) chosen=TelephonyUI-\(candidateVersion)")
+                Engine.diagnostic("passcode operation=access stage=variant-selection result=granted variant=\(selectedName) version=\(candidateVersion) inode=\(grant.inode) resolved=\(grant.resolvedPath) tokenClass=\(grant.tokenClass)")
+                return (candidate, grant)
+            }
         }
 
-        // 4. Symlink in the app container, then a normal bookmark grant.
-        if selectedGrant == nil {
-            let docs = fileManager.urls(for: .documentDirectory, in: .userDomainMask)[0]
-            let linkDir = docs.appendingPathComponent("mounted/PasscodeKeys", isDirectory: true)
-            try? fileManager.createDirectory(at: linkDir, withIntermediateDirectories: true)
-            let link = linkDir.appendingPathComponent("Caches")
-            try? fileManager.removeItem(at: link)
-            try? fileManager.createSymbolicLink(at: link, withDestinationURL: candidate)
-            Engine.diagnostic("passcode operation=access stage=symlink-created link=\(link.path) target=\(candidate.path)")
-            let grant = Engine.grant(path: link.path)
-            let inspection = Engine.inspectDirectory(at: candidate.path)
-            if attempt("symlink-bookmark", inodeSource: "bookmark", grant: grant, inspection: inspection, requiredResolvedPath: candidate.path) { selectedGrant = grant }
-            else { Engine.releaseGrant(handle: grant.handle) }
-        }
-
-        // 5. Mobile Documents grant kept alive, then Library, then target.
-        if selectedGrant == nil {
-            let grant = Engine.grantLibraryRoute(path: candidate.path)
-            let inspection = Engine.inspectDirectory(at: candidate.path)
-            if attempt("mobile-documents-library-route", inodeSource: "library-route", grant: grant, inspection: inspection) { selectedGrant = grant }
-            else { Engine.releaseGrant(handle: grant.handle) }
-        }
-
-        guard let grant = selectedGrant else {
-            Engine.diagnostic("passcode operation=access stage=variant-selection result=no-access attempts=\(attempts.count) last=\(lastError)")
-            throw ThemeError.accessDenied(lastError)
-        }
-        Engine.diagnostic("passcode operation=access stage=variant-selection result=granted variant=\(selectedName) inode=\(grant.inode) resolved=\(grant.resolvedPath) tokenClass=\(grant.tokenClass)")
-        return (candidate, grant)
+        Engine.diagnostic("passcode operation=access stage=variant-selection result=no-access attempts=\(totalAttempts) last=\(lastError)")
+        throw ThemeError.accessDenied(lastError)
     }
 
     /// Compares two paths after standardizing them and dropping the `/private` prefix, so that
