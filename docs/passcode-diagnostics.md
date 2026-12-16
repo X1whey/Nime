@@ -16,6 +16,9 @@ Passcode themes and PosterBoard wallpaper descriptors are different operations. 
 - `mobilePhoneContainerCreate`: grants the MobilePhone container, creates `Library/Caches` and `TelephonyUI-<version>` if needed, releases that grant, then re-grants the new directory.
 - `appGroupPhotos`: runs an inode sweep, finds an App Group container, then tries the PhotosFileProvider traversal on its `Library/Caches/TelephonyUI-<version>` path.
 - `appGroupContainerCreate`: grants an App Group container, creates `Library/Caches` and `TelephonyUI-<version>` if needed, releases that grant, then re-grants the new directory.
+- `swissKnifeGrantChain`: grants the MobilePhone container through LocalStorage/fid, creates `Library/Caches` and `TelephonyUI-<version>`, releases the grant, then re-grants the new directory. This is the A route.
+- `mobileDocumentsCarrier`: uses the Mobile Documents carrier route and then checks the TelephonyUI cache target. This is the B route.
+- `hotd0gInodeSweep`: runs an inode sweep, selects an existing `TelephonyUI-*` folder when present, grants it through LocalStorage/fid without a bookmark, then checks it. This is the C route.
 - `automatic`: tries the parent bookmark, PhotosFileProvider, target fid, parent fid, direct bookmark, then the Mobile Documents/Library route. It does not treat a resolved but different path as success.
 - `photos`: the NIME shim currently accepts only `/private/var/mobile/Media` and `/private/var/mobile/Containers`. A TelephonyUI request ends at `stage=path-rejected` before carrier discovery or a provider call. Do not interpret this route as evidence for or against `Library/Caches` support on another implementation.
 
