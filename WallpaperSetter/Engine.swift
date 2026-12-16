@@ -68,8 +68,11 @@ enum Engine {
 
     /// Маршрут через LocalStorage + inode: работает там, где путь нельзя даже stat-нуть.
     static func grantByInode(path: String) -> GrantOutcome {
-        outcome(asDict(hd_fid_grant(path)), requestedPath: path, route: "LocalStorage/fid",
-                resolvedKeys: ["resolved", "path"], detailKeys: ["detail", "error"])
+        let d = asDict(hd_fid_grant(path))
+        let ino = (d["ino"] as? NSNumber)?.intValue ?? -1
+        diagnostic("hotd0g fid path=\(path) inode=\(ino) stage=\(d["stage"] as? String ?? "?") resolved=\(d["resolved"] as? String ?? d["path"] as? String ?? path)")
+        return outcome(d, requestedPath: path, route: "LocalStorage/fid",
+                       resolvedKeys: ["resolved", "path"], detailKeys: ["detail", "error"])
     }
 
     /// Experimental PhotosFileProvider traversal; this shim supports only Media and Containers.
