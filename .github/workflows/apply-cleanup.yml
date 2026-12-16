@@ -1,0 +1,25 @@
+name: Apply Nime cleanup patch
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Apply patch and push
+        run: |
+          set -euo pipefail
+          curl -L --fail -o nime-cleanup.patch 'https://www.dropbox.com/scl/fi/5vb20t6s3kiynclbrpb9b/nime-cleanup.patch?rlkey=nu318g471pz2twqp91c58xee6&dl=1'
+          git apply --index nime-cleanup.patch
+          git rm .github/workflows/apply-cleanup.yml
+          if [ -f bitrise.yml ]; then git rm bitrise.yml; fi
+          git config user.name 'Nime Bot'
+          git config user.email 'bot@users.noreply.github.com'
+          git commit -m 'cleanup: remove unused CI configs, localize tweak UI, fix respring guard and editor settings'
+          git push origin HEAD:main
