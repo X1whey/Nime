@@ -230,9 +230,9 @@ identifier: "custom-accent-brightness-slider"
 )
 Button(L("Вернуть системный синий","Restore system blue")) {
 haptic(.light)
-var transaction = Transaction()
-transaction.animation = nil
-withTransaction(transaction) { themeManager.resetAccent() }
+withAnimation(NIMEAnimation.ease(reduceMotion: reduceMotion, baseDuration: 0.35)) {
+themeManager.resetAccent()
+}
 }
 .nimeFont(size: 12, weight: .semibold, design: .rounded)
 .foregroundStyle(readableAccentText)
@@ -438,7 +438,7 @@ Image(systemName: "arrow.up.right")
 .contentShape(Rectangle())
 .frame(minHeight: 46)
 }
-.buttonStyle(.plain)
+.buttonStyle(NIMEPressButtonStyle(scale: 0.98))
 .accessibilityElement(children: .combine)
 .accessibilityIdentifier(accessibilityID)
 }
@@ -466,7 +466,7 @@ Image(systemName: "chevron.right")
 }
 .contentShape(Rectangle())
 }
-.buttonStyle(.plain)
+.buttonStyle(NIMEPressButtonStyle(scale: 0.98))
 .accessibilityIdentifier(accessibilityID ?? "")
 }
 func smallAction(title: String, icon: String, tint: Color, accessibilityID: String? = nil, action: @escaping () -> Void) -> some View {
