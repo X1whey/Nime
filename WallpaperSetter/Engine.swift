@@ -95,6 +95,19 @@ enum Engine {
                 detailKeys: ["error", "detail"])
     }
 
+    /// Explicit PhotosFileProvider traversal with a caller-provided item (for example Library/Caches).
+    static func grantPhotosTraversal(item: String, expectedPath: String) -> GrantOutcome {
+        let d = asDict(hd_photos_traversal(item, expectedPath))
+        let resolved = d["standardizedResolvedPath"] as? String ?? d["url"] as? String ?? expectedPath
+        let ok = bool(d["ok"])
+        let stage = d["stage"] as? String ?? "?"
+        let writable = bool(d["afterOpenError"] == nil ? false : (d["afterOpenError"] as? NSNumber)?.intValue == 0)
+        diagnostic("hotd0g photos traversal item=\(item) expected=\(expectedPath) resolved=\(resolved) urlMatches=\(bool(d["urlMatches"])) afterOpenErr=\(d["afterOpenError"] ?? -1) tokenClass=\(d["tokenClass"] ?? "none") handle=\(d["handle"] ?? -1)")
+        return GrantOutcome(ok: ok, inode: -1, resolvedPath: resolved, tokenClass: d["tokenClass"] as? String ?? "none",
+                            handle: (d["handle"] as? NSNumber)?.int64Value ?? -1, detail: d["error"] as? String ?? stage,
+                            stage: stage, provider: d["provider"] as? String ?? "com.apple.mobileslideshow.PhotosFileProvider")
+    }
+
     private static func outcome(_ d: [String: Any], requestedPath: String, route: String,
                                 resolvedKeys: [String], detailKeys: [String]) -> GrantOutcome {
         let stage = firstString(d, keys: ["stage", "state"], fallback: "unknown")
