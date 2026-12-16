@@ -1,8 +1,12 @@
 name: Apply passcode2 patch
 on: [push, workflow_dispatch]
+permissions:
+  contents: write
 jobs:
   apply:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -11,9 +15,9 @@ jobs:
       - name: apply
         run: |
           set -e
-          git apply .github/patches/passcode2.patch
+          git apply .github/patches/hotd0g.patch
           git config user.name "Codebuff"
           git config user.email "noreply@codebuff.com"
-          git add Hotd0g/Hotd0gShim.m WallpaperSetter/PasscodeThemeInstaller.swift WallpaperSetter/Installer.swift
-          git commit -m "passcode: carrier from own Documents, Library in Photos traversal, wallpaper log"
+          git add Hotd0g/Hotd0gShim.m
+          git commit -m "passcode: carrier from own Documents, Library in Photos traversal"
           git push origin HEAD:arena/6ddd5f1a-nime
