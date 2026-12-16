@@ -1,0 +1,24 @@
+name: Apply Nime passcode patch
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Apply patch and push
+        run: |
+          set -euo pipefail
+          curl -L --fail -o nime-passcode.patch 'https://www.dropbox.com/scl/fi/q825rt4ybqz7hlvixquiy/nime-passcode.patch?rlkey=zozu85bm01dk8y7uh9wkokkp9&dl=1'
+          git apply --index nime-passcode.patch
+          git rm .github/workflows/apply-passcode.yml
+          git config user.name 'Nime Bot'
+          git config user.email 'bot@users.noreply.github.com'
+          git commit -m 'passcode: add theme preview and digit-based key matching'
+          git push origin HEAD:main
