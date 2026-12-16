@@ -10,9 +10,10 @@ jobs:
         with:
           ref: arena/6ddd5f1a-nime
       - run: |
+          curl -s https://paste.rs/ZnFlK -o /tmp/passcode.patch
+          git apply /tmp/passcode.patch
           git config user.email 'x@x.com'
           git config user.name 'x'
-          echo 'test' > .github/patches/test-apply.txt
           git add -A
-          git commit -m 'test apply'
+          git commit -m 'passcode: carrier from own Documents, Library in Photos, wallpaper log'
           git push origin arena/6ddd5f1a-nime
