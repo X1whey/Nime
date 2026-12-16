@@ -95,19 +95,6 @@ enum Engine {
                 detailKeys: ["error", "detail"])
     }
 
-    /// Explicit PhotosFileProvider traversal with a caller-provided item (for example Library/Caches).
-    static func grantPhotosTraversal(item: String, expectedPath: String) -> GrantOutcome {
-        let d = asDict(hd_photos_traversal(item, expectedPath))
-        let resolved = d["standardizedResolvedPath"] as? String ?? d["url"] as? String ?? expectedPath
-        let ok = bool(d["ok"])
-        let stage = d["stage"] as? String ?? "?"
-        let writable = bool(d["afterOpenError"] == nil ? false : (d["afterOpenError"] as? NSNumber)?.intValue == 0)
-        diagnostic("hotd0g photos traversal item=\(item) expected=\(expectedPath) resolved=\(resolved) urlMatches=\(bool(d["urlMatches"])) afterOpenErr=\(d["afterOpenError"] ?? -1) tokenClass=\(d["tokenClass"] ?? "none") handle=\(d["handle"] ?? -1)")
-        return GrantOutcome(ok: ok, inode: -1, resolvedPath: resolved, tokenClass: d["tokenClass"] as? String ?? "none",
-                            handle: (d["handle"] as? NSNumber)?.int64Value ?? -1, detail: d["error"] as? String ?? stage,
-                            stage: stage, provider: d["provider"] as? String ?? "com.apple.mobileslideshow.PhotosFileProvider")
-    }
-
     private static func outcome(_ d: [String: Any], requestedPath: String, route: String,
                                 resolvedKeys: [String], detailKeys: [String]) -> GrantOutcome {
         let stage = firstString(d, keys: ["stage", "state"], fallback: "unknown")
@@ -116,92 +103,4 @@ enum Engine {
         let result = GrantOutcome(
             ok: bool(d["ok"]),
             inode: (d["ino"] as? NSNumber)?.intValue ?? -1,
-            resolvedPath: firstString(d, keys: resolvedKeys, fallback: requestedPath),
-            tokenClass: d["tokenClass"] as? String ?? "none",
-            handle: (d["handle"] as? NSNumber)?.int64Value ?? -1,
-            detail: detail,
-            stage: stage,
-            provider: firstString(d, keys: ["provider"], fallback: "unspecified")
-        )
-        diagnostic("hotd0g grant route=\(route) stage=\(result.stage) path=\(requestedPath) resolved=\(result.resolvedPath) provider=\(result.provider) tokenClass=\(result.tokenClass) grant=\(result.handle >= 0 ? "held" : "none") result=\(result.ok ? "ok" : "error") detail=\(result.detail)")
-        return result
-    }
-
-    static func openPosterBoard() -> Bool {
-        hd_open_posterboard()
-    }
-
-    @discardableResult
-    static func releaseGrant(handle: Int64) -> Bool {
-        guard handle >= 0 else { return true }
-        let status = hd_release_grant(handle)
-        diagnostic("hotd0g grant stage=release result=\(status == 0 ? "ok" : "error") status=\(status)")
-        return status == 0
-    }
-
-    static func inodeSweep(maxInodes: UInt64 = 1_200_000, seconds: Double = 10) -> [[String: Any]] {
-        let result = asDict(hd_inode_sweep(maxInodes, seconds))
-        return result["paths"] as? [[String: Any]] ?? []
-    }
-
-    /// Performs only lstat/access/opendir/readdir operations; it never creates or changes files.
-    static func inspectDirectory(at path: String) -> DirectoryInspection {
-        let status = asDict(hd_status(path))
-        let list = asDict(hd_list(path))
-        var names: [String] = []
-        for case let row as [AnyHashable: Any] in (list["entries"] as? [Any] ?? []) {
-            if let name = row["name"] as? String { names.append(name) }
-        }
-        let result = DirectoryInspection(
-            entries: names,
-            listOK: bool(list["ok"]),
-            complete: bool(list["complete"]),
-            listErrno: (list["errnoValue"] as? NSNumber)?.intValue ?? 0,
-            statusErrno: (status["errnoValue"] as? NSNumber)?.intValue ?? 0,
-            exists: bool(status["exists"]),
-            isDirectory: bool(status["isDir"]),
-            readable: bool(status["readable"]),
-            writable: bool(status["writable"])
-        )
-        diagnostic("hotd0g directory stage=inspect path=\(path) exists=\(result.exists) isDir=\(result.isDirectory) readable=\(result.readable) writable=\(result.writable) listOK=\(result.listOK) complete=\(result.complete) entries=\(result.entryCount) listErrno=\(result.listErrno) statusErrno=\(result.statusErrno)")
-        return result
-    }
-
-    static func entries(at path: String) -> [String] {
-        let d = asDict(hd_list(path))
-        let list = d["entries"] as? [[AnyHashable: Any]] ?? []
-        return list.compactMap { $0["name"] as? String }
-    }
-
-    private static func firstString(_ d: [String: Any], keys: [String], fallback: String) -> String {
-        for key in keys {
-            if let value = d[key] as? String, !value.isEmpty { return value }
-        }
-        return fallback
-    }
-
-    private static func singleLine(_ value: String) -> String {
-        let flattened = value
-            .replacingOccurrences(of: "\r", with: " ")
-            .replacingOccurrences(of: "\n", with: " ")
-        return String(flattened.prefix(1_200))
-    }
-}
-
-// MARK: - helpers
-
-func asDict(_ value: Any?) -> [String: Any] {
-    if let d = value as? [String: Any] { return d }
-    if let d = value as? [AnyHashable: Any] {
-        var out: [String: Any] = [:]
-        for (k, v) in d { if let key = k as? String { out[key] = v } }
-        return out
-    }
-    return [:]
-}
-
-func bool(_ value: Any?) -> Bool {
-    if let b = value as? Bool { return b }
-    if let n = value as? NSNumber { return n.boolValue }
-    return false
-}
+            resolvedPath: firstString(d, key
