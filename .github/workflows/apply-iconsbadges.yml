@@ -1,0 +1,35 @@
+name: Apply icons and badges patch
+on:
+  push:
+    paths:
+      - '.github/iconsbadges-*.patch'
+      - '.github/workflows/apply-iconsbadges.yml'
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          ref: arena/6ddd5f1a-nime
+      - name: Apply patches
+        run: |
+          set -euo pipefail
+          applied=0
+          for p in .github/iconsbadges-*.patch; do
+            [ -f "$p" ] || continue
+            git apply --whitespace=nowarn "$p"
+            rm -f "$p"
+            applied=1
+          done
+          if [ "$applied" -eq 0 ]; then
+            echo "No patches to apply"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Add icons and badges tweak"
+          git push
