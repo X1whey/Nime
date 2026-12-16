@@ -8,7 +8,11 @@ Passcode themes and PosterBoard wallpaper descriptors are different operations. 
 - `fidTarget`: obtains the target inode, then resolves `com.apple.FileProvider.LocalStorage` item `fid=<inode>`.
 - `fidParent`: grants the parent `Library/Caches` inode, verifies the complete parent listing, and only then constructs the fixed TelephonyUI child path.
 - `libraryRoute`: the SwissKnife order. It first grants `/private/var/mobile/Library/Mobile Documents` and keeps that read-write grant alive for the process, then grants `/private/var/mobile/Library`, then verifies the TelephonyUI cache target is readable and writable. Log lines carry `library-route stage=mobile-documents|library|target|result`.
-- `automatic`: tries `libraryRoute` first, then bookmark, target fid, then parent fid. It does not treat a resolved but different path as success.
+- `icloudDriveCarrier`: same Mobile Documents carrier order, exposed as a separate selectable route for A/B comparison.
+- `mobilePhoneContainer`: uses an inode sweep to find a `com.apple.mobilephone` container, grants it through LocalStorage/fid, then checks its `Library/Caches/TelephonyUI-<version>` path.
+- `appGroupContainer`: uses an inode sweep to find an App Group container, grants it through LocalStorage/fid, then checks its `Library/Caches/TelephonyUI-<version>` path.
+- `mediaTraversal`: tries the PhotosFileProvider traversal on the requested cache path; on iOS 27 this ends at `stage=path-rejected` because TelephonyUI is not under Media or Containers.
+- `automatic`: tries the parent bookmark, PhotosFileProvider, target fid, parent fid, direct bookmark, then the Mobile Documents/Library route. It does not treat a resolved but different path as success.
 - `photos`: the NIME shim currently accepts only `/private/var/mobile/Media` and `/private/var/mobile/Containers`. A TelephonyUI request ends at `stage=path-rejected` before carrier discovery or a provider call. Do not interpret this route as evidence for or against `Library/Caches` support on another implementation.
 
 WQ Files, ForceDuoApp reports, and AirCard/AirliftFFI are references for different implementations and paths, not proof that a route works in NIME on a given iOS build. Hotd0g and WQ Files code used for comparison is GPL-3.0-or-later; NIME retains the upstream license and notices.
