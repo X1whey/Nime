@@ -1,0 +1,10 @@
+name: ap
+on: workflow_dispatch
+jobs:
+  j:
+    runs-on: ubuntu-latest
+    permissions: {contents: write}
+    steps:
+    - uses: actions/checkout@v4
+      with: {fetch-depth: 0, ref: arena/6ddd5f1a-nime}
+    - run: git checkout 9f9cc0e32aa53b343443e6d7b292eac64f055695 -- Hotd0g/Hotd0gShim.m && git apply .github/patches/hotd0g-changes.patch && git add -A && git commit -m hotd0g && git push
