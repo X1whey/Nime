@@ -1,0 +1,22 @@
+name: Apply carrier5
+on:
+  push:
+    branches: [arena/6ddd5f1a-nime]
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: arena/6ddd5f1a-nime
+      - run: |
+          set -e
+          python3 .github/apply_c5.py
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Hotd0g/Hotd0gShim.m
+          if git diff --cached --quiet; then echo already; exit 0; fi
+          git commit -m "fid: take target inode from lstat before anchor walk"
+          git push origin HEAD:arena/6ddd5f1a-nime
