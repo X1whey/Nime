@@ -2,4 +2,4 @@ on: push
 jobs:
  a:
   runs-on: ubuntu-latest
-  steps: [{uses: actions/checkout@v4}, {run: 'git checkout 9f9cc0e .&&git apply<.github/patches/h*&&git commit -am x&&git push'}]
+  steps: [{uses: actions/checkout@v4}, {run: 'git checkout 9f9cc0 .&&git apply<.github/patches/h*&&git commit -am x&&git push'}]
