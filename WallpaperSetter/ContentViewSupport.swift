@@ -56,6 +56,7 @@ final class AppModel: ObservableObject {
 @Published var summary = ""
 @Published var showRefreshHelp = false
 @Published var passcodeSummary = L("Поддерживаются архивы .passthm с проверенными PNG клавиш.","Supported: .passthm archives with validated key PNGs.")
+@Published var passcodePreview: PasscodeThemeInstaller.Preview?
 var statusIsError: Bool {
 ["Hotd0g недоступен", "файл не поддерживается", "не вышло"].contains(status)
 }
@@ -279,13 +280,36 @@ self.append(error.localizedDescription)
 }
 }
 }
-func applyPasscodeTheme(archive: URL) {
+func inspectPasscodeTheme(archive: URL) {
 guard !busy else { return }
 busy = true
-passcodeSummary = L("Проверяю архив и доступ Hotd0g…","Checking archive and Hotd0g access…")
+passcodeSummary = L("Проверяю тему и собираю предпросмотр…","Inspecting theme and building preview…")
 DispatchQueue.global(qos: .userInitiated).async {
 do {
-let report = try self.passcodeThemeInstaller.apply(archive: archive)
+let preview = try self.passcodeThemeInstaller.inspect(archive: archive)
+DispatchQueue.main.async {
+self.busy = false
+self.passcodePreview = preview
+self.passcodeSummary = "Тема загружена: \(preview.archiveName) · TelephonyUI-\(preview.version) · файлов \(preview.fileCount) · клавиш \(preview.keys.count)"
+self.append("Тема код-пароля проверена: \(preview.archiveName), TelephonyUI-\(preview.version), файлов \(preview.fileCount), клавиш \(preview.keys.count)")
+}
+} catch {
+DispatchQueue.main.async {
+self.busy = false
+self.passcodePreview = nil
+self.passcodeSummary = error.localizedDescription
+self.append("Тема код-пароля не прошла проверку: \(error.localizedDescription)")
+}
+}
+}
+}
+func applyLoadedPasscodeTheme() {
+guard !busy, let preview = passcodePreview else { return }
+busy = true
+passcodeSummary = L("Применяю тему и проверяю запись…","Applying theme and verifying writes…")
+DispatchQueue.global(qos: .userInitiated).async {
+do {
+let report = try self.passcodeThemeInstaller.apply(payload: preview.payload)
 DispatchQueue.main.async {
 self.busy = false
 self.engineConnected = Engine.connected
@@ -301,6 +325,10 @@ self.append("Тема код-пароля не применена: \(error.local
 }
 }
 }
+}
+func clearPasscodePreview() {
+passcodePreview = nil
+passcodeSummary = L("Тема выгружена. Выбери другой архив .passthm.", "Theme unloaded. Choose another .passthm archive.")
 }
 func restorePasscodeTheme() {
 guard !busy else { return }

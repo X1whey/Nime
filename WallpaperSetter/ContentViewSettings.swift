@@ -123,6 +123,39 @@ Label(L("Выбрать тему .passthm","Choose .passthm theme"), systemImage
 }
 .disabled(model.busy)
 .accessibilityIdentifier("passcode-theme-import-button")
+if let preview = model.passcodePreview {
+VStack(alignment: .leading, spacing: 12) {
+Text(preview.archiveName)
+.nimeFont(size: 13, weight: .semibold)
+.foregroundStyle(.primary)
+.lineLimit(2)
+Text(L("TelephonyUI-\(preview.version) · файлов: \(preview.fileCount) · клавиш: \(preview.keys.count)", "TelephonyUI-\(preview.version) · files: \(preview.fileCount) · keys: \(preview.keys.count)"))
+.nimeFont(size: 11, weight: .medium, design: .rounded)
+.foregroundStyle(.secondary)
+PasscodeThemePreviewView(keys: preview.keys)
+GlassButton(prominent: true) {
+haptic(.light)
+model.applyLoadedPasscodeTheme()
+} label: {
+Label(L("Применить тему", "Apply theme"), systemImage: "checkmark.circle.fill")
+.nimeFont(size: 13, weight: .semibold)
+.frame(maxWidth: .infinity, minHeight: 48)
+}
+.disabled(model.busy)
+.accessibilityIdentifier("passcode-theme-apply-button")
+GlassButton {
+haptic(.light)
+model.clearPasscodePreview()
+} label: {
+Label(L("Выгрузить тему", "Unload theme"), systemImage: "xmark.circle")
+.nimeFont(size: 12, weight: .semibold)
+.frame(maxWidth: .infinity, minHeight: 42)
+}
+.disabled(model.busy)
+.accessibilityIdentifier("passcode-theme-clear-button")
+}
+.padding(.top, 2)
+}
 if !model.passcodeSummary.isEmpty {
 Text(model.passcodeSummary)
 .nimeFont(size: 11, weight: .medium, design: .rounded)

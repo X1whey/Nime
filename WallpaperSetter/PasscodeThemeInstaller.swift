@@ -61,6 +61,15 @@ final class PasscodeThemeInstaller {
         let files: [String: Data]
     }
 
+    struct Preview {
+        let archiveName: String
+        let version: String
+        let fileCount: Int
+        let keys: [String: UIImage]
+        let rawData: [String: Data]
+        let payload: ThemePayload
+    }
+
     private let fileManager = FileManager.default
     private static let supportedVersions = ["10", "9", "8"]
 
@@ -69,8 +78,31 @@ final class PasscodeThemeInstaller {
     private let maxPNGBytes = 2 * 1024 * 1024
     private let maxDimension: UInt32 = 2048
 
-    func apply(archive: URL) throws -> Report {
+    func inspect(archive: URL) throws -> Preview {
         let payload = try loadPayload(archive: archive)
+        var keys: [String: UIImage] = [:]
+        var rawData: [String: Data] = [:]
+        for name in payload.files.keys.sorted() {
+            guard let digit = Self.passcodeDigit(forArchiveImage: name), keys[digit] == nil,
+                  let data = payload.files[name], let image = UIImage(data: data) else { continue }
+            keys[digit] = image
+            rawData[digit] = data
+        }
+        let preview = Preview(archiveName: archive.lastPathComponent,
+                              version: payload.version,
+                              fileCount: payload.files.count,
+                              keys: keys,
+                              rawData: rawData,
+                              payload: payload)
+        Engine.diagnostic("passcode operation=inspect stage=parsed archive=\(archive.lastPathComponent) variant=TelephonyUI-\(payload.version) files=\(payload.files.count) digits=\(keys.keys.sorted().joined(separator: ","))")
+        return preview
+    }
+
+    func apply(archive: URL) throws -> Report {
+        try apply(payload: loadPayload(archive: archive))
+    }
+
+    func apply(payload: ThemePayload) throws -> Report {
         Engine.diagnostic("passcode operation=apply stage=payload-verified variant=TelephonyUI-\(payload.version) files=\(payload.files.count)")
         // The XPC diagnostic may time out even while Hotd0g can still grant a scoped path.
         // Warm the connection, but judge access by the actual grant and filesystem checks.
@@ -101,19 +133,38 @@ final class PasscodeThemeInstaller {
         // The cache contains only the active locale/weight images (often 10 files),
         // while a theme package ships many variants. Overwrite only files that
         // already exist and skip the rest: NIME never creates system files.
+        // When a theme uses another language or weight name (for example en-0---white.png
+        // while the cache has ru-0---white-bold.png), match the same digit key instead.
         let allTargets = payload.files
         let cacheEntries = Set(Engine.entries(at: cache.path))
         Engine.diagnostic("passcode operation=apply stage=cache-files entries=\(cacheEntries.count) names=\(cacheEntries.sorted().joined(separator: ","))")
         var targets: [String: Data] = [:]
+        var themeDigits: [String: Data] = [:]
+        var usedThemeNames = Set<String>()
         for name in allTargets.keys.sorted() {
             guard Self.isSafeTargetName(name) else {
                 throw ThemeError.failed("недопустимое имя файла темы: \(name)")
             }
             if cacheEntries.contains(name) {
                 targets[name] = allTargets[name]!
-            } else {
-                Engine.diagnostic("passcode operation=apply stage=skip-missing file=\(name)")
+                usedThemeNames.insert(name)
             }
+            if let digit = Self.passcodeDigit(forArchiveImage: name), themeDigits[digit] == nil {
+                themeDigits[digit] = allTargets[name]!
+            }
+        }
+        for cacheName in cacheEntries.sorted() where targets[cacheName] == nil {
+            guard Self.isSafeTargetName(cacheName),
+                  let digit = Self.passcodeDigit(forArchiveImage: cacheName),
+                  let data = themeDigits[digit] else {
+                Engine.diagnostic("passcode operation=apply stage=skip-missing file=\(cacheName)")
+                continue
+            }
+            targets[cacheName] = data
+            if let matchedName = allTargets.keys.sorted().first(where: { Self.passcodeDigit(forArchiveImage: $0) == digit && allTargets[$0] == data }) {
+                usedThemeNames.insert(matchedName)
+            }
+            Engine.diagnostic("passcode operation=apply stage=digit-map themeDigit=\(digit) cacheFile=\(cacheName)")
         }
         guard !targets.isEmpty else {
             throw ThemeError.failed("в кэше TelephonyUI-\(cacheVersion) нет ни одного файла из темы (в кэше: \(cacheEntries.sorted().joined(separator: ", ")))")
@@ -200,10 +251,11 @@ final class PasscodeThemeInstaller {
             throw ThemeError.failed("\(error.localizedDescription). Откат не подтверждён для: \(rollbackFailures.joined(separator: ", ")). Сохранённые оригиналы не удалялись.")
         }
 
-        Engine.diagnostic("passcode operation=apply stage=verified path=\(cache.path) files=\(targets.count) skipped=\(allTargets.count - targets.count) result=all-content-match")
+        let skippedThemeFiles = max(0, allTargets.count - usedThemeNames.count)
+        Engine.diagnostic("passcode operation=apply stage=verified path=\(cache.path) files=\(targets.count) skipped=\(skippedThemeFiles) result=all-content-match")
         return Report(variant: cache.lastPathComponent,
                       installedFiles: targets.count,
-                      skippedFiles: allTargets.count - targets.count,
+                      skippedFiles: skippedThemeFiles,
                       detail: "Доступ и запись проверены; оригиналы сохранены в NIME для восстановления. Подсказка: перезагрузи iPhone (громкость + включение, выйти из меню) или нажми «Перезапустить рабочий стол».")
     }
 
@@ -690,6 +742,16 @@ final class PasscodeThemeInstaller {
     /// Real TelephonyUI cache files have no "PasscodeKey-" prefix: they are named
     /// exactly like the archive leaf, e.g. "en-0---white-bold.png" or
     /// "other-0-+--white-bold.png". Only existing cache files are replaced.
+    /// Returns the keypad digit (0-9) for a TelephonyUI cache or archive file name.
+    static func passcodeDigit(forArchiveImage name: String) -> String? {
+        let stem = (name as NSString).deletingPathExtension
+        let parts = stem.components(separatedBy: "-")
+        for part in parts where part.count == 1 {
+            if let value = Int(part), (0...9).contains(value) { return String(value) }
+        }
+        return nil
+    }
+
     static func targetFileName(forArchiveImage name: String) -> String? {
         guard name.lowercased().hasSuffix(".png"),
               !name.lowercased().hasPrefix("passcodekey-"),

@@ -152,7 +152,7 @@ TendiesDocumentPicker { selection in
 showPasscodeImporter = false
 DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
 switch selection {
-case .selected(let url): model.applyPasscodeTheme(archive: url)
+case .selected(let url): model.inspectPasscodeTheme(archive: url)
 case .failed(let error): model.passcodeSummary = "Не удалось открыть тему: \(error.localizedDescription)"
 case .cancelled: break
 }
