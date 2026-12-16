@@ -22,8 +22,8 @@ index 9fa6529..b3cfa12 100644
      }
      L(@"CONTROL getVoiceShortcuts -> count=%@ error=%@", count ?: @"nil", cerr ?: @"none");
      [lock unlock];
--        return @{ @"ok": @YES, @"protocolReal": @(real != nil),
-+        return @{ @"ok": @YES, @"gotProxy": @(gProxy != nil), @"protocolReal": @(real != nil),
+-    return @{ @"ok": @YES, @"protocolReal": @(real != nil),
++    return @{ @"ok": @YES, @"gotProxy": @(gProxy != nil), @"protocolReal": @(real != nil),
                @"control": count ? [NSString stringWithFormat:@"%@ shortcuts", count] : (cerr ?: @"replied"),
                @"shortcutCount": count ?: @(-1) };
  }
