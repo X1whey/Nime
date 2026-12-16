@@ -447,12 +447,7 @@ final class Installer {
     @discardableResult
     private func selectPosterBoardStoreRoot(engine: InstallEngine) -> Bool {
         log("выбран движок \(engine.title): поиск активного хранилища PosterBoard через Hotd0g")
-        if selectHotd0gLiveStoreRoot() {
-            let inspection = Engine.inspectDirectory(at: Posterboard.activeStoreRoot)
-            if inspection.exists && inspection.isDirectory && inspection.writable { return true }
-            log("Hotd0g: активное хранилище найдено, но недоступно для записи; пробую запасные пути")
-            Posterboard.selectStoreRoot(Posterboard.storeRoot)
-        }
+        if selectHotd0gLiveStoreRoot() { return true }
         if selectFallbackLiveStoreRoot() { return true }
         Posterboard.selectStoreRoot(Posterboard.storeRoot)
         if requiresLiveStoreDiscovery {
