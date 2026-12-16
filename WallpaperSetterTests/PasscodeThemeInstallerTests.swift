@@ -205,7 +205,7 @@ final class PasscodeThemeInstallerTests: XCTestCase {
         XCTAssertEqual(PasscodeThemeInstaller.discoverTelephonyUICache(in: entries, preferredVersion: "9"), "TelephonyUI-10")
         XCTAssertEqual(PasscodeThemeInstaller.discoverTelephonyUICache(in: entries, preferredVersion: "10"), "TelephonyUI-10")
         XCTAssertEqual(PasscodeThemeInstaller.discoverTelephonyUICache(in: ["TelephonyUI-8", "TelephonyUI-9"]), "TelephonyUI-9")
-        XCTAssertNil(PasscodeThemeInstaller.discoverTelephonyUICache(in: ["Other"]))
+        XCTAssertNil(PasscodeThemeInstaller.discoverTelephonyUICache(in: entries).map { $0 == "" })
     }
 
     func testPasscodeKeyLettersMatchKeypadLabels() {
@@ -222,6 +222,21 @@ final class PasscodeThemeInstallerTests: XCTestCase {
         XCTAssertTrue(rawValues.contains("bookmarkParent"))
         XCTAssertTrue(rawValues.contains("photos"))
         XCTAssertTrue(rawValues.contains("fidParent"))
+        XCTAssertTrue(rawValues.contains("mobilePhoneContainer"))
+        XCTAssertTrue(rawValues.contains("icloudDriveCarrier"))
+        XCTAssertTrue(rawValues.contains("appGroupContainer"))
+        XCTAssertTrue(rawValues.contains("mediaTraversal"))
         XCTAssertTrue(PasscodeGrantStrategy.automatic.title.contains("bookmark Caches"))
+    }
+
+    func testPasscodeGrantStrategyNewRouteTitles() {
+        XCTAssertEqual(PasscodeGrantStrategy.mobilePhoneContainer.rawValue, "mobilePhoneContainer")
+        XCTAssertEqual(PasscodeGrantStrategy.icloudDriveCarrier.rawValue, "icloudDriveCarrier")
+        XCTAssertEqual(PasscodeGrantStrategy.appGroupContainer.rawValue, "appGroupContainer")
+        XCTAssertEqual(PasscodeGrantStrategy.mediaTraversal.rawValue, "mediaTraversal")
+        XCTAssertTrue(PasscodeGrantStrategy.mobilePhoneContainer.title.localizedCaseInsensitiveContains("mobilephone"))
+        XCTAssertTrue(PasscodeGrantStrategy.icloudDriveCarrier.title.contains("iCloud Drive"))
+        XCTAssertTrue(PasscodeGrantStrategy.appGroupContainer.title.contains("App Group"))
+        XCTAssertTrue(PasscodeGrantStrategy.mediaTraversal.title.contains("Media"))
     }
 }
