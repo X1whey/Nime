@@ -7,20 +7,12 @@ import Darwin
 /// accepts arbitrary user-provided paths.
 enum PasscodeGrantStrategy: String, CaseIterable, Identifiable {
     case hotd0g = "hotd0g"
-    // Retained only so an older saved selection / older ContentView default still compiles.
-    // It is intentionally excluded from allCases and from the picker.
-    case mcmPartDomain = "mcmPartDomain"
 
     static var allCases: [PasscodeGrantStrategy] { [.hotd0g] }
 
     var id: String { rawValue }
     var title: String {
-        switch self {
-        case .hotd0g:
-            return "Hotd0g · XPC → carrier bookmark → LocalStorage fid=<inode> → Library/Caches"
-        case .mcmPartDomain:
-            return "Hotd0g · XPC → carrier bookmark → LocalStorage fid=<inode> → Library/Caches"
-        }
+        "Hotd0g · XPC → carrier bookmark → LocalStorage fid=<inode> → Library/Caches"
     }
 }
 
@@ -416,23 +408,34 @@ final class PasscodeThemeInstaller {
         let root = URL(fileURLWithPath: "/private/var/mobile/Library/Caches", isDirectory: true)
         let candidate = root.appendingPathComponent("TelephonyUI-\(version)", isDirectory: true)
         if !Engine.connected { _ = Engine.connect() }
-        let selected = PasscodeGrantStrategy(rawValue: UserDefaults.standard.string(forKey: "passcodeGrantStrategy") ?? PasscodeGrantStrategy.hotd0g.rawValue) ?? .hotd0g
-        Engine.diagnostic("passcode operation=access stage=route-selected route=\(selected.rawValue) path=\(candidate.path)")
+        Engine.diagnostic("passcode operation=access stage=route-selected route=hotd0g path=\(candidate.path)")
 
-        // Hotd0g chain: XPC connection -> carrier bookmark -> forged LocalStorage fid=<inode> -> sandbox extension.
-        Engine.diagnostic("passcode operation=access stage=xpc-connect path=\(candidate.path)")
+        // Hotd0g chain: XPC -> carrier bookmark -> forged LocalStorage fid=<inode>.
+        // 1. Grant the Caches root itself through its inode. A normal bookmark on this
+        //    path always fails, so this is the only way in.
+        Engine.diagnostic("passcode operation=access stage=fid-grant-caches path=/private/var/mobile/Library/Caches")
+        let cachesGrant = Engine.grantByInode(path: "/private/var/mobile/Library/Caches")
+        defer { Engine.releaseGrant(handle: cachesGrant.handle) }
+        let cachesInspection = Engine.inspectDirectory(at: "/private/var/mobile/Library/Caches")
+        Engine.diagnostic("passcode operation=access stage=fid-grant-caches inode=\(cachesGrant.inode) resolved=\(cachesGrant.resolvedPath) tokenClass=\(cachesGrant.tokenClass) writable=\(cachesInspection.writable) entries=\(cachesInspection.entryCount) stage=\(cachesGrant.stage)")
+        if !cachesGrant.ok || !cachesInspection.exists || !cachesInspection.isDirectory || !cachesInspection.writable {
+            Engine.diagnostic("passcode operation=access stage=fid-grant-caches result=no-access inode=\(cachesGrant.inode) stage=\(cachesGrant.stage) errno=\(cachesInspection.listErrno)/\(cachesInspection.statusErrno) detail=\(cachesGrant.detail)")
+            throw ThemeError.accessDenied("Hotd0g fid grant не дал доступа к /private/var/mobile/Library/Caches: inode=\(cachesGrant.inode), stage=\(cachesGrant.stage), errno=\(cachesInspection.listErrno)/\(cachesInspection.statusErrno), detail=\(cachesGrant.detail)")
+        }
+        Engine.diagnostic("passcode operation=access stage=fid-grant-caches result=granted inode=\(cachesGrant.inode) tokenClass=\(cachesGrant.tokenClass) writable=\(cachesInspection.writable) entries=\(cachesInspection.entryCount)")
+
+        // 2. Grant the TelephonyUI cache directory itself through its own inode.
+        Engine.diagnostic("passcode operation=access stage=fid-grant path=\(candidate.path)")
         let grant = Engine.grantByInode(path: candidate.path)
-        Engine.diagnostic("passcode operation=access stage=fid-grant path=\(candidate.path) inode=\(grant.resolvedPath) stage=\(grant.stage) resolved=\(grant.resolvedPath) tokenClass=\(grant.tokenClass) writable=\(grant.ok) entries=?")
-
-        // Verify the real directory after the sandbox extension is consumed.
         let inspection = Engine.inspectDirectory(at: candidate.path)
         Engine.diagnostic("passcode operation=access stage=directory-inspect path=\(candidate.path) exists=\(inspection.exists) isDir=\(inspection.isDirectory) writable=\(inspection.writable) listOK=\(inspection.listOK) entries=\(inspection.entryCount) listErrno=\(inspection.listErrno) statusErrno=\(inspection.statusErrno)")
+        Engine.diagnostic("passcode operation=access stage=fid-grant path=\(candidate.path) inode=\(grant.inode) resolved=\(grant.resolvedPath) tokenClass=\(grant.tokenClass) writable=\(inspection.writable) entries=\(inspection.entryCount) stage=\(grant.stage)")
 
         guard grant.ok, inspection.exists, inspection.isDirectory, inspection.writable else {
-            Engine.diagnostic("passcode operation=access stage=fid-grant result=no-access path=\(candidate.path) stage=\(grant.stage) detail=\(grant.detail)")
-            throw ThemeError.accessDenied("Hotd0g fid grant не дал доступа к \(candidate.path): stage=\(grant.stage), detail=\(grant.detail), listErrno=\(inspection.listErrno), statusErrno=\(inspection.statusErrno)")
+            Engine.diagnostic("passcode operation=access stage=fid-grant result=no-access path=\(candidate.path) inode=\(grant.inode) stage=\(grant.stage) detail=\(grant.detail)")
+            throw ThemeError.accessDenied("Hotd0g fid grant не дал доступа к \(candidate.path): inode=\(grant.inode), stage=\(grant.stage), detail=\(grant.detail), listErrno=\(inspection.listErrno), statusErrno=\(inspection.statusErrno)")
         }
-        Engine.diagnostic("passcode operation=access stage=fid-grant result=granted path=\(candidate.path) tokenClass=\(grant.tokenClass) writable=\(inspection.writable) entries=\(inspection.entryCount)")
+        Engine.diagnostic("passcode operation=access stage=fid-grant result=granted path=\(candidate.path) inode=\(grant.inode) tokenClass=\(grant.tokenClass) writable=\(inspection.writable) entries=\(inspection.entryCount)")
         return (candidate, grant)
     }
 
