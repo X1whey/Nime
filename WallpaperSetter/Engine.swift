@@ -70,12 +70,38 @@ struct DirectoryInspection {
 /// Тонкая обёртка над C-шимом hotd0g (Hotd0gShim.m).
 enum Engine {
 
+    private static let pathKeyPattern = try! NSRegularExpression(
+        pattern: #"(path|root|link|target|resolved|file|directory)=(/[^\s]+)"#
+    )
+    private static let absolutePathPattern = try! NSRegularExpression(
+        pattern: #"(/(?:Users|private|var/mobile|opt/data|tmp)/)[^\s]*"#
+    )
+
+    /// Вырезает абсолютные пути из текста: ничего, что могло бы выдать
+    /// расположение устройства/кэша, не должно уходить в лог/интерфейс.
+    static func redactingPaths(_ input: String) -> String {
+        var text = input
+        let ns = text as NSString
+        let keys = pathKeyPattern.matches(in: text, range: NSRange(location: 0, length: ns.length))
+        for match in keys.reversed() {
+            text.replaceCharacters(in: match.range(at: 2), with: "<path>")
+        }
+        let ns2 = text as NSString
+        let absolute = absolutePathPattern.matches(in: text, range: NSRange(location: 0, length: ns2.length))
+        for match in absolute.reversed() {
+            text.replaceCharacters(in: match.range, with: "<path>")
+        }
+        return text
+    }
+
     private(set) static var connected = false
     private static var logHandler: ((String) -> Void)?
 
     static func setLogHandler(_ handler: @escaping (String) -> Void) {
         logHandler = handler
-        hd_set_logger { line in handler(line ?? "") }
+        hd_set_logger { line in
+            handler(Engine.redactingPaths(line ?? ""))
+        }
     }
 
     /// Structured operational diagnostics. Never pass bookmark bytes or extension tokens here.
@@ -223,7 +249,7 @@ enum Engine {
         let flattened = value
             .replacingOccurrences(of: "\r", with: " ")
             .replacingOccurrences(of: "\n", with: " ")
-        return String(flattened.prefix(1_200))
+        return String(Engine.redactingPaths(flattened).prefix(1_200))
     }
 }
 

@@ -107,21 +107,23 @@ append("Nime build \(build)")
 refreshBackupAvailability()
 }
 func append(_ line: String) {
-guard !line.isEmpty else { return }
-DispatchQueue.main.async {
-self.logText += line + "\n"
-if self.logText.count > 40_000 {
-self.logText = String(self.logText.suffix(20_000))
-}
-if UserDefaults.standard.bool(forKey: "saveLogs") {
-UserDefaults.standard.set(self.logText, forKey: "savedLogs")
-}
-}
-}
-func clearLogs() {
-logText = ""
-UserDefaults.standard.removeObject(forKey: "savedLogs")
-}
+        guard !line.isEmpty else { return }
+        let safe = Engine.redactingPaths(line)
+        DispatchQueue.main.async {
+            self.logText += safe + "\n"
+            if self.logText.count > 40_000 {
+                self.logText = String(self.logText.suffix(20_000))
+            }
+            if UserDefaults.standard.bool(forKey: "saveLogs") {
+                UserDefaults.standard.set(self.logText, forKey: "savedLogs")
+            }
+        }
+    }
+
+    func clearLogs() {
+        logText = ""
+        UserDefaults.standard.removeObject(forKey: "savedLogs")
+    }
 func exportImportedWallpapers() {
 guard let importedURL = importedURL, let importedName = importedName else {
 summary = L("Сначала импортируй архив обоев .tendies", "Import a .tendies wallpaper archive first")
