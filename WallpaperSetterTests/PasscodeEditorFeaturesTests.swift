@@ -185,4 +185,18 @@ final class PasscodeEditorDraftTests: XCTestCase {
                        "после рендера слой должен содержать обработанную картинку")
         XCTAssertEqual(editor.slicedKeys.count, 10)
     }
+
+    func testBuildPayloadNamesCoverDigitsLanguagesAndBold() throws {
+        let keys = ["1": sampleImage(.red), "2": sampleImage(.blue)]
+        let payload = try PasscodeThemePackager.buildPayload(keys: keys, language: .all, bold: .both)
+        XCTAssertTrue(payload.files.keys.contains { $0.hasPrefix("ru-1---white") })
+        XCTAssertTrue(payload.files.keys.contains { $0.hasPrefix("uk-2-") && $0.hasSuffix(".png") })
+        XCTAssertTrue(payload.files.keys.contains { $0.contains("2") && $0.hasSuffix("-bold.png") })
+        for name in payload.files.keys {
+            XCTAssertTrue(name.hasSuffix(".png"), "ожидался png, получили \(name)")
+        }
+        let regular = try PasscodeThemePackager.buildPayload(keys: keys, language: .all, bold: .regularOnly)
+        XCTAssertFalse(regular.files.keys.contains { $0.contains("-bold") })
+        XCTAssertGreaterThan(payload.files.count, regular.files.count)
+    }
 }

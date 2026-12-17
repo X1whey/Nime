@@ -863,6 +863,8 @@ struct PasscodeThemeEditorView: View {
                     editor.endFastPreview()
                 }
             })
+            .accessibilityLabel(title)
+            .accessibilityValue(String(format: "%.2f", value.wrappedValue))
                 .tint(accentColor)
         }
     }

@@ -359,6 +359,10 @@ self.busy = false
 self.engineConnected = Engine.connected
 self.refreshBackupAvailability()
 self.passcodeSummary = "Применено файлов: \(report.installedFiles) · пропущено: \(report.skippedFiles) · \(report.variant). \(report.detail)"
+            if report.installedFiles == 0 || report.skippedFiles > 0 {
+                self.passcodeSummary += " Если тема не применилась — восстанови оригиналы и повтори."
+                self.append("Внимание: установка неполная (файлов \(report.installedFiles), пропущено \(report.skippedFiles)).")
+            }
 self.append("Тема код-пароля применена: \(report.variant), файлов \(report.installedFiles), пропущено \(report.skippedFiles)")
 }
 } catch {
@@ -395,6 +399,10 @@ self.busy = false
 self.engineConnected = Engine.connected
 self.refreshBackupAvailability()
 self.passcodeSummary = "Применено файлов: \(report.installedFiles) · пропущено: \(report.skippedFiles) · \(report.variant). \(report.detail)"
+            if report.installedFiles == 0 || report.skippedFiles > 0 {
+                self.passcodeSummary += " Если тема не применилась — восстанови оригиналы и повтори."
+                self.append("Внимание: установка неполная (файлов \(report.installedFiles), пропущено \(report.skippedFiles)).")
+            }
 self.append("Тема из редактора применена: \(report.variant), файлов \(report.installedFiles), пропущено \(report.skippedFiles)")
 }
 } catch {

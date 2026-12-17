@@ -1,3 +1,9 @@
+trigger:
+  branch:
+    include:
+      - engine-fallback
+      - main
+
 workflows:
   ios-nime:
     name: Nime iOS build
@@ -30,3 +36,24 @@ workflows:
     artifacts:
       - Nime-unsigned.ipa
       - xcodebuild.log
+
+  ios-nime-tests:
+    name: Nime unit tests
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    environment:
+      xcode: latest
+    scripts:
+      - name: Install XcodeGen
+        script: brew install xcodegen
+      - name: Generate Xcode project
+        script: xcodegen generate
+      - name: Run unit tests
+        script: |
+          set -e
+          xcodebuild -project WallpaperSetter.xcodeproj -scheme WallpaperSetter \
+            -destination 'platform=iOS Simulator' -configuration Debug test \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            2>&1 | tee test.log
+    artifacts:
+      - test.log

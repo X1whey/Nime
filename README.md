@@ -101,3 +101,8 @@ NIME обрабатывает выбранный пользователем ар
 The project includes the Hotd0g engine under GPLv3. See [`Hotd0g/LICENSE.upstream.txt`](Hotd0g/LICENSE.upstream.txt) and follow the license terms when redistributing the app or its source.
 
 В проект входит движок Hotd0g под GPLv3. См. [`Hotd0g/LICENSE.upstream.txt`](Hotd0g/LICENSE.upstream.txt) и соблюдайте условия лицензии при распространении приложения или исходников.
+
+## Установка и документация
+
+- [docs/INSTALL.md](docs/INSTALL.md) — установка unsigned IPA на iPhone (включая iOS 27.3 RC), откат, ограничения.
+- [docs/platform-support.md](docs/platform-support.md) — поддерживаемые версии и возможности.
