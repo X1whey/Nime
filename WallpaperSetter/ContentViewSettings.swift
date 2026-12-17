@@ -171,8 +171,25 @@ Text(L("После установки темы вернуть оригиналы
 if passcodeScreenMode == .editor {
     Divider()
         .padding(.vertical, 8)
-    passcodeEditor.editorContent
-        .frame(maxWidth: .infinity)
+    PasscodeEditorInlineContent(
+        editor: passcodeEditor,
+        model: model,
+        accentColor: accentColor,
+        onImportTheme: {
+            passcodeScreenMode = .apply
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                showPasscodeImporter = true
+            }
+        },
+        onOpenArchive: { url in
+            passcodeScreenMode = .apply
+            model.inspectPasscodeTheme(archive: url)
+        },
+        onClose: {
+            passcodeScreenMode = .apply
+        }
+    )
+    .frame(maxWidth: .infinity)
 }
 }
 .frame(maxWidth: 720, alignment: .leading)

@@ -73,7 +73,14 @@ struct PasscodeThemeEditorView: View {
             ThemeBackground(accent: accentColor)
                 .ignoresSafeArea()
             ScrollView(showsIndicators: false) {
-                editorContent
+                PasscodeEditorInlineContent(
+                    editor: editor,
+                    model: model,
+                    accentColor: accentColor,
+                    onImportTheme: onImportTheme,
+                    onOpenArchive: onOpenArchive,
+                    onClose: onClose
+                )
             }
             .nimeTransparentScrollSurface()
             .accessibilityIdentifier("passcode-editor-sheet-scroll")
@@ -981,34 +988,42 @@ struct PasscodeThemeEditorView: View {
         .frame(minHeight: 40)
     }
 
-    private var editorContent: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            editorHeader
-            resourcesCard
-            trayCard
-            layersCard
-            previewCard
-            actionsCard
-        }
-        .frame(maxWidth: 720, alignment: .leading)
-        .frame(maxWidth: .infinity, alignment: .center)
-        .padding(.horizontal, 20)
-        .padding(.top, 22)
-        .padding(.bottom, 34)
-    }
+    struct PasscodeEditorInlineContent: View {
+        @ObservedObject var editor: PasscodeThemeEditorModel
+        @ObservedObject var model: AppModel
+        let accentColor: Color
+        var onImportTheme: () -> Void = {}
+        var onOpenArchive: (URL) -> Void = { _ in }
+        var onClose: () -> Void = {}
 
-    private func editorHeading(_ title: String, symbol: String) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: symbol)
-                .nimeFont(size: 14, weight: .semibold)
-                .foregroundStyle(.secondary)
-                .accessibilityHidden(true)
-            Text(title)
-                .kerning(0.9)
-                .nimeFont(size: 11, weight: .bold, design: .rounded)
-                .foregroundStyle(.secondary)
+        var body: some View {
+            VStack(alignment: .leading, spacing: 16) {
+                editorHeader
+                resourcesCard
+                trayCard
+                layersCard
+                previewCard
+                actionsCard
+            }
+            .frame(maxWidth: 720, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .center)
+            .padding(.horizontal, 20)
+            .padding(.top, 22)
+            .padding(.bottom, 34)
         }
-    }
+
+        private var editorHeader: some View {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(L("Редактор темы", "Theme editor"))
+                    .nimeFont(size: 26, weight: .bold)
+                    .foregroundStyle(.primary)
+                Text(L("Клавиши код-пароля, слои и живое превью", "Passcode keys, layers and live preview"))
+                    .nimeFont(size: 11, weight: .medium, design: .rounded)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.top, 2)
+        }
 }
 
 private struct PasscodeLiveTransformBadge: View {
