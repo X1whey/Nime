@@ -24,8 +24,6 @@ struct GlassNavigation: View {
             if dynamicTypeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 8) {
                     brandLockup
-                    statusIndicator
-                        .padding(.leading, 53)
                 }
             } else {
                 HStack(spacing: 11) {
@@ -44,7 +42,6 @@ struct GlassNavigation: View {
                     }
                     brandLockup
                     Spacer(minLength: 4)
-                    statusIndicator
                 }
                 .animation(NIMEAnimation.navigation(reduceMotion: reduceMotion), value: onBack != nil)
             }
@@ -89,24 +86,3 @@ struct GlassNavigation: View {
             }
         }
     }
-
-    private var statusIndicator: some View {
-        HStack(spacing: 6) {
-            Circle()
-                .fill(isBusy ? Color.orange : (isReady ? Color.green : Color.red.opacity(0.85)))
-                .frame(width: 7, height: 7)
-                .accessibilityHidden(true)
-            Text(isBusy ? L("В РАБОТЕ", "WORKING") : (isReady ? L("ПОДКЛЮЧЁН", "CONNECTED") : L("НЕ ПОДКЛЮЧЁН", "OFFLINE")))
-                .nimeFont(size: 9, weight: .bold, design: .rounded)
-                .foregroundStyle(isBusy ? Color.orange : (isReady ? readableStatusColor : Color.red.opacity(0.88)))
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-        }
-        .padding(.horizontal, 4)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(isBusy ? "Выполняется операция" : (isReady ? "Hotd0g подключён" : "Hotd0g не подключён"))
-        .accessibilityIdentifier("engine-connection-status")
-        .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.8), value: isBusy)
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: isReady)
-    }
-}
