@@ -153,12 +153,7 @@ Color.clear.frame(height: bottomScrollClearance).accessibilityHidden(true)
 var aboutScreen: some View {
 ScrollView(showsIndicators: false) {
 VStack(alignment: .leading, spacing: pageSectionSpacing) {
-Text(L("NIME · кастомизация iPhone через Hotd0g", "NIME · iPhone customization with Hotd0g"))
-.nimeFont(size: 15)
-.foregroundStyle(.secondary)
-.fixedSize(horizontal: false, vertical: true)
-.padding(.top, 12)
-.padding(.bottom, 8)
+pageTitle(L("О приложении", "About"), subtitle: L("NIME · кастомизация iPhone через Hotd0g", "NIME · iPhone customization with Hotd0g"))
 GlassCard {
 VStack(alignment: .leading, spacing: 11) {
 settingHeading(L("NIME", "NIME"), symbol: "sparkles")
