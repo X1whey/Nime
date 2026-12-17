@@ -60,40 +60,7 @@ Text(model.busy ? L("Проверяю…","Checking…") : L("Проверить
 }
 }
 var passwordsScreen: some View {
-    ZStack {
-        passcodeApplyScreen
-        if passcodeScreenMode == .editor {
-            VStack(spacing: 0) {
-                Spacer(minLength: 0)
-                Capsule()
-                    .fill(.white.opacity(0.28))
-                    .frame(width: 44, height: 5)
-                    .padding(.top, 8)
-                PasscodeThemeEditorView(
-                    editor: passcodeEditor,
-                    model: model,
-                    accentColor: accentColor,
-                    onImportTheme: {
-                        passcodeScreenMode = .apply
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                            showPasscodeImporter = true
-                        }
-                    },
-                    onOpenArchive: { url in
-                        passcodeScreenMode = .apply
-                        model.inspectPasscodeTheme(archive: url)
-                    },
-                    onClose: {
-                        passcodeScreenMode = .apply
-                    }
-                )
-                .frame(maxHeight: UIScreen.main.bounds.height * 0.9)
-            }
-            .ignoresSafeArea()
-            .transition(.move(edge: .bottom))
-            .animation(.easeInOut(duration: 0.22), value: passcodeScreenMode)
-        }
-    }
+    passcodeApplyScreen
 }
 var passcodeApplyScreen: some View {
 ScrollView(showsIndicators: false) {
@@ -197,6 +164,29 @@ Text(L("После установки темы вернуть оригиналы
 .foregroundStyle(.secondary)
 .fixedSize(horizontal: false, vertical: true)
 .padding(.horizontal, 3)
+if passcodeScreenMode == .editor {
+    Divider()
+        .padding(.vertical, 8)
+    PasscodeThemeEditorView(
+        editor: passcodeEditor,
+        model: model,
+        accentColor: accentColor,
+        onImportTheme: {
+            passcodeScreenMode = .apply
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                showPasscodeImporter = true
+            }
+        },
+        onOpenArchive: { url in
+            passcodeScreenMode = .apply
+            model.inspectPasscodeTheme(archive: url)
+        },
+        onClose: {
+            passcodeScreenMode = .apply
+        }
+    )
+    .frame(maxWidth: .infinity)
+}
 }
 .frame(maxWidth: 720, alignment: .leading)
 .frame(maxWidth: .infinity, alignment: .center)
