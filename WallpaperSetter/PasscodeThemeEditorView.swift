@@ -176,11 +176,11 @@ struct PasscodeThemeEditorView: View {
                 onClose()
             } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.system(size: 14, weight: .bold))
                     .foregroundStyle(.primary)
-                    .frame(width: 36, height: 36)
+                    .frame(width: 44, height: 44)
                     .contentShape(Circle())
-                    .background(Color.primary.opacity(0.08), in: Circle())
+                    .adaptiveInteractiveGlass(in: Circle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(L("Закрыть редактор", "Close editor"))
