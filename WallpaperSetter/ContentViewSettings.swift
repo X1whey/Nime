@@ -103,26 +103,30 @@ Text(L("Сначала открой системный экран ввода к�
 .fixedSize(horizontal: false, vertical: true)
 HStack(spacing: 10) {
 GlassButton(prominent: passcodeScreenMode == .apply) {
-haptic(.light)
-passcodeScreenMode = .apply
-showPasscodeImporter = true
-} label: {
-Label(L("Готовая тема","Ready theme"), systemImage: "square.and.arrow.down")
-.nimeFont(size: 12, weight: .semibold)
-.frame(maxWidth: .infinity, minHeight: 44)
-}
-.disabled(model.busy)
-.accessibilityIdentifier("passcode-theme-import-button")
-GlassButton(prominent: passcodeScreenMode == .editor) {
-haptic(.light)
-passcodeScreenMode = .editor
-} label: {
-Label(L("Редактор","Editor"), systemImage: "slider.horizontal.3")
-.nimeFont(size: 12, weight: .semibold)
-.frame(maxWidth: .infinity, minHeight: 44)
-}
-.disabled(model.busy)
-.accessibilityIdentifier("passcode-theme-editor-button")
+                haptic(.light)
+                passcodeScreenMode = .apply
+                showPasscodeImporter = true
+            } label: {
+                Label(L("Готовая тема","Ready theme"), systemImage: "square.and.arrow.down")
+                    .foregroundStyle(passcodeScreenMode == .apply ? accentColor : .secondary)
+                    .nimeFont(size: 12, weight: .semibold)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .tint(passcodeScreenMode == .apply ? accentColor : .secondary)
+            .disabled(model.busy)
+            .accessibilityIdentifier("passcode-theme-import-button")
+        GlassButton(prominent: passcodeScreenMode == .editor) {
+                haptic(.light)
+                passcodeScreenMode = .editor
+            } label: {
+                Label(L("Редактор","Editor"), systemImage: "slider.horizontal.3")
+                    .foregroundStyle(passcodeScreenMode == .editor ? accentColor : .secondary)
+                    .nimeFont(size: 12, weight: .semibold)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .tint(passcodeScreenMode == .editor ? accentColor : .secondary)
+            .disabled(model.busy)
+            .accessibilityIdentifier("passcode-theme-editor-button")
 }
 if passcodeScreenMode == .apply {
 if let preview = model.passcodePreview {
