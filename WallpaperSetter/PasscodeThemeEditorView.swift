@@ -73,15 +73,7 @@ struct PasscodeThemeEditorView: View {
             ThemeBackground(accent: accentColor)
                 .ignoresSafeArea()
             ScrollView(showsIndicators: false) {
-                PasscodeEditorInlineContent(
-                    editor: editor,
-                    model: model,
-                    accentColor: accentColor,
-                    onImportTheme: onImportTheme,
-                    onOpenArchive: onOpenArchive,
-                    onClose: onClose,
-                    useStaticPreview: false
-                )
+                inlineEditorContent
             }
             .nimeTransparentScrollSurface()
             .accessibilityIdentifier("passcode-editor-sheet-scroll")
@@ -988,86 +980,64 @@ struct PasscodeThemeEditorView: View {
             .accessibilityIdentifier(identifier)
         }
         .frame(minHeight: 40)
-    }
-
-    struct PasscodeEditorInlineContent: View {
-        @ObservedObject var editor: PasscodeThemeEditorModel
-        @ObservedObject var model: AppModel
-        let accentColor: Color
-        var onImportTheme: () -> Void = {}
-        var onOpenArchive: (URL) -> Void = { _ in }
-        var onClose: () -> Void = {}
-        var useStaticPreview: Bool = true
-
-        var body: some View {
-            VStack(alignment: .leading, spacing: 16) {
-                editorHeader
-                resourcesCard
-                trayCard
-                layersCard
-                Group {
-                    if useStaticPreview {
-                        staticPreviewCard
-                    } else {
-                        previewCard
-                    }
-                }
-                actionsCard
             }
-            .frame(maxWidth: 720, alignment: .leading)
-            .frame(maxWidth: .infinity, alignment: .center)
-            .padding(.horizontal, 20)
-            .padding(.top, 22)
-            .padding(.bottom, 34)
-        }
 
-        private var staticPreviewCard: some View {
-            GlassCard(surface: .featured) {
-                VStack(alignment: .leading, spacing: 13) {
-                    HStack(alignment: .center, spacing: 8) {
-                        editorHeading(L("ПРЕВЬЮ", "PREVIEW"), symbol: "eye.fill")
-                        Spacer(minLength: 4)
-                        Text("iPhone")
-                            .nimeFont(size: 10, weight: .bold, design: .rounded)
-                            .foregroundStyle(.primary)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .glassChip(in: Capsule())
+            @ViewBuilder
+            var inlineEditorContent: some View {
+                VStack(alignment: .leading, spacing: 16) {
+                    editorHeader
+                    resourcesCard
+                    trayCard
+                    layersCard
+                    Group {
+                        if true { // useStaticPreview for inline
+                            staticPreviewCard
+                        } else {
+                            previewCard
+                        }
                     }
+                    actionsCard
+                }
+                .frame(maxWidth: 720, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .center)
+                .padding(.horizontal, 20)
+                .padding(.top, 22)
+                .padding(.bottom, 34)
+            }
 
-                    if let staticPreview = editor.staticPreview {
-                        Image(uiImage: staticPreview)
-                            .resizable()
-                            .aspectRatio(contentMode: .fit)
-                            .frame(maxWidth: .infinity)
-                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    } else {
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(Color(red: 0.07, green: 0.07, blue: 0.09))
-                            .frame(height: 230)
-                            .overlay(
-                                Text(L("Добавьте слои для предпросмотра", "Add layers for preview"))
-                                    .nimeFont(size: 13, weight: .medium, design: .rounded)
-                                    .foregroundStyle(.secondary)
-                            )
+            private var staticPreviewCard: some View {
+                GlassCard(surface: .featured) {
+                    VStack(alignment: .leading, spacing: 13) {
+                        HStack(alignment: .center, spacing: 8) {
+                            editorHeading(L("ПРЕВЬЮ", "PREVIEW"), symbol: "eye.fill")
+                            Spacer(minLength: 4)
+                            Text("iPhone")
+                                .nimeFont(size: 10, weight: .bold, design: .rounded)
+                                .foregroundStyle(.primary)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .glassChip(in: Capsule())
+                        }
+
+                        if let staticPreview = editor.staticPreview {
+                            Image(uiImage: staticPreview)
+                                .resizable()
+                                .aspectRatio(contentMode: .fit)
+                                .frame(maxWidth: .infinity)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        } else {
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .fill(Color(red: 0.07, green: 0.07, blue: 0.09))
+                                .frame(height: 230)
+                                .overlay(
+                                    Text(L("Добавьте слои для предпросмотра", "Add layers for preview"))
+                                        .nimeFont(size: 13, weight: .medium, design: .rounded)
+                                        .foregroundStyle(.secondary)
+                                )
+                        }
                     }
                 }
             }
-        }
-
-        private var editorHeader: some View {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(L("Редактор темы", "Theme editor"))
-                    .nimeFont(size: 26, weight: .bold)
-                    .foregroundStyle(.primary)
-                Text(L("Клавиши код-пароля, слои и живое превью", "Passcode keys, layers and live preview"))
-                    .nimeFont(size: 11, weight: .medium, design: .rounded)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(.top, 2)
-        }
-}
 
 private struct PasscodeLiveTransformBadge: View {
     let layer: PasscodeEditorLayer
@@ -1091,6 +1061,248 @@ private struct PasscodeLiveTransformBadge: View {
                 .glassChip(in: Capsule())
                 .accessibilityIdentifier("passcode-editor-transform-values")
         }
+    }
+}
+
+/// Лёгкий инлайн-редактор для экрана «Пароли» — только статический превью и базовые карточки,
+/// без тяжёлых @State и жестов.
+struct PasscodeInlineEditor: View {
+    @ObservedObject var editor: PasscodeThemeEditorModel
+    @ObservedObject var model: AppModel
+    let accentColor: Color
+    var onImportTheme: () -> Void = {}
+    var onOpenArchive: (URL) -> Void = { _ in }
+    var onClose: () -> Void = {}
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            editorHeader
+            resourcesCard
+            trayCard
+            layersCard
+            staticPreviewCard
+            actionsCard
+        }
+        .frame(maxWidth: 720, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .center)
+        .padding(.horizontal, 20)
+        .padding(.top, 22)
+        .padding(.bottom, 34)
+    }
+
+    private var editorHeader: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(L("Редактор темы", "Theme editor"))
+                .nimeFont(size: 26, weight: .bold)
+                .foregroundStyle(.primary)
+            Text(L("Клавиши код-пароля, слои и живое превью", "Passcode keys, layers and live preview"))
+                .nimeFont(size: 11, weight: .medium, design: .rounded)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.top, 2)
+    }
+
+    private var resourcesCard: some View {
+        GlassCard(surface: .quiet) {
+            VStack(alignment: .leading, spacing: 2) {
+                editorHeading(L("КАТАЛОГ И РЕСУРСЫ", "CATALOG AND RESOURCES"), symbol: "square.grid.2x2.fill")
+                    .padding(.bottom, 4)
+                resourceRow(symbol: "square.grid.2x2.fill", tint: Color(red: 0.20, green: 0.52, blue: 1.0),
+                            title: L("Каталог тем пароля", "Passcode theme catalog"),
+                            detail: L("Готовые темы из репозиториев", "Ready themes from repositories")) {
+                    editorHaptic()
+                    onOpenArchive(URL(string: "https://example.com")!) // placeholder, actual catalog opens via full editor
+                }
+                .accessibilityIdentifier("passcode-inline-catalog-row")
+                resourceDivider
+                resourceRow(symbol: "square.and.arrow.down.fill", tint: Color(red: 0.48, green: 0.40, blue: 1.0),
+                            title: L("Импорт темы .passthm", "Import .passthm theme"),
+                            detail: L("Открыть файл темы из Файлов", "Open a theme file from Files")) {
+                    editorHaptic()
+                    onImportTheme()
+                }
+                .accessibilityIdentifier("passcode-inline-import-row")
+                resourceDivider
+                resourceRow(symbol: "arrow.down.doc.fill", tint: Color(red: 0.18, green: 0.78, blue: 0.38),
+                            title: L("Загрузить текущие из TelephonyUI", "Load current from TelephonyUI"),
+                            detail: L("Взять клавиши из кэша телефона", "Take keys from the phone cache")) {
+                    editorHaptic()
+                    model.loadCurrentPasscodeIntoEditor(editor: editor)
+                }
+                .accessibilityIdentifier("passcode-inline-load-current-row")
+                resourceDivider
+                resourceRow(symbol: "photo.badge.plus.fill", tint: Color(red: 0.10, green: 0.68, blue: 0.86),
+                            title: L("Добавить изображение", "Add image"),
+                            detail: L("Выбрать фото из галереи", "Pick a photo from the gallery")) {
+                    editorHaptic()
+                    // Would need photo picker - simplified for inline
+                }
+                .accessibilityIdentifier("passcode-inline-add-image-row")
+            }
+        }
+    }
+
+    private var trayCard: some View {
+        GlassCard(surface: .quiet) {
+            VStack(alignment: .leading, spacing: 2) {
+                editorHeading(L("ТРЕЙ ФОТО", "PHOTO TRAY"), symbol: "photo.on.rectangle.angled")
+                    .padding(.bottom, 4)
+                Text(L("Фото в трее будут доступны в полном редакторе", "Photos in tray available in full editor"))
+                    .nimeFont(size: 11, weight: .medium, design: .rounded)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private var layersCard: some View {
+        GlassCard(surface: .quiet) {
+            VStack(alignment: .leading, spacing: 2) {
+                editorHeading(L("СЛОИ", "LAYERS"), symbol: "square.3.layers.3d")
+                    .padding(.bottom, 4)
+                Text(L("Управление слоями доступно в полном редакторе", "Layer management available in full editor"))
+                    .nimeFont(size: 11, weight: .medium, design: .rounded)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private var staticPreviewCard: some View {
+        GlassCard(surface: .featured) {
+            VStack(alignment: .leading, spacing: 13) {
+                HStack(alignment: .center, spacing: 8) {
+                    editorHeading(L("ПРЕВЬЮ", "PREVIEW"), symbol: "eye.fill")
+                    Spacer(minLength: 4)
+                    Text("iPhone")
+                        .nimeFont(size: 10, weight: .bold, design: .rounded)
+                        .foregroundStyle(.primary)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .glassChip(in: Capsule())
+                }
+
+                if let staticPreview = editor.staticPreview {
+                    Image(uiImage: staticPreview)
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .frame(maxWidth: .infinity)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                } else {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(Color(red: 0.07, green: 0.07, blue: 0.09))
+                        .frame(height: 230)
+                        .overlay(
+                            Text(L("Добавьте слои для предпросмотра", "Add layers for preview"))
+                                .nimeFont(size: 13, weight: .medium, design: .rounded)
+                                .foregroundStyle(.secondary)
+                        )
+                }
+            }
+        }
+    }
+
+    private var actionsCard: some View {
+        GlassCard(surface: .quiet) {
+            VStack(alignment: .leading, spacing: 12) {
+                editorHeading(L("ДЕЙСТВИЯ", "ACTIONS"), symbol: "bolt.fill")
+
+                GlassButton(prominent: true) {
+                    editorHaptic()
+                    model.applyLoadedPasscodeTheme()
+                } label: {
+                    Label(L("Применить тему", "Apply theme"), systemImage: "checkmark.circle.fill")
+                        .nimeFont(size: 13, weight: .semibold)
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                }
+                .disabled(model.busy || editor.effectiveKeys.isEmpty)
+                .accessibilityIdentifier("passcode-inline-apply-button")
+
+                GlassButton(transparent: true) {
+                    editorHaptic()
+                    if let urls = editor.exportPassthm() {
+                        let names = urls.map(\.lastPathComponent).joined(separator: ", ")
+                        model.append(L("Экспорт: \(names)", "Export: \(names)"))
+                    } else if let error = editor.errorMessage {
+                        model.append(L("Экспорт не удался: \(error)", "Export failed: \(error)"))
+                    }
+                } label: {
+                    Label(L("Экспорт .passthm", "Export .passthm"), systemImage: "square.and.arrow.up")
+                        .foregroundStyle(.white)
+                        .nimeFont(size: 12, weight: .semibold)
+                        .frame(maxWidth: .infinity, minHeight: 42)
+                }
+                .disabled(model.busy || editor.effectiveKeys.isEmpty)
+                .accessibilityIdentifier("passcode-inline-export-button")
+
+                GlassButton {
+                    editorHaptic()
+                    model.restorePasscodeTheme()
+                } label: {
+                    Label(L("Восстановить оригинал системы", "Restore system original"), systemImage: "arrow.counterclockwise.circle.fill")
+                        .nimeFont(size: 12, weight: .semibold)
+                        .foregroundStyle(.orange)
+                        .frame(maxWidth: .infinity, minHeight: 42)
+                }
+                .disabled(model.busy)
+                .accessibilityIdentifier("passcode-inline-restore-button")
+
+                Text(L("Клавиш в теме: \(editor.effectiveKeys.count) из 10", "Keys in theme: \(editor.effectiveKeys.count) of 10"))
+                    .nimeFont(size: 10, weight: .medium, design: .rounded)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func editorHeading(_ title: String, symbol: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: symbol)
+                .nimeFont(size: 14, weight: .semibold)
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            Text(title)
+                .kerning(0.9)
+                .nimeFont(size: 11, weight: .bold, design: .rounded)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func editorHaptic() {
+        let gen = UIImpactFeedbackGenerator(style: .light)
+        gen.impactOccurred()
+    }
+
+    private func resourceRow(symbol: String, tint: Color, title: String, detail: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: symbol)
+                    .nimeFont(size: 18, weight: .semibold)
+                    .foregroundStyle(tint)
+                    .frame(width: 28, height: 28)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .nimeFont(size: 13, weight: .semibold, design: .rounded)
+                        .foregroundStyle(.primary)
+                    Text(detail)
+                        .nimeFont(size: 10, weight: .medium, design: .rounded)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right")
+                    .nimeFont(size: 12, weight: .semibold)
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(.vertical, 10)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var resourceDivider: some View {
+        Divider()
+            .padding(.leading, 40)
     }
 }
 

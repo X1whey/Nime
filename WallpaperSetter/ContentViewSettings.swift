@@ -171,7 +171,7 @@ Text(L("После установки темы вернуть оригиналы
 if passcodeScreenMode == .editor {
     Divider()
         .padding(.vertical, 8)
-    PasscodeEditorInlineContent(
+    PasscodeInlineEditor(
         editor: passcodeEditor,
         model: model,
         accentColor: accentColor,
