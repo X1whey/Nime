@@ -133,6 +133,21 @@ enum CardSurface {
 }
 
 /// Restrained system-material surfaces; only selected controls use Liquid Glass.
+/// Настройки стекла (ключи совпадают с @AppStorage в интерфейсе).
+enum GlassSettings {
+    static func cardsEnabled() -> Bool { bool("glassCardsEnabled", true) }
+    static func controlsEnabled() -> Bool { bool("glassControlsEnabled", true) }
+    static func tintIntensity() -> Double { double("glassTintIntensity", 1.0) }
+
+    private static func bool(_ key: String, _ defaultValue: Bool) -> Bool {
+        UserDefaults.standard.object(forKey: key) as? Bool ?? defaultValue
+    }
+
+    private static func double(_ key: String, _ defaultValue: Double) -> Double {
+        UserDefaults.standard.object(forKey: key) as? Double ?? defaultValue
+    }
+}
+
 struct GlassCard<Content: View>: View {
     var cornerRadius: CGFloat = 24
     var inset: CGFloat = 16
@@ -154,11 +169,13 @@ struct GlassCard<Content: View>: View {
 
     @ViewBuilder
     var body: some View {
-        if #available(iOS 26.0, *) {
+        if #available(iOS 26.0, *), GlassSettings.cardsEnabled() {
             content
                 .padding(inset)
                 .glassEffect(
-                    .clear.tint(themeManager.accentColor.opacity(surface.themeTintOpacity)),
+                    .clear.tint(themeManager.accentColor.opacity(
+                        surface.themeTintOpacity * GlassSettings.tintIntensity()
+                    )),
                     in: shape
                 )
         } else {
@@ -305,7 +322,7 @@ extension View {
     /// Native Liquid Glass on iOS 26+, with a system material fallback on iOS 17–25.
     @ViewBuilder
     func adaptiveGlass<S: Shape>(in shape: S = Capsule()) -> some View {
-        if #available(iOS 26.0, *) {
+        if #available(iOS 26.0, *), GlassSettings.controlsEnabled() {
             self.glassEffect(.regular, in: shape)
         } else {
             self.background(.ultraThinMaterial, in: shape)
@@ -314,7 +331,7 @@ extension View {
 
     @ViewBuilder
     func adaptiveInteractiveGlass<S: Shape>(in shape: S = Capsule()) -> some View {
-        if #available(iOS 26.0, *) {
+        if #available(iOS 26.0, *), GlassSettings.controlsEnabled() {
             self.glassEffect(.regular.interactive(), in: shape)
         } else {
             self.background(.ultraThinMaterial, in: shape)
@@ -323,7 +340,7 @@ extension View {
 
     @ViewBuilder
     func adaptiveTintedGlass<S: Shape>(_ tint: Color, in shape: S = Capsule()) -> some View {
-        if #available(iOS 26.0, *) {
+        if #available(iOS 26.0, *), GlassSettings.controlsEnabled() {
             self.glassEffect(.regular.tint(tint.opacity(0.22)).interactive(), in: shape)
         } else {
             self.background(tint.opacity(0.14), in: shape)
@@ -335,7 +352,7 @@ extension View {
     /// фолбэк — тонкий системный материал.
     @ViewBuilder
     func glassChip<S: Shape>(in shape: S) -> some View {
-        if #available(iOS 26.0, *) {
+        if #available(iOS 26.0, *), GlassSettings.controlsEnabled() {
             self.glassEffect(.regular.tint(Color.primary.opacity(0.14)).interactive(), in: shape)
         } else {
             self.background(.ultraThinMaterial, in: shape)

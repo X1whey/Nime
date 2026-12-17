@@ -210,7 +210,7 @@ Text(section.title)
 }
 .pickerStyle(.segmented)
 .accessibilityIdentifier("settings-section-picker")
-.animation(NIMEAnimation.ease(reduceMotion: reduceMotion), value: settingsSection)
+.animation(reduceSectionAnimations ? nil : NIMEAnimation.ease(reduceMotion: reduceMotion), value: settingsSection)
 Group {
 if settingsSection == .customization {
 customizationSettings.transition(.opacity)
@@ -220,7 +220,7 @@ engineSettings.transition(.opacity)
 generalSettings.transition(.opacity)
 }
 }
-.animation(NIMEAnimation.ease(reduceMotion: reduceMotion), value: settingsSection)
+.animation(reduceSectionAnimations ? nil : NIMEAnimation.ease(reduceMotion: reduceMotion), value: settingsSection)
 }
 .frame(maxWidth: 720, alignment: .leading)
 .frame(maxWidth: .infinity, alignment: .center)
@@ -293,6 +293,25 @@ value: $backgroundWaveIntensity,
 range: 0.0...1.0,
 identifier: "background-wave-intensity-slider"
 )
+}
+}
+GlassCard(surface: .quiet) {
+VStack(alignment: .leading, spacing: 17) {
+settingHeading(L("СТЕКЛО", "GLASS"), symbol: "cube.fill")
+settingToggle(L("Стекло в карточках", "Glass in cards"), subtitle: L("Панели и карточки на жидком стекле (iOS 26+)", "Panels and cards use Liquid Glass (iOS 26+)"), icon: "rectangle.stack.fill", isOn: $glassCardsEnabled)
+settingsDivider
+settingToggle(L("Стекло в кнопках и чипах", "Glass in controls"), subtitle: L("Контролы и пилюли на стекле", "Buttons and chips on glass"), icon: "hand.tap.fill", isOn: $glassControlsEnabled)
+settingsDivider
+customizationSlider(
+title: L("Интенсивность акцента", "Glass tint intensity"),
+subtitle: L("Насколько сильно стекло реагирует цветом интерфейса", "How strongly glass reflects the interface color"),
+symbol: "color.swatch.fill",
+value: $glassTintIntensity,
+range: 0...1,
+identifier: "glass-tint-intensity-slider"
+)
+settingsDivider
+settingToggle(L("Уменьшать анимации", "Reduce animations"), subtitle: L("Меньше переходов и движения в интерфейсе", "Fewer transitions and motion in the interface"), icon: "slowmo", isOn: $reduceSectionAnimations)
 }
 }
 }

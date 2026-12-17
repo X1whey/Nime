@@ -28,6 +28,10 @@ struct ContentView: View {
 @AppStorage("autoOpenPosterBoard") var autoOpenPosterBoard = true
 @AppStorage("confirmReset") var confirmReset = true
 @AppStorage("saveLogs") var saveLogs = true
+@AppStorage("glassCardsEnabled") var glassCardsEnabled = true
+@AppStorage("glassControlsEnabled") var glassControlsEnabled = true
+@AppStorage("glassTintIntensity") var glassTintIntensity: Double = 1.0
+@AppStorage("reduceSectionAnimations") var reduceSectionAnimations = false
 var installEngine: InstallEngine { .hotd0g }
 var accentColor: Color { themeManager.accentColor }
 var customAccentBinding: Binding<Color> {
