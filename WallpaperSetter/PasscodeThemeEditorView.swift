@@ -1038,29 +1038,6 @@ struct PasscodeThemeEditorView: View {
                     }
                 }
             }
-                                    }
-                                }
-                            } else {
-                                if editor.circleLayers.isEmpty {
-                                    Text(L("Нет слоёв на клавишах.", "No layers on keys."))
-                                        .nimeFont(size: 11, weight: .medium, design: .rounded)
-                                        .foregroundStyle(.secondary)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                        .padding(.vertical, 6)
-                                } else {
-                                    ForEach(PasscodeEditorLayout.buttons, id: \.digit) { button in
-                                        if let layers = editor.circleLayers[button.digit], !layers.isEmpty {
-                                            ForEach(layers) { layer in
-                                                layerRow(layer, digit: button.digit)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
 
             private var previewCard: some View {
                 GlassCard(surface: .featured) {
