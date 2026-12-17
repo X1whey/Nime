@@ -558,7 +558,6 @@ func body(content: Content) -> some View {
 if #available(iOS 16.0, *) {
     content
         .presentationDetents([.medium, .large])
-        .presentationCornerRadius(24)
         .presentationDragIndicator(.visible)
 } else {
 content
