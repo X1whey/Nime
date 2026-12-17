@@ -98,13 +98,6 @@ Label(L("Бэкапы", "Backups"), systemImage: "clock.arrow.circlepath")
 }
 .tag(MainTab.backups)
 }
-aboutScreen
-.modifier(TransparentTabPage())
-.tabItem {
-Label(L("О приложении", "About"), systemImage: "info.circle")
-.accessibilityIdentifier("tab-about")
-}
-.tag(MainTab.about)
 }
 .frame(maxWidth: .infinity, maxHeight: .infinity)
 .background(Color.clear)
@@ -336,7 +329,6 @@ topInset: floatingHeaderClearance,
 onOpenWallpapers: { openTool(.wallpapers) },
 onOpenPasswords: { openTool(.passcode) }
 )
-case .journal: logsScreen
 case .settings: settingsScreen
 }
 }
@@ -373,8 +365,6 @@ VStack(alignment: .leading, spacing: 0) {
 settingHeading(L("СИСТЕМА", "SYSTEM"), symbol: "gearshape.2.fill")
 settingsDivider
 toolLink(.settings, icon: "gearshape.fill", detail: L("Оформление, поведение и движок Hotd0g", "Appearance, behavior and Hotd0g engine"))
-settingsDivider
-toolLink(.journal, icon: "doc.text.fill", detail: L("История операций и копирование лога", "Operation history and copy log"))
 }
 }
 .accessibilityIdentifier("tools-section-system")

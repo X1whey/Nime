@@ -347,10 +347,38 @@ Button(L("Отмена","Cancel"), role: .cancel) { }
 Text(L("Это удалит все распознанные дескрипторы из хранилищ PosterBoard: NIME, сторонних приложений и системные/заводские Apple. Записи не входят в резервную копию NIME; восстановление может потребовать обновления iOS. Продолжайте только если готовы потерять их.","This deletes all recognized descriptors from PosterBoard storage: NIME, third-party apps and Apple system/factory records. They are not included in NIME backups; recovery may require updating iOS. Continue only if you accept losing them."))
 }
 settingsDivider
+utilityRow(title: L("Скопировать журнал","Copy log"), detail: L("В буфер обмена для отправки в поддержку","Copy to clipboard for support"), icon: "doc.on.doc.fill", tint: accentColor, accessibilityID: "copy-log-button") {
+haptic(.light)
+UIPasteboard.general.string = model.logText
+model.append(L("журнал скопирован в буфер обмена","log copied to clipboard"))
+}
+settingsDivider
 utilityRow(title: L("Очистить журнал","Clear log"), detail: L("Удалить сохранённую диагностику","Delete saved diagnostics"), icon: "trash.slash.fill", tint: Color(red: 1, green: 0.48, blue: 0.50)) {
 haptic(.light)
 model.clearLogs()
 }
+}
+}
+GlassCard(surface: .quiet) {
+VStack(alignment: .leading, spacing: 13) {
+settingHeading(L("О ПРИЛОЖЕНИИ", "ABOUT"), symbol: "info.circle.fill")
+Text(L("NIME — кастомизация iPhone через Hotd0g: обои PosterBoard, темы код-пароля, карты Wallet, статус-бар и другие инструменты.", "NIME is iPhone customization with Hotd0g: PosterBoard wallpapers, passcode themes, Wallet cards, status bar and more."))
+.nimeFont(size: 13, weight: .medium, design: .rounded)
+.foregroundStyle(.secondary)
+.lineSpacing(2)
+.fixedSize(horizontal: false, vertical: true)
+settingsDivider
+externalLinkRow(
+title: L("Telegram автора", "Author Telegram"),
+detail: "@clugg",
+icon: "paperplane.fill",
+url: URL(string: "https://t.me/clugg")!,
+accessibilityID: "about-telegram-link"
+)
+settingsDivider
+Text("NIME · iOS \(UIDevice.current.systemVersion) · BUILD \(Bundle.main.object(forInfoDictionaryKey: \"CFBundleVersion\") as? String ?? \"—\")")
+.nimeFont(size: 10, weight: .semibold, design: .rounded)
+.foregroundStyle(.secondary)
 }
 }
 }
@@ -389,51 +417,6 @@ Slider(value: value, in: range)
 .accessibilityValue(Text("\(Int(value.wrappedValue * 100)) процентов"))
 .accessibilityHint(Text(subtitle))
 .accessibilityIdentifier(identifier)
-}
-}
-var logsScreen: some View {
-ScrollView(showsIndicators: false) {
-VStack(alignment: .leading, spacing: pageSectionSpacing) {
-pageTitle(L("Журнал", "Session Log"), subtitle: L("Диагностика установки и PosterBoard","Installation and PosterBoard diagnostics"))
-GlassCard {
-ScrollView {
-Text(model.logText.isEmpty ? L("Пока пусто. После проверки или установки здесь появится журнал.","Empty for now. The log will appear here after a check or installation.") : model.logText)
-.nimeFont(size: 11, weight: .regular, design: .monospaced)
-.foregroundStyle(.primary.opacity(0.86))
-.frame(maxWidth: .infinity, alignment: .leading)
-.textSelection(.enabled)
-}
-.nimeTransparentScrollSurface()
-.frame(height: 420)
-}
-GlassButton {
-haptic(.light)
-UIPasteboard.general.string = model.logText
-model.append(L("журнал скопирован в буфер обмена","log copied to clipboard"))
-} label: {
-HStack(spacing: 8) {
-Image(systemName: "doc.on.doc.fill")
-.foregroundStyle(accentColor)
-.accessibilityHidden(true)
-Text(L("Скопировать журнал","Copy log"))
-.foregroundStyle(readableAccentText)
-}
-.nimeFont(size: 13, weight: .semibold, design: .rounded)
-.frame(maxWidth: .infinity)
-.frame(minHeight: 48)
-}
-.disabled(model.logText.isEmpty)
-.accessibilityIdentifier("copy-log-button")
-}
-.frame(maxWidth: 720, alignment: .leading)
-.frame(maxWidth: .infinity, alignment: .center)
-.padding(.horizontal, 20)
-.padding(.top, floatingHeaderClearance)
-.padding(.bottom, 16)
-}
-.nimeTransparentScrollSurface()
-.safeAreaInset(edge: .bottom, spacing: 0) {
-Color.clear.frame(height: bottomScrollClearance).accessibilityHidden(true)
 }
 }
 func pageTitle(_ title: String, subtitle: String) -> some View {

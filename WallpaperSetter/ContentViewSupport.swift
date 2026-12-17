@@ -489,7 +489,6 @@ self.append("Восстановление оригиналов не выполн
 enum MainTab: Hashable {
 case tools
 case backups
-case about
 }
 enum ToolPage: String, Identifiable {
 case wallpapers
@@ -503,7 +502,6 @@ switch self {
 case .wallpapers: return L("Обои PosterBoard", "PosterBoard Wallpapers")
 case .passcode: return L("Темы код-пароля", "Passcode Themes")
 case .tweaks: return L("Твики и тюнинг", "Tweaks & Tuning")
-case .journal: return L("Журнал", "Session Log")
 case .settings: return L("Настройки", "Settings")
 }
 }
