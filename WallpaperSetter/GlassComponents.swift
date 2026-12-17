@@ -17,6 +17,12 @@ enum NIMEAnimation {
         reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.86)
     }
 
+    static func navigation(reduceMotion: Bool, initialVelocity: CGFloat) -> Animation? {
+        guard !reduceMotion else { return nil }
+        let normalized = Double(max(-8.0, min(8.0, initialVelocity / 1000.0)))
+        return .interpolatingSpring(mass: 1.0, stiffness: 280.0, damping: 28.0, initialVelocity: normalized)
+    }
+
     static func tab(reduceMotion: Bool) -> Animation? {
         guard !reduceMotion else { return nil }
         if #available(iOS 17.0, *) { return .snappy(duration: 0.28, extraBounce: 0.04) }

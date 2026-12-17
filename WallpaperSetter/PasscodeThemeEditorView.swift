@@ -35,15 +35,20 @@ struct PasscodeThemeEditorView: View {
     let accentColor: Color
     var onImportTheme: () -> Void = {}
     var onOpenArchive: (URL) -> Void = { _ in }
+    var onClose: () -> Void = {}
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showCatalog = false
     @State private var showPhotoPicker = false
+    @State private var showTrayPicker = false
+    @State private var showHelp = false
     @State private var pendingDigit: String?
+    @State private var replacingSelection = false
     @State private var showLayers = true
     @State private var showEditSection = true
     @State private var showFilters = false
     @StateObject private var dragState = PasscodeLayerDragState()
+    @State private var liveTransform = PasscodeLiveTransformState()
 
     private var customResolutionBinding: Binding<Bool> {
         Binding(get: { editor.useCustomResolution },
@@ -61,19 +66,51 @@ struct PasscodeThemeEditorView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            resourcesCard
-            layersCard
-            previewCard
-            actionsCard
+        ZStack {
+            ThemeBackground(accent: accentColor)
+                .ignoresSafeArea()
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 16) {
+                    editorHeader
+                    resourcesCard
+                    trayCard
+                    layersCard
+                    previewCard
+                    actionsCard
+                }
+                .frame(maxWidth: 720, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .center)
+                .padding(.horizontal, 20)
+                .padding(.top, 22)
+                .padding(.bottom, 34)
+            }
+            .nimeTransparentScrollSurface()
+            .accessibilityIdentifier("passcode-editor-sheet-scroll")
         }
         .sheet(isPresented: $showPhotoPicker) {
             PhotoPicker { image in
                 showPhotoPicker = false
                 let digit = pendingDigit
+                let replacing = replacingSelection
                 pendingDigit = nil
-                if let image { editor.addLayer(image: image, digit: digit) }
+                replacingSelection = false
+                if let image {
+                    if replacing {
+                        editor.replaceSelectedLayer(image: image)
+                    } else {
+                        editor.addLayer(image: image, digit: digit)
+                    }
+                }
             }
+        }
+        .sheet(isPresented: $showTrayPicker) {
+            PasscodePhotoPicker(selectionLimit: 0) { images in
+                showTrayPicker = false
+                editor.addPhotosToTray(images)
+            }
+        }
+        .sheet(isPresented: $showHelp) {
+            PasscodeEditorHelpSheet(accentColor: accentColor)
         }
         .sheet(isPresented: $showCatalog) {
             PasscodeCatalogView(accentColor: accentColor, onPickArchive: { url in
@@ -82,9 +119,40 @@ struct PasscodeThemeEditorView: View {
         }
     }
 
-    private func openPhotoPicker(digit: String?) {
+    private var editorHeader: some View {
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(L("Редактор темы", "Theme editor"))
+                    .nimeFont(size: 26, weight: .bold)
+                    .foregroundStyle(.primary)
+                Text(L("Клавиши код-пароля, слои и живое превью", "Passcode keys, layers and live preview"))
+                    .nimeFont(size: 11, weight: .medium, design: .rounded)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            Button {
+                editorHaptic()
+                onClose()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(.primary)
+                    .frame(width: 36, height: 36)
+                    .contentShape(Circle())
+                    .background(Color.primary.opacity(0.08), in: Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(L("Закрыть редактор", "Close editor"))
+            .accessibilityIdentifier("passcode-editor-close-button")
+        }
+        .padding(.top, 2)
+    }
+
+    private func openPhotoPicker(digit: String?, replacing: Bool = false) {
         editorHaptic()
         pendingDigit = digit
+        replacingSelection = replacing
         showPhotoPicker = true
     }
 
@@ -192,6 +260,84 @@ struct PasscodeThemeEditorView: View {
             .fill(Color.primary.opacity(0.08))
             .frame(height: 1)
             .padding(.leading, 46)
+    }
+
+    private var trayCard: some View {
+        GlassCard(surface: .quiet) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 8) {
+                    editorHeading(L("ФОТО-ЛОТОК", "PHOTO TRAY"), symbol: "photo.stack.fill")
+                    Spacer(minLength: 4)
+                    Button {
+                        editorHaptic()
+                        showTrayPicker = true
+                    } label: {
+                        Label(L("Добавить", "Add"), systemImage: "plus")
+                            .nimeFont(size: 11, weight: .bold, design: .rounded)
+                            .foregroundStyle(accentColor)
+                            .padding(.horizontal, 10)
+                            .frame(minHeight: 30)
+                            .background(accentColor.opacity(0.14), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("passcode-editor-tray-add-button")
+                }
+                if editor.trayPhotos.isEmpty {
+                    Text(L("Выбери несколько фото из галереи. Потом перетащи их на кружок или фон в превью.", "Pick several photos from the gallery. Then drag them onto a key or poster in the preview."))
+                        .nimeFont(size: 11, weight: .medium, design: .rounded)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 9) {
+                            ForEach(editor.trayPhotos) { photo in trayThumbnail(photo) }
+                        }
+                        .padding(.vertical, 2)
+                    }
+                    Text(L("Тап ставит фото на выбранный кружок или фон. Долгий тап убирает из лотка.", "Tap places a photo on the selected key or poster. Long press removes it from the tray."))
+                        .nimeFont(size: 10, weight: .medium, design: .rounded)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+
+    private func trayThumbnail(_ photo: PasscodeTrayPhoto) -> some View {
+        Button { placeTrayPhoto(photo) } label: {
+            Image(uiImage: photo.thumbnail)
+                .resizable()
+                .scaledToFill()
+                .frame(width: 58, height: 58)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.white.opacity(0.24), lineWidth: 1))
+        }
+        .buttonStyle(NIMEPressButtonStyle())
+        .onDrag {
+            editorHaptic()
+            return NSItemProvider(object: photo.id.uuidString as NSString)
+        }
+        .contextMenu {
+            Button(role: .destructive) {
+                editorHaptic()
+                editor.removeTrayPhoto(id: photo.id)
+            } label: { Label(L("Убрать из лотка", "Remove from tray"), systemImage: "trash") }
+        }
+        .accessibilityLabel(L("Фото в лотке", "Photo in tray"))
+        .accessibilityIdentifier("passcode-editor-tray-photo")
+    }
+
+    private func placeTrayPhoto(_ photo: PasscodeTrayPhoto) {
+        editorHaptic()
+        if editor.sliceMode == .individualKeys {
+            if let digit = editor.selectedLayerDigit ?? editor.firstEmptyDigit {
+                editor.assignTrayPhoto(id: photo.id, toDigit: digit)
+            } else {
+                editor.assignTrayPhoto(id: photo.id, toDigit: "1")
+            }
+        } else {
+            editor.assignTrayPhoto(id: photo.id, toDigit: nil)
+        }
     }
 
     private var layersCard: some View {
@@ -325,7 +471,21 @@ struct PasscodeThemeEditorView: View {
             VStack(alignment: .leading, spacing: 13) {
                 HStack(alignment: .center, spacing: 8) {
                     editorHeading(L("ИНТЕРАКТИВНОЕ ПРЕВЬЮ", "INTERACTIVE PREVIEW"), symbol: "eye.fill")
-                    Spacer()
+                    Spacer(minLength: 4)
+                    Button {
+                        editorHaptic()
+                        showHelp = true
+                    } label: {
+                        Image(systemName: "questionmark")
+                            .font(.system(size: 12, weight: .heavy))
+                            .foregroundStyle(accentColor)
+                            .frame(width: 32, height: 32)
+                            .contentShape(Circle())
+                            .background(Color.primary.opacity(0.08), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L("Справка по всем командам", "Help for all commands"))
+                    .accessibilityIdentifier("passcode-editor-help-button")
                     Text("iPhone")
                         .nimeFont(size: 10, weight: .bold, design: .rounded)
                         .foregroundStyle(.primary)
@@ -369,12 +529,10 @@ struct PasscodeThemeEditorView: View {
                               subtitle: L("Не обрезать картинку под круг клавиши", "Keep the image outside the circular key crop"),
                               isOn: disableCropBinding,
                               identifier: "passcode-editor-disable-crop-toggle")
-                    if editor.sliceMode == .individualKeys {
-                        toggleRow(title: L("Растянуть", "Stretch"),
-                                  subtitle: L("Растягивать картинку на весь кружок", "Stretch the image to fill the circle"),
-                                  isOn: stretchBinding,
-                                  identifier: "passcode-editor-stretch-toggle")
-                    }
+                    toggleRow(title: L("Растянуть", "Stretch"),
+                              subtitle: L("Растягивать картинку на весь холст или кружок", "Stretch the image to fill the poster or key"),
+                              isOn: stretchBinding,
+                              identifier: "passcode-editor-stretch-toggle")
                 }
                 .padding(12)
                 .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -382,23 +540,26 @@ struct PasscodeThemeEditorView: View {
                 GlassButton(prominent: true) {
                     editorHaptic()
                     if editor.sliceMode == .posterSlice {
-                        editor.convertToImage()
-                    } else {
                         editor.fillTenCirclesFromPoster()
+                    } else {
+                        editor.convertToImage()
                     }
                 } label: {
                     Label(editor.sliceMode == .posterSlice
-                          ? L("Превратить в изображение", "Convert to image")
-                          : L("Нарезать на кружочки", "Slice into circles"),
-                          systemImage: editor.sliceMode == .posterSlice ? "photo.fill" : "circle.grid.3x3.fill")
+                          ? L("Нарезать на кружочки", "Slice into circles")
+                          : L("Превратить в изображение", "Convert to image"),
+                          systemImage: editor.sliceMode == .posterSlice ? "circle.grid.3x3.fill" : "photo.fill")
                         .nimeFont(size: 13, weight: .semibold)
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .accessibilityIdentifier("passcode-editor-convert-button")
 
-                PasscodeEditorPreviewView(editor: editor, onAddImage: { digit in
-                    openPhotoPicker(digit: digit)
-                })
+                PasscodeEditorPreviewView(editor: editor,
+                                          liveTransform: liveTransform,
+                                          onAddImage: { digit in
+                                              openPhotoPicker(digit: digit)
+                                          })
+                    .accessibilityIdentifier("passcode-editor-stage")
 
                 if let error = editor.errorMessage {
                     Text(error)
@@ -486,36 +647,35 @@ struct PasscodeThemeEditorView: View {
                 .buttonStyle(.plain)
 
                 if showEditSection {
-                    HStack(spacing: 8) {
-                        Text(layer.name)
-                            .nimeFont(size: 12, weight: .semibold, design: .rounded)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                        Spacer(minLength: 6)
-                        Text("X: \(Int(layer.offset.x.rounded())) Y: \(Int(layer.offset.y.rounded())) · \(String(format: "%.2fx", layer.scale)) · \(Int(layer.rotation.rounded()))°")
-                            .nimeFont(size: 10, weight: .bold, design: .monospaced)
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 5)
-                            .background(Color.primary.opacity(0.08), in: Capsule())
-                    }
+                    PasscodeLiveTransformBadge(layer: layer, liveTransform: liveTransform)
 
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(Color(red: 0.09, green: 0.10, blue: 0.13))
-                        Image(uiImage: layer.image)
-                            .resizable()
-                            .scaledToFit()
-                            .padding(8)
+                    PasscodeLayerJoystickPad(editor: editor, liveTransform: liveTransform, accentColor: accentColor) {
+                        editorHaptic()
                     }
-                    .frame(height: 118)
-                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(accentColor.opacity(0.75), lineWidth: 1.5))
+                    .frame(height: 150)
+                    .accessibilityIdentifier("passcode-editor-joystick-pad")
 
                     HStack(spacing: 10) {
                         editUndoButton(title: L("Отменить", "Undo"), icon: "arrow.uturn.backward", enabled: editor.canUndo) { editor.undo() }
                         editUndoButton(title: L("Повторить", "Redo"), icon: "arrow.uturn.forward", enabled: editor.canRedo) { editor.redo() }
+                    }
+
+                    HStack(spacing: 8) {
+                        editSmallButton(title: L("Дублировать", "Duplicate"), icon: "plus.square.on.square") {
+                            editor.duplicateSelectedLayer()
+                        }
+                        editSmallButton(title: L("Заменить", "Replace"), icon: "photo.on.rectangle") {
+                            openPhotoPicker(digit: editor.selectedLayerDigit, replacing: true)
+                        }
+                    }
+
+                    HStack(spacing: 8) {
+                        editSmallButton(title: L("Сбросить кадр", "Reset crop"), icon: "crop.rotate") {
+                            editor.resetSelectedCrop()
+                        }
+                        editSmallButton(title: L("Сбросить калибровку", "Reset calibration"), icon: "arrow.counterclockwise") {
+                            editor.resetSelectedCalibration()
+                        }
                     }
 
                     VStack(alignment: .leading, spacing: 5) {
@@ -579,17 +739,6 @@ struct PasscodeThemeEditorView: View {
 
                     GlassButton {
                         editorHaptic()
-                        editor.resetSelectedCalibration()
-                    } label: {
-                        Label(L("Сбросить калибровку", "Reset calibration"), systemImage: "arrow.counterclockwise")
-                            .nimeFont(size: 12, weight: .semibold)
-                            .foregroundStyle(.orange)
-                            .frame(maxWidth: .infinity, minHeight: 40)
-                    }
-                    .accessibilityIdentifier("passcode-editor-reset-position")
-
-                    GlassButton {
-                        editorHaptic()
                         editor.clearAll()
                     } label: {
                         Label(L("Удалить всё", "Delete all"), systemImage: "trash.fill")
@@ -603,6 +752,26 @@ struct PasscodeThemeEditorView: View {
             .padding(12)
             .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
+    }
+
+    private func editSmallButton(title: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button {
+            editorHaptic()
+            action()
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: icon)
+                    .font(.system(size: 11, weight: .semibold))
+                Text(title)
+                    .nimeFont(size: 10, weight: .bold, design: .rounded)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+            }
+            .foregroundStyle(.primary)
+            .frame(maxWidth: .infinity, minHeight: 38)
+            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+        }
+        .buttonStyle(.plain)
     }
 
     private func editUndoButton(title: String, icon: String, enabled: Bool, action: @escaping () -> Void) -> some View {
@@ -727,7 +896,7 @@ struct PasscodeThemeEditorView: View {
                         model.append(L("Экспорт не удался: \(error)", "Export failed: \(error)"))
                     }
                 } label: {
-                    Label(L("Экспорт .passthm и обоев", "Export .passthm and wallpaper"), systemImage: "square.and.arrow.up")
+                    Label(L("Экспорт .passthm", "Export .passthm"), systemImage: "square.and.arrow.up")
                         .nimeFont(size: 12, weight: .semibold)
                         .frame(maxWidth: .infinity, minHeight: 42)
                 }
@@ -793,6 +962,31 @@ struct PasscodeThemeEditorView: View {
                 .kerning(0.9)
                 .nimeFont(size: 11, weight: .bold, design: .rounded)
                 .foregroundStyle(.secondary)
+        }
+    }
+}
+
+private struct PasscodeLiveTransformBadge: View {
+    let layer: PasscodeEditorLayer
+    @ObservedObject var liveTransform: PasscodeLiveTransformState
+
+    var body: some View {
+        let live = liveTransform.values(for: layer)
+        HStack(spacing: 8) {
+            Text(layer.name)
+                .nimeFont(size: 12, weight: .semibold, design: .rounded)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            Spacer(minLength: 6)
+            Text("X: \(Int(live.offset.x.rounded())) Y: \(Int(live.offset.y.rounded())) · \(String(format: "%.2fx", live.scale)) · \(Int(live.rotation.rounded()))°")
+                .nimeFont(size: 10, weight: .bold, design: .monospaced)
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.65)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 5)
+                .background(Color.primary.opacity(0.08), in: Capsule())
+                .accessibilityIdentifier("passcode-editor-transform-values")
         }
     }
 }

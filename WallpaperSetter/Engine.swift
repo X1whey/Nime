@@ -85,6 +85,7 @@ enum Engine {
 
     @discardableResult
     static func connect() -> (ok: Bool, detail: String) {
+        if connected { return (true, "канал уже открыт") }
         let d = asDict(hd_connect())
         connected = bool(d["ok"])
         let gotProxy = bool(d["gotProxy"])

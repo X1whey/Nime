@@ -4,7 +4,7 @@ import CoreImage.CIFilterBuiltins
 import Vision
 
 struct PasscodeEditorLayer: Identifiable {
-    let id: UUID
+    var id: UUID
     var name: String
     var image: UIImage
     var originalImage: UIImage
@@ -26,6 +26,7 @@ struct PasscodeEditorLayer: Identifiable {
 }
 
 enum PasscodeLayerRenderer {
+    private static let ciContext = CIContext(options: [.useSoftwareRenderer: false])
     static let keyTileSize = CGSize(width: 225, height: 225)
     static let gridSize = CGSize(width: 915, height: 1148)
 
@@ -55,9 +56,15 @@ enum PasscodeLayerRenderer {
                 output = result.cropped(to: source.extent)
             }
         }
-        let context = CIContext(options: [.useSoftwareRenderer: false])
-        guard let cg = context.createCGImage(output, from: source.extent) else { return original }
+        guard let cg = ciContext.createCGImage(output, from: source.extent) else { return original }
         return UIImage(cgImage: cg, scale: original.scale, orientation: original.imageOrientation)
+    }
+
+    static func baseSize(for image: UIImage, in container: CGSize, stretch: Bool) -> CGSize {
+        if stretch { return container }
+        guard image.size.width > 0, image.size.height > 0 else { return container }
+        let factor = max(container.width / image.size.width, container.height / image.size.height)
+        return CGSize(width: image.size.width * factor, height: image.size.height * factor)
     }
 
     static func drawLayer(_ layer: PasscodeEditorLayer, in context: CGContext, canvas: CGSize, stretch: Bool) {
@@ -240,8 +247,7 @@ enum PasscodeLayerRenderer {
             blend.backgroundImage = clear
             blend.maskImage = mask
             guard let output = blend.outputImage else { return nil }
-            let context = CIContext(options: [.useSoftwareRenderer: false])
-            guard let resultCG = context.createCGImage(output, from: source.extent) else { return nil }
+            guard let resultCG = ciContext.createCGImage(output, from: source.extent) else { return nil }
             return UIImage(cgImage: resultCG, scale: image.scale, orientation: image.imageOrientation)
         } catch {
             return nil

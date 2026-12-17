@@ -57,44 +57,36 @@ Text(model.busy ? L("Проверяю…","Checking…") : L("Проверить
 }
 .disabled(model.busy)
 .accessibilityIdentifier("engine-check-connection-button")
-GlassCard(surface: .quiet) {
-VStack(alignment: .leading, spacing: 11) {
-settingHeading("POSTERBOARD", symbol: "rectangle.stack.fill")
-Text(L("После установки обоев открой PosterBoard, закрой его через переключатель приложений и снова открой галерею обоев. Перезагрузка устройства обычно не требуется.","After applying wallpapers, open PosterBoard, close it from the app switcher and open the wallpaper gallery again. A full restart is usually not needed."))
-.nimeFont(size: 11, weight: .medium, design: .rounded)
-.foregroundStyle(.secondary)
-.fixedSize(horizontal: false, vertical: true)
-GlassButton {
-haptic(.light)
-let opened = Engine.openPosterBoard()
-model.append(opened ? L("PosterBoard открыт через LaunchServices","PosterBoard opened via LaunchServices") : L("LaunchServices не смог открыть PosterBoard","LaunchServices could not open PosterBoard"))
-} label: {
-HStack(spacing: 8) {
-Image(systemName: "arrow.up.right.square").foregroundStyle(accentColor).accessibilityHidden(true)
-Text(L("Открыть PosterBoard","Open PosterBoard")).foregroundStyle(readableAccentText)
-}
-.nimeFont(size: 12, weight: .semibold, design: .rounded)
-.padding(.horizontal, 12)
-.padding(.vertical, 8)
-}
-}
-}
-if !model.logText.isEmpty {
-GlassCard(surface: .quiet) {
-VStack(alignment: .leading, spacing: 8) {
-settingHeading(L("ПОСЛЕДНЯЯ ДИАГНОСТИКА","LATEST DIAGNOSTICS"), symbol: "waveform.path.ecg")
-Text(model.logText.components(separatedBy: .newlines).last(where: { !$0.isEmpty }) ?? "—")
-.nimeFont(size: 10, weight: .regular, design: .monospaced)
-.foregroundStyle(.primary.opacity(0.86))
-.lineLimit(3)
-.fixedSize(horizontal: false, vertical: true)
-.textSelection(.enabled)
-}
-}
-}
 }
 }
 var passwordsScreen: some View {
+passcodeApplyScreen
+.sheet(isPresented: Binding(
+get: { passcodeScreenMode == .editor },
+set: { if !$0 { passcodeScreenMode = .apply } }
+)) {
+PasscodeThemeEditorView(
+editor: passcodeEditor,
+model: model,
+accentColor: accentColor,
+onImportTheme: {
+passcodeScreenMode = .apply
+DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+showPasscodeImporter = true
+}
+},
+onOpenArchive: { url in
+passcodeScreenMode = .apply
+model.inspectPasscodeTheme(archive: url)
+},
+onClose: {
+passcodeScreenMode = .apply
+}
+)
+.passcodeEditorSheetStyle()
+}
+}
+var passcodeApplyScreen: some View {
 ScrollView(showsIndicators: false) {
 VStack(alignment: .leading, spacing: pageSectionSpacing) {
 pageTitle(L("Пароли","Passwords"), subtitle: L("Темы экрана ввода код-пароля","Passcode screen themes"))
@@ -185,29 +177,6 @@ Text(model.passcodeSummary)
 .accessibilityIdentifier("passcode-theme-status")
 }
 }
-}
-}
-if passcodeScreenMode == .editor {
-PasscodeThemeEditorView(
-editor: passcodeEditor,
-model: model,
-accentColor: accentColor,
-onImportTheme: {
-passcodeScreenMode = .apply
-showPasscodeImporter = true
-},
-onOpenArchive: { url in
-passcodeScreenMode = .apply
-model.inspectPasscodeTheme(archive: url)
-}
-)
-if !model.passcodeSummary.isEmpty {
-Text(model.passcodeSummary)
-.nimeFont(size: 11, weight: .medium, design: .rounded)
-.foregroundStyle(readableAccentText)
-.fixedSize(horizontal: false, vertical: true)
-.padding(.horizontal, 4)
-.accessibilityIdentifier("passcode-theme-status")
 }
 }
 Text(L("После установки темы вернуть оригиналы и тему Apple можно во вкладке «Бэкапы».", "After installing a theme, restore originals and the Apple theme in the Backups tab."))
@@ -328,56 +297,11 @@ identifier: "background-wave-intensity-slider"
 }
 }
 }
-var faceIDLockScreen: some View {
-VStack(spacing: 16) {
-Spacer(minLength: 40)
-ZStack {
-Circle().fill(accentColor.opacity(0.14)).frame(width: 92, height: 92)
-Image(systemName: "faceid")
-.nimeFont(size: 44, weight: .semibold)
-.foregroundStyle(accentColor)
-}
-Text(L("Темы код-пароля защищены", "Passcode themes are protected"))
-.nimeFont(size: 21, weight: .bold, design: .rounded)
-.foregroundStyle(.primary)
-Text(L("Подтверди личность, чтобы открыть редактор и применить тему.", "Confirm your identity to open the editor and apply a theme."))
-.nimeFont(size: 13, weight: .medium, design: .rounded)
-.foregroundStyle(.secondary)
-.multilineTextAlignment(.center)
-.fixedSize(horizontal: false, vertical: true)
-.padding(.horizontal, 12)
-GlassButton(prominent: true) {
-haptic(.light)
-authenticateForPasscode()
-} label: {
-Label(L("Открыть с Face ID", "Open with Face ID"), systemImage: "faceid")
-.nimeFont(size: 14, weight: .semibold)
-.frame(minWidth: 220, minHeight: 48)
-}
-.accessibilityIdentifier("faceid-unlock-button")
-if !model.summary.isEmpty {
-Text(model.summary)
-.nimeFont(size: 11, weight: .medium, design: .rounded)
-.foregroundStyle(.secondary)
-.multilineTextAlignment(.center)
-.fixedSize(horizontal: false, vertical: true)
-.padding(.horizontal, 24)
-}
-Spacer(minLength: 40)
-}
-.frame(maxWidth: .infinity, maxHeight: .infinity)
-.padding(.top, floatingHeaderClearance)
-.onAppear {
-if faceIDEnabled && !isPasscodeUnlocked { authenticateForPasscode() }
-}
-}
 var generalSettings: some View {
 VStack(alignment: .leading, spacing: 17) {
 GlassCard {
 VStack(spacing: 0) {
 settingToggle(L("Тактильный отклик","Haptic feedback"), subtitle: L("Лёгкая вибрация кнопок","Light vibration on buttons"), icon: "waveform", isOn: $hapticsEnabled)
-settingsDivider
-settingToggle(L("Защита Face ID","Face ID protection"), subtitle: L("По желанию. Запрашивать Face ID перед входом в темы код-пароля","Optional. Ask for Face ID before opening passcode themes"), icon: "faceid", isOn: Binding(get: { faceIDEnabled }, set: { setFaceIDEnabled($0) }))
 settingsDivider
 settingToggle(L("Открыть PosterBoard после установки","Open PosterBoard after install"), subtitle: L("Предложить перейти к системным обоям","Offer to open the system wallpaper gallery"), icon: "rectangle.stack.fill", isOn: $autoOpenPosterBoard)
 settingsDivider
@@ -612,5 +536,24 @@ case .heavy: hapticEvent = .heavy
 default: hapticEvent = .medium
 }
 hapticTrigger &+= 1
+}
+}
+
+private struct PasscodeEditorSheetStyle: ViewModifier {
+@ViewBuilder
+func body(content: Content) -> some View {
+if #available(iOS 16.0, *) {
+content
+.presentationDetents([.large])
+.presentationDragIndicator(.visible)
+} else {
+content
+}
+}
+}
+
+extension View {
+func passcodeEditorSheetStyle() -> some View {
+modifier(PasscodeEditorSheetStyle())
 }
 }

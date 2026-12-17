@@ -55,6 +55,8 @@ final class AppModel: ObservableObject {
 @Published var hasPasscodeBackup = false
 @Published var summary = ""
 @Published var showRefreshHelp = false
+@Published var showEngineError = false
+@Published var engineErrorDetail = ""
 @Published var passcodeSummary = L("Поддерживаются архивы .passthm с проверенными PNG клавиш.","Supported: .passthm archives with validated key PNGs.")
 @Published var passcodePreview: PasscodeThemeInstaller.Preview?
 @Published var wallpaperExportItem: PasscodeExportItem?
@@ -138,18 +140,41 @@ do {
     summary = L("Не удалось подготовить обои к экспорту: \(error.localizedDescription)", "Could not prepare wallpapers for export: \(error.localizedDescription)")
 }
 }
-func connect() {
+func autoConnect() {
+guard !busy, !engineConnected else { return }
+connect(attempts: 3)
+}
+func connect(attempts: Int = 3) {
 guard !busy else { return }
+showEngineError = false
 busy = true
 status = "подключаюсь…"
+let totalAttempts = max(1, attempts)
 DispatchQueue.global(qos: .userInitiated).async {
-let result = Engine.connect()
+var result: (ok: Bool, detail: String) = (false, "сервис не ответил")
+for attempt in 1...totalAttempts {
+result = Engine.connect()
+if result.ok { break }
+if attempt < totalAttempts {
+Thread.sleep(forTimeInterval: 0.2)
+}
+}
 DispatchQueue.main.async {
 self.busy = false
 self.engineConnected = result.ok
 self.status = result.ok ? "Hotd0g подключён" : "Hotd0g недоступен"
 self.connectionDetail = result.detail
 self.append(result.detail)
+if result.ok {
+self.showEngineError = false
+self.engineErrorDetail = ""
+} else {
+self.engineErrorDetail = L(
+"Не удалось включить Hotd0g после \(totalAttempts) попыток. Причина: \(result.detail)",
+"Could not start Hotd0g after \(totalAttempts) attempts. Reason: \(result.detail)"
+)
+self.showEngineError = true
+}
 }
 }
 }
@@ -351,6 +376,7 @@ passcodeSummary = L("Тема выгружена. Выбери другой ар
 }
 func applyCreatedPasscodeTheme(editor: PasscodeThemeEditorModel) {
 guard !busy else { return }
+editor.flushRendering()
 let keys = editor.effectiveKeys
 guard !keys.isEmpty else {
 passcodeSummary = L("Добавь хотя бы одну клавишу перед установкой.", "Add at least one key before applying.")
@@ -477,114 +503,6 @@ var onMoveToWindow: ((UIWindow?) -> Void)?
 override func didMoveToWindow() {
 super.didMoveToWindow()
 onMoveToWindow?(window)
-}
-}
-
-/// Native UIKit interactive right-swipe back over the left half of the screen.
-/// Uses UIPanGestureRecognizer so the page follows the finger while the system drives the animation.
-struct NIMEEdgeSwipeBack: UIViewRepresentable {
-let onChanged: (CGFloat) -> Void
-let onEnded: (CGFloat, CGFloat) -> Void
-let onCancelled: () -> Void
-func makeCoordinator() -> Coordinator { Coordinator(onChanged: onChanged, onEnded: onEnded, onCancelled: onCancelled) }
-func makeUIView(context: Context) -> NIMESwipeBackHostView {
-let view = NIMESwipeBackHostView()
-view.backgroundColor = .clear
-view.isUserInteractionEnabled = false
-let coordinator = context.coordinator
-view.onMoveToWindow = { [weak coordinator] window in
-coordinator?.attach(to: window)
-}
-coordinator.attach(to: view.window)
-return view
-}
-func updateUIView(_ uiView: NIMESwipeBackHostView, context: Context) {
-context.coordinator.onChanged = onChanged
-context.coordinator.onEnded = onEnded
-context.coordinator.onCancelled = onCancelled
-let coordinator = context.coordinator
-uiView.onMoveToWindow = { [weak coordinator] window in
-coordinator?.attach(to: window)
-}
-coordinator.attach(to: uiView.window)
-}
-static func dismantleUIView(_ uiView: NIMESwipeBackHostView, coordinator: Coordinator) {
-uiView.onMoveToWindow = nil
-coordinator.detach()
-}
-final class Coordinator: NSObject, UIGestureRecognizerDelegate {
-var onChanged: (CGFloat) -> Void
-var onEnded: (CGFloat, CGFloat) -> Void
-var onCancelled: () -> Void
-private weak var attachedWindow: UIWindow?
-private var recognizer: UIPanGestureRecognizer?
-init(onChanged: @escaping (CGFloat) -> Void, onEnded: @escaping (CGFloat, CGFloat) -> Void, onCancelled: @escaping () -> Void) {
-self.onChanged = onChanged
-self.onEnded = onEnded
-self.onCancelled = onCancelled
-}
-func attach(to window: UIWindow?) {
-guard let window else { detach(); return }
-if attachedWindow === window && recognizer != nil { return }
-detach()
-let pan = UIPanGestureRecognizer(target: self, action: #selector(handle(_:)))
-pan.minimumNumberOfTouches = 1
-pan.maximumNumberOfTouches = 1
-pan.cancelsTouchesInView = false
-pan.delaysTouchesBegan = false
-pan.delegate = self
-window.addGestureRecognizer(pan)
-attachedWindow = window
-recognizer = pan
-}
-func detach() {
-if let recognizer, let attachedWindow {
-attachedWindow.removeGestureRecognizer(recognizer)
-}
-recognizer = nil
-attachedWindow = nil
-}
-@objc private func handle(_ gesture: UIPanGestureRecognizer) {
-guard let view = gesture.view else { return }
-let width = max(view.bounds.width, 1)
-switch gesture.state {
-case .began:
-onChanged(0)
-case .changed:
-let progress = max(0, min(1, gesture.translation(in: view).x / width))
-onChanged(progress)
-case .ended:
-let progress = max(0, min(1, gesture.translation(in: view).x / width))
-let velocity = gesture.velocity(in: view).x
-onEnded(progress, velocity)
-case .cancelled, .failed:
-onCancelled()
-default:
-break
-}
-}
-func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-guard gestureRecognizer === recognizer, let view = gestureRecognizer.view else { return false }
-// Never start a back swipe from a slider, switch, stepper, button or text field.
-var candidate = touch.view
-while let current = candidate {
-if current is UIControl { return false }
-let name = String(describing: type(of: current)).lowercased()
-if name.contains("slider") || name.contains("stepper") || name.contains("switch") || name.contains("textfield") {
-return false
-}
-candidate = current.superview
-}
-return touch.location(in: view).x <= view.bounds.width / 2
-}
-func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-guard let pan = gestureRecognizer as? UIPanGestureRecognizer, let view = pan.view else { return false }
-let velocity = pan.velocity(in: view)
-return velocity.x > 0 && abs(velocity.x) > abs(velocity.y)
-}
-func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
-true
-}
 }
 }
 

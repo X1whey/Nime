@@ -19,8 +19,7 @@ Text(L("Удалённые обои возвращаются только есл
 .padding(.bottom, 10)
 GlassButton {
 haptic(.light)
-selectedTab = .tools
-openTool(.wallpapers)
+openToolFromAnotherTab(.wallpapers)
 } label: {
 Label(L("Открыть обои", "Open wallpapers"), systemImage: "arrow.right.circle")
 .nimeFont(size: 12, weight: .semibold, design: .rounded)
@@ -346,8 +345,8 @@ Text(model.localizedStatus)
 Spacer()
 Button(L("Диагностика","Diagnostics")) {
 haptic(.light)
-activeTool = .settings
 settingsSection = .engine
+openTool(.settings)
 }
 .nimeFont(size: 10, weight: .semibold, design: .rounded)
 .foregroundStyle(readableAccentText)

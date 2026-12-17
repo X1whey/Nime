@@ -1,12 +1,10 @@
 import SwiftUI
 import UIKit
 import Combine
-import LocalAuthentication
 
 struct ContentView: View {
 @Environment(\.accessibilityReduceMotion) var reduceMotion
 @Environment(\.colorScheme) var colorScheme
-@Environment(\.scenePhase) var scenePhase
 @StateObject var model = AppModel()
 @StateObject var themeManager = ThemeManager()
 @State var showImporter = false
@@ -15,8 +13,7 @@ struct ContentView: View {
 @StateObject var passcodeEditor = PasscodeThemeEditorModel()
 @State var selectedTab: MainTab = .tools
 @State var activeTool: ToolPage?
-@State var toolSwipeProgress: CGFloat = 0
-@State var isInteractiveToolClose = false
+@State var navHistory: [NIMENavigationLocation] = []
 @State var settingsSection: SettingsSection = .general
 @StateObject var backupWallet = WalletTweaksModel()
 @StateObject var backupStatusBar = StatusBarTweaksModel()
@@ -31,8 +28,6 @@ struct ContentView: View {
 @AppStorage("autoOpenPosterBoard") var autoOpenPosterBoard = true
 @AppStorage("confirmReset") var confirmReset = true
 @AppStorage("saveLogs") var saveLogs = true
-@AppStorage("faceIDEnabled") var faceIDEnabled = false
-@State var isPasscodeUnlocked = false
 var installEngine: InstallEngine { .hotd0g }
 var accentColor: Color { themeManager.accentColor }
 var customAccentBinding: Binding<Color> {
@@ -59,6 +54,18 @@ var readableAccentText: Color {
 NIMEReadableTextColor.foreground(for: colorScheme)
 }
 var screenWidth: CGFloat { UIScreen.main.bounds.width }
+var tabSelection: Binding<MainTab> {
+Binding(
+get: { selectedTab },
+set: { tab in
+if tab == .tools {
+handleToolsTabTap()
+} else {
+selectMainTab(tab)
+}
+}
+)
+}
 var hasAnyBackup: Bool {
 model.hasWallpaperBackup || model.hasPasscodeBackup || backupWallet.hasAnyBackup || backupStatusBar.store.hasBackup()
 }
@@ -70,7 +77,7 @@ return verticalSizeClass == .compact ? 46 : 54
 }
 var body: some View {
 ZStack(alignment: .top) {
-TabView(selection: $selectedTab) {
+TabView(selection: tabSelection) {
 toolsTabContent
 .modifier(TransparentTabPage())
 .tabItem {
@@ -105,24 +112,11 @@ header
 .padding(.top, 8)
 .zIndex(2)
 }
-.overlay(alignment: .leading) {
-if selectedTab == .tools && activeTool != nil {
-NIMEEdgeSwipeBack(
-onChanged: { progress in
-guard activeTool != nil else { return }
-toolSwipeProgress = progress
-},
-onEnded: { progress, velocityX in
-handleToolSwipeEnded(progress: progress, velocityX: velocityX)
-},
-onCancelled: {
-handleToolSwipeCancelled()
-}
-)
-.frame(width: 20)
-.frame(maxHeight: .infinity)
+.background {
+NIMETabTapCatcher(onToolsTabTap: { handleToolsTabTap() })
+.frame(width: 1, height: 1)
+.allowsHitTesting(false)
 .accessibilityHidden(true)
-}
 }
 .background {
 ThemeBackground(accent: accentColor)
@@ -184,6 +178,14 @@ Button(L("Позже","Later"), role: .cancel) { }
 } message: {
 Text(L("После запуска закрой PosterBoard через переключатель приложений и открой галерею обоев на экране блокировки. Перезагрузка всего устройства не требуется","After launch, close PosterBoard from the app switcher and open the wallpaper gallery on the lock screen. A full restart is not needed."))
 }
+.alert(L("Движок не включился","Engine did not start"), isPresented: $model.showEngineError) {
+Button(L("Повторить","Retry")) {
+model.connect()
+}
+Button(L("Закрыть","Close"), role: .cancel) { }
+} message: {
+Text(model.engineErrorDetail)
+}
 .confirmationDialog(L("Удалить обои, установленные приложением?","Delete wallpapers installed by this app?"), isPresented: $showResetConfirmation, titleVisibility: .visible) {
 Button(L("Очистить галерею","Clear gallery"), role: .destructive) {
 haptic(.heavy)
@@ -198,15 +200,7 @@ Text(L("Будут удалены только дескрипторы, запи�
 .onChange(of: selectedTab) { _ in
 if selectedTab != .tools {
 activeTool = nil
-toolSwipeProgress = 0
 }
-selectionHaptic()
-}
-.onChange(of: activeTool) { tool in
-if tool != .passcode { isPasscodeUnlocked = false }
-}
-.onChange(of: scenePhase) { phase in
-if phase != .active { isPasscodeUnlocked = false }
 }
 .onReceive(NotificationCenter.default.publisher(for: .nimeBackupsChanged)) { _ in
 model.refreshBackupAvailability()
@@ -214,12 +208,16 @@ backupWallet.objectWillChange.send()
 backupStatusBar.objectWillChange.send()
 }
 .onChange(of: hasAnyBackup) { hasBackup in
-if !hasBackup && selectedTab == .backups {
-selectedTab = .tools
+if !hasBackup {
+navHistory.removeAll()
+if selectedTab == .backups {
+selectMainTab(.tools)
+}
 }
 }
 .onAppear {
 model.refreshBackupAvailability()
+model.autoConnect()
 }
 .onChange(of: settingsSection) { _ in
 selectionHaptic()
@@ -232,52 +230,6 @@ guard !summary.isEmpty else { return }
 UIAccessibility.post(notification: .announcement, argument: summary)
 }
 }
-func setFaceIDEnabled(_ enabled: Bool) {
-if !enabled {
-faceIDEnabled = false
-isPasscodeUnlocked = false
-return
-}
-let context = LAContext()
-var error: NSError?
-guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error) else {
-model.summary = L("Face ID недоступен на этом устройстве.", "Face ID is not available on this device.")
-faceIDEnabled = false
-return
-}
-context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics,
-                       localizedReason: L("Включить защиту тем код-пароля", "Enable passcode theme protection")) { success, authError in
-DispatchQueue.main.async {
-if success {
-faceIDEnabled = true
-isPasscodeUnlocked = true
-model.summary = L("Защита Face ID включена.", "Face ID protection enabled.")
-} else {
-faceIDEnabled = false
-model.summary = authError?.localizedDescription ?? L("Face ID не подтверждён.", "Face ID was not confirmed.")
-}
-}
-}
-}
-func authenticateForPasscode() {
-let context = LAContext()
-var error: NSError?
-guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error) else {
-model.summary = L("Face ID недоступен на этом устройстве.", "Face ID is not available on this device.")
-return
-}
-context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics,
-                       localizedReason: L("Открыть темы код-пароля", "Open passcode themes")) { success, authError in
-DispatchQueue.main.async {
-if success {
-isPasscodeUnlocked = true
-} else {
-isPasscodeUnlocked = false
-model.summary = authError?.localizedDescription ?? L("Face ID не подтверждён.", "Face ID was not confirmed.")
-}
-}
-}
-}
 var header: some View {
 GlassNavigation(
 title: "NIME",
@@ -288,96 +240,92 @@ tint: accentColor,
 onBack: (selectedTab == .tools && activeTool != nil) ? { closeTool() } : nil
 )
 }
-func openTool(_ tool: ToolPage) {
-haptic(.light)
-isInteractiveToolClose = false
-toolSwipeProgress = 0
+func showTool(_ tool: ToolPage?) {
 withAnimation(NIMEAnimation.navigation(reduceMotion: reduceMotion)) {
 activeTool = tool
 }
 }
-func closeTool() {
+func selectMainTab(_ tab: MainTab) {
+guard tab != .tools else {
+handleToolsTabTap()
+return
+}
+guard selectedTab != tab || activeTool != nil else { return }
+navHistory.removeAll()
+let updates = {
+selectedTab = tab
+activeTool = nil
+}
+withAnimation(NIMEAnimation.navigation(reduceMotion: reduceMotion)) {
+updates()
+}
 selectionHaptic()
-toolSwipeProgress = 0
+}
+func openTool(_ tool: ToolPage) {
+haptic(.light)
+if activeTool != tool {
+navHistory.append(NIMENavigationLocation(tab: .tools, tool: activeTool))
+}
+showTool(tool)
+}
+func openToolFromAnotherTab(_ tool: ToolPage) {
+navHistory.removeAll()
 withAnimation(NIMEAnimation.navigation(reduceMotion: reduceMotion)) {
-activeTool = nil
+selectedTab = .tools
+activeTool = tool
 }
 }
-func handleToolSwipeEnded(progress: CGFloat, velocityX: CGFloat) {
-guard activeTool != nil else {
-toolSwipeProgress = 0
+func handleToolsTabTap() {
+if selectedTab != .tools {
+navHistory.removeAll()
+showTool(nil)
+if selectedTab != .tools {
+withAnimation(NIMEAnimation.navigation(reduceMotion: reduceMotion)) {
+selectedTab = .tools
+}
+}
+selectionHaptic()
 return
 }
-let shouldClose = progress > 0.5 || velocityX > 800
-if shouldClose {
-withAnimation(NIMEAnimation.navigation(reduceMotion: reduceMotion)) {
-toolSwipeProgress = 1
-}
-DispatchQueue.main.asyncAfter(deadline: .now() + 0.34) {
-guard activeTool != nil else {
-toolSwipeProgress = 0
+if let previous = navHistory.popLast() {
+selectionHaptic()
+showTool(previous.tool)
 return
 }
-isInteractiveToolClose = true
-var transaction = Transaction()
-transaction.disablesAnimations = true
-withTransaction(transaction) {
-activeTool = nil
-toolSwipeProgress = 0
-}
-DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) {
-isInteractiveToolClose = false
+if activeTool != nil {
+selectionHaptic()
+showTool(nil)
 }
 }
-} else {
-withAnimation(NIMEAnimation.navigation(reduceMotion: reduceMotion)) {
-toolSwipeProgress = 0
-}
-}
-}
-func handleToolSwipeCancelled() {
-withAnimation(NIMEAnimation.navigation(reduceMotion: reduceMotion)) {
-toolSwipeProgress = 0
-}
+func closeTool() {
+handleToolsTabTap()
 }
 @ViewBuilder
 var toolsTabContent: some View {
 ZStack(alignment: .topLeading) {
 if let tool = activeTool {
-if toolSwipeProgress > 0 {
-toolsHome
-.offset(x: -screenWidth * (1 - toolSwipeProgress) * 0.3)
-.allowsHitTesting(false)
-.accessibilityHidden(true)
-}
 toolDetail(tool)
 .id(tool)
-.offset(x: toolSwipeProgress * screenWidth)
-.shadow(color: Color.black.opacity(Double(0.18 * toolSwipeProgress)), radius: 18, x: -6)
 .transition(.asymmetric(
 insertion: .move(edge: .trailing).combined(with: .opacity),
 removal: .move(edge: .trailing).combined(with: .opacity)
 ))
 } else {
 toolsHome
-.transition(isInteractiveToolClose ? .identity : .asymmetric(
+.transition(.asymmetric(
 insertion: .move(edge: .leading).combined(with: .opacity),
 removal: .move(edge: .leading).combined(with: .opacity)
 ))
 }
 }
-.animation((toolSwipeProgress > 0 || isInteractiveToolClose) ? nil : NIMEAnimation.navigation(reduceMotion: reduceMotion), value: activeTool)
+.animation(NIMEAnimation.navigation(reduceMotion: reduceMotion), value: activeTool)
 }
 @ViewBuilder
 func toolDetail(_ tool: ToolPage) -> some View {
 switch tool {
 case .wallpapers: homeScreen
 case .passcode:
-if faceIDEnabled && !isPasscodeUnlocked {
-faceIDLockScreen
-} else {
 passwordsScreen
-}
 case .tweaks:
 TweaksView(
 topInset: floatingHeaderClearance,

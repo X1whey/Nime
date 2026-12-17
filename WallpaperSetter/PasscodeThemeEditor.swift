@@ -9,6 +9,12 @@ func editorHaptic() {
     UIImpactFeedbackGenerator(style: .light).impactOccurred()
 }
 
+func editorSnapHaptic() {
+    let enabled = UserDefaults.standard.object(forKey: "hapticsEnabled") as? Bool ?? true
+    guard enabled else { return }
+    UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 0.7)
+}
+
 enum PasscodeScreenMode {
     case apply
     case editor
