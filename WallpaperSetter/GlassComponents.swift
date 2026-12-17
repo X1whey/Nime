@@ -331,4 +331,15 @@ extension View {
         }
     }
 
+    /// Системное стекло для чипов/кружков-контролов (iOS 26+),
+    /// фолбэк — тонкий системный материал.
+    @ViewBuilder
+    func glassChip<S: Shape>(in shape: S) -> some View {
+        if #available(iOS 26.0, *) {
+            self.glassEffect(.regular.tint(Color.primary.opacity(0.14)).interactive(), in: shape)
+        } else {
+            self.background(.ultraThinMaterial, in: shape)
+        }
+    }
+
 }

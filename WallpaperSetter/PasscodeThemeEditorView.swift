@@ -415,7 +415,7 @@ struct PasscodeThemeEditorView: View {
                             .foregroundStyle(.primary)
                             .padding(.horizontal, 9)
                             .padding(.vertical, 5)
-                            .background(Color.primary.opacity(0.08), in: Capsule())
+                            .glassChip(in: Capsule())
                         Image(systemName: showLayers ? "chevron.down" : "chevron.right")
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(.secondary)
@@ -529,7 +529,7 @@ struct PasscodeThemeEditorView: View {
                             .foregroundStyle(accentColor)
                             .frame(width: 32, height: 32)
                             .contentShape(Circle())
-                            .background(Color.primary.opacity(0.08), in: Circle())
+                            .glassChip(in: Circle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(L("Справка по всем командам", "Help for all commands"))
@@ -539,7 +539,7 @@ struct PasscodeThemeEditorView: View {
                         .foregroundStyle(.primary)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
-                        .background(Color.primary.opacity(0.09), in: Capsule())
+                        .glassChip(in: Capsule())
                 }
 
                 VStack(alignment: .leading, spacing: 10) {
@@ -583,7 +583,7 @@ struct PasscodeThemeEditorView: View {
                               identifier: "passcode-editor-stretch-toggle")
                 }
                 .padding(12)
-                .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .glassChip(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
 
                 GlassButton(prominent: true) {
                     editorHaptic()
@@ -667,7 +667,7 @@ struct PasscodeThemeEditorView: View {
                 }
                 .buttonStyle(.plain)
             }
-            .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .glassChip(in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
     }
 
@@ -802,7 +802,7 @@ struct PasscodeThemeEditorView: View {
                 }
             }
             .padding(12)
-            .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .glassChip(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
     }
 
@@ -821,7 +821,7 @@ struct PasscodeThemeEditorView: View {
             }
             .foregroundStyle(.primary)
             .frame(maxWidth: .infinity, minHeight: 38)
-            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+            .glassChip(in: RoundedRectangle(cornerRadius: 13, style: .continuous))
         }
         .buttonStyle(.plain)
     }
@@ -838,7 +838,7 @@ struct PasscodeThemeEditorView: View {
             }
             .foregroundStyle(enabled ? Color.primary : Color.secondary.opacity(0.45))
             .frame(maxWidth: .infinity, minHeight: 40)
-            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .glassChip(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
@@ -1003,7 +1003,7 @@ struct PasscodeThemeEditorView: View {
                 .foregroundStyle(.primary)
                 .padding(.horizontal, 10)
                 .frame(minHeight: 32)
-                .background(Color.primary.opacity(0.07), in: Capsule())
+                .glassChip(in: Capsule())
             }
             .accessibilityLabel(title)
             .accessibilityIdentifier(identifier)
@@ -1044,7 +1044,7 @@ private struct PasscodeLiveTransformBadge: View {
                 .minimumScaleFactor(0.65)
                 .padding(.horizontal, 9)
                 .padding(.vertical, 5)
-                .background(Color.primary.opacity(0.08), in: Capsule())
+                .glassChip(in: Capsule())
                 .accessibilityIdentifier("passcode-editor-transform-values")
         }
     }
@@ -1079,10 +1079,14 @@ struct PasscodeColorLayerSheet: View {
                 Button {
                     dismiss()
                 } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 22, weight: .semibold))
+                    Image(systemName: "xmark")
+                        .font(.system(size: 14, weight: .bold))
                         .foregroundStyle(.secondary)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Circle())
+                        .glassChip(in: Circle())
                 }
+                .buttonStyle(.plain)
                 .accessibilityLabel(L("Закрыть", "Close"))
             }
 

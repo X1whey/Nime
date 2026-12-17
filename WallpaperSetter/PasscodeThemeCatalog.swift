@@ -169,7 +169,7 @@ struct PasscodeCatalogView: View {
                     .nimeFont(size: 14, weight: .bold)
                     .foregroundStyle(.primary)
                     .frame(width: 38, height: 38)
-                    .background(Color.primary.opacity(0.08), in: Circle())
+                    .glassChip(in: Circle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(L("Закрыть", "Close"))
@@ -189,7 +189,7 @@ struct PasscodeCatalogView: View {
                     .nimeFont(size: 14, weight: .semibold)
                     .foregroundStyle(accentColor)
                     .frame(width: 38, height: 38)
-                    .background(Color.primary.opacity(0.08), in: Circle())
+                    .glassChip(in: Circle())
             }
             .buttonStyle(.plain)
             .disabled(catalog.isLoading)
@@ -255,7 +255,7 @@ struct PasscodeCatalogView: View {
         }
         .padding(.horizontal, 13)
         .frame(minHeight: 42)
-        .background(Color.primary.opacity(0.065), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+        .glassChip(in: RoundedRectangle(cornerRadius: 15, style: .continuous))
     }
 
     private func errorCard(_ message: String) -> some View {
