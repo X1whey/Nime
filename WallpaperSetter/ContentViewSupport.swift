@@ -494,7 +494,6 @@ enum ToolPage: String, Identifiable {
 case wallpapers
 case passcode
 case tweaks
-case journal
 case settings
 var id: String { rawValue }
 var title: String {

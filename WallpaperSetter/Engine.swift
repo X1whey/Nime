@@ -80,18 +80,17 @@ enum Engine {
     /// Вырезает абсолютные пути из текста: ничего, что могло бы выдать
     /// расположение устройства/кэша, не должно уходить в лог/интерфейс.
     static func redactingPaths(_ input: String) -> String {
-        var text = input
-        let ns = text as NSString
-        let keys = pathKeyPattern.matches(in: text, range: NSRange(location: 0, length: ns.length))
+        let mutable = NSMutableString(string: input)
+        let keys = pathKeyPattern.matches(in: input, range: NSRange(location: 0, length: (input as NSString).length))
         for match in keys.reversed() {
-            text.replaceCharacters(in: match.range(at: 2), with: "<path>")
+            mutable.replaceCharacters(in: match.range(at: 2), with: "<path>")
         }
-        let ns2 = text as NSString
-        let absolute = absolutePathPattern.matches(in: text, range: NSRange(location: 0, length: ns2.length))
+        let afterKeys = mutable as String
+        let absolute = absolutePathPattern.matches(in: afterKeys, range: NSRange(location: 0, length: (afterKeys as NSString).length))
         for match in absolute.reversed() {
-            text.replaceCharacters(in: match.range, with: "<path>")
+            mutable.replaceCharacters(in: match.range, with: "<path>")
         }
-        return text
+        return mutable as String
     }
 
     private(set) static var connected = false
