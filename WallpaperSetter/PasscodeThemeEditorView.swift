@@ -38,6 +38,7 @@ struct PasscodeThemeEditorView: View {
     var onClose: () -> Void = {}
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
     @State private var showCatalog = false
     @State private var showPhotoPicker = false
     @State private var showTrayPicker = false
@@ -47,6 +48,9 @@ struct PasscodeThemeEditorView: View {
     @State private var showLayers = true
     @State private var showEditSection = true
     @State private var showFilters = false
+    @State private var showColorSheet = false
+    @State private var showDraftRestoreDialog = false
+    @AppStorage("passcodeEditorShowCenters") private var showCenters = true
     @StateObject private var dragState = PasscodeLayerDragState()
     @State private var liveTransform = PasscodeLiveTransformState()
 
@@ -116,6 +120,43 @@ struct PasscodeThemeEditorView: View {
             PasscodeCatalogView(accentColor: accentColor, onPickArchive: { url in
                 onOpenArchive(url)
             })
+        }
+        .sheet(isPresented: $showColorSheet) {
+            PasscodeColorLayerSheet(accentColor: accentColor) { top, bottom in
+                editor.addColorLayer(colorTop: top, colorBottom: bottom, digit: nil)
+            }
+        }
+        // Автосохранение черновика при уходе из приложения.
+        .onChange(of: scenePhase) { phase in
+            if phase == .background || phase == .inactive {
+                editor.saveDraft()
+            }
+        }
+        // Предложение восстановить черновик — один раз за запуск, только если редактор пуст.
+        .onAppear {
+            guard !PasscodeThemeEditorModel.draftRestoreOfferedThisLaunch else { return }
+            PasscodeThemeEditorModel.draftRestoreOfferedThisLaunch = true
+            if editor.layerCount == 0, PasscodeThemeEditorModel.draftExists() {
+                showDraftRestoreDialog = true
+            }
+        }
+        .confirmationDialog(L("Найден незавершённый черновик темы", "Unfinished theme draft found"),
+                            isPresented: $showDraftRestoreDialog, titleVisibility: .visible) {
+            Button(L("Продолжить черновик", "Continue draft")) {
+                editorHaptic()
+                if editor.restoreDraft() {
+                    model.append(L("Черновик восстановлен.", "Draft restored."))
+                } else {
+                    editor.clearDraft()
+                }
+            }
+            Button(L("Удалить черновик", "Delete draft"), role: .destructive) {
+                editor.clearDraft()
+            }
+            Button(L("Отмена", "Cancel"), role: .cancel) {}
+        } message: {
+            Text(L("Редактор сохранил прошлое состояние темы. Продолжить работу с ним?",
+                   "The editor saved your previous theme state. Continue working on it?"))
         }
     }
 
@@ -191,6 +232,14 @@ struct PasscodeThemeEditorView: View {
                     openPhotoPicker(digit: nil)
                 }
                 .accessibilityIdentifier("passcode-editor-add-image-row")
+                resourceDivider
+                resourceRow(symbol: "paintpalette.fill", tint: Color(red: 0.85, green: 0.30, blue: 0.75),
+                            title: L("Добавить цвет или градиент", "Add color or gradient"),
+                            detail: L("Слой-заливка без фото", "A fill layer without a photo")) {
+                    editorHaptic()
+                    showColorSheet = true
+                }
+                .accessibilityIdentifier("passcode-editor-add-color-row")
                 if !editor.imageLayers.isEmpty {
                     resourceDivider
                     resourceRow(symbol: "circle.grid.3x3.fill", tint: Color(red: 0.20, green: 0.52, blue: 1.0),
@@ -658,6 +707,14 @@ struct PasscodeThemeEditorView: View {
                     HStack(spacing: 10) {
                         editUndoButton(title: L("Отменить", "Undo"), icon: "arrow.uturn.backward", enabled: editor.canUndo) { editor.undo() }
                         editUndoButton(title: L("Повторить", "Redo"), icon: "arrow.uturn.forward", enabled: editor.canRedo) { editor.redo() }
+                        editUndoButton(title: L("Сбросить фильтры", "Reset filters"), icon: "slider.horizontal.3", enabled: editor.selectedLayer != nil) {
+                            editorHaptic()
+                            editor.resetSelectedFilters()
+                        }
+                        editUndoButton(title: showCenters ? L("Скрыть центры", "Hide centers") : L("Показать центры", "Show centers"), icon: "plus.viewfinder", enabled: true) {
+                            editorHaptic()
+                            showCenters.toggle()
+                        }
                     }
 
                     HStack(spacing: 8) {
@@ -987,6 +1044,109 @@ private struct PasscodeLiveTransformBadge: View {
                 .padding(.vertical, 5)
                 .background(Color.primary.opacity(0.08), in: Capsule())
                 .accessibilityIdentifier("passcode-editor-transform-values")
+        }
+    }
+}
+
+/// Лист добавления цветового слоя: заливка или градиент из двух цветов,
+/// готовые пресеты и живой предпросмотр.
+struct PasscodeColorLayerSheet: View {
+    var accentColor: Color
+    var onAdd: (UIColor, UIColor) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var top = UIColor(red: 0.55, green: 0.20, blue: 0.95, alpha: 1)
+    @State private var bottom = UIColor(red: 0.05, green: 0.65, blue: 0.95, alpha: 1)
+    @State private var useGradient = true
+
+    private static let presets: [(top: UIColor, bottom: UIColor, name: String)] = [
+        (UIColor(red: 0.55, green: 0.20, blue: 0.95, alpha: 1), UIColor(red: 0.05, green: 0.65, blue: 0.95, alpha: 1), "violet"),
+        (UIColor(red: 0.98, green: 0.25, blue: 0.45, alpha: 1), UIColor(red: 0.95, green: 0.55, blue: 0.10, alpha: 1), "sunset"),
+        (UIColor(red: 0.10, green: 0.75, blue: 0.55, alpha: 1), UIColor(red: 0.05, green: 0.35, blue: 0.75, alpha: 1), "ocean"),
+        (UIColor(red: 0.95, green: 0.75, blue: 0.05, alpha: 1), UIColor(red: 0.95, green: 0.30, blue: 0.35, alpha: 1), "gold"),
+        (UIColor(white: 0.10, alpha: 1), UIColor(white: 0.45, alpha: 1), "graphite"),
+        (UIColor(white: 1, alpha: 1), UIColor(white: 0.85, alpha: 1), "light")
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                Text(L("Цветовой слой", "Color layer"))
+                    .nimeFont(size: 15, weight: .bold, design: .rounded)
+                Spacer()
+                Button {
+                    dismiss()
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 22, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                }
+                .accessibilityLabel(L("Закрыть", "Close"))
+            }
+
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(LinearGradient(colors: [Color(top), Color(useGradient ? bottom : top)],
+                                     startPoint: .top, endPoint: .bottom))
+                .frame(height: 130)
+                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Color.white.opacity(0.12), lineWidth: 1))
+                .accessibilityLabel(L("Предпросмотр цветового слоя", "Color layer preview"))
+
+            Toggle(isOn: $useGradient) {
+                Text(L("Два цвета (градиент)", "Two colors (gradient)"))
+                    .nimeFont(size: 12, weight: .semibold, design: .rounded)
+            }
+            .tint(accentColor)
+
+            colorRow(title: L("Верхний цвет", "Top color"), color: $top)
+            if useGradient {
+                colorRow(title: L("Нижний цвет", "Bottom color"), color: $bottom)
+            }
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    ForEach(Self.presets, id: \.name) { preset in
+                        Button {
+                            editorHaptic()
+                            top = preset.top
+                            bottom = preset.bottom
+                            useGradient = true
+                        } label: {
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .fill(LinearGradient(colors: [Color(preset.top), Color(preset.bottom)],
+                                                     startPoint: .top, endPoint: .bottom))
+                                .frame(width: 52, height: 52)
+                                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .stroke(Color.white.opacity(0.15), lineWidth: 1))
+                        }
+                        .accessibilityLabel(L("Пресет \(preset.name)", "Preset \(preset.name)"))
+                    }
+                }
+            }
+
+            GlassButton(prominent: true) {
+                editorHaptic()
+                onAdd(top, useGradient ? bottom : top)
+                dismiss()
+            } label: {
+                Text(L("Добавить слой", "Add layer"))
+                    .nimeFont(size: 13, weight: .semibold)
+                    .frame(maxWidth: .infinity, minHeight: 46)
+            }
+        }
+        .padding(20)
+    }
+
+    private func colorRow(title: String, color: Binding<UIColor>) -> some View {
+        HStack {
+            Text(title)
+                .nimeFont(size: 12, weight: .semibold, design: .rounded)
+            Spacer()
+            ColorPicker("", selection: Binding(
+                get: { Color(color.wrappedValue) },
+                set: { color.wrappedValue = UIColor($0) }
+            ), supportsOpacity: false)
+            .labelsHidden()
+            .scaleEffect(0.9)
         }
     }
 }

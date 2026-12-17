@@ -144,6 +144,15 @@ enum PasscodeEditorLayout {
     static let gridHeight: CGFloat = 1148.0 / 3.0
     static let colWidth: CGFloat = 305.0 / 3.0
     static let rowHeight: CGFloat = 1148.0 / 12.0
+    /// Размер ячейки клавиши в координатах сетки постера (915×1148).
+    static let cellWidth: CGFloat = 305.0
+    static let cellHeight: CGFloat = 287.0
+
+    /// Центр клавиши в координатах сетки постера (915×1148).
+    static func center(of button: PasscodeEditorKey) -> CGPoint {
+        CGPoint(x: cellWidth * CGFloat(button.col) + cellWidth / 2.0,
+                y: cellHeight * CGFloat(button.row) + cellHeight / 2.0)
+    }
 
     static let buttons: [PasscodeEditorKey] = [
         PasscodeEditorKey(digit: "1", letters: "", row: 0, col: 0),
@@ -207,6 +216,29 @@ enum PasscodeEditorImageEngine {
         format.opaque = false
         let renderer = UIGraphicsImageRenderer(size: targetSize, format: format)
         return renderer.image { _ in image.draw(in: CGRect(origin: .zero, size: targetSize)) }
+    }
+
+    /// Вертикальный линейный градиент (или однотонная заливка при равных цветах).
+    /// Используется как изображение цветового слоя редактора.
+    static func gradientImage(size: CGSize, top: UIColor, bottom: UIColor) -> UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1.0
+        format.opaque = false
+        return UIGraphicsImageRenderer(size: size, format: format).image { rendererContext in
+            let context = rendererContext.cgContext
+            let rect = CGRect(origin: .zero, size: size)
+            guard let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
+                                            colors: [top.cgColor, bottom.cgColor] as CFArray,
+                                            locations: [0.0, 1.0]) else {
+                top.setFill()
+                context.fill(rect)
+                return
+            }
+            context.drawLinearGradient(gradient,
+                                      start: .zero,
+                                      end: CGPoint(x: 0, y: size.height),
+                                      options: [])
+        }
     }
 
     static func slicePoster(image: UIImage, zoom: CGFloat = 1.0, offset: CGPoint = .zero, maskToCircles: Bool = false) -> [String: UIImage] {

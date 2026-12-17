@@ -181,37 +181,41 @@ final class PasscodeThemeEditorModel: ObservableObject {
         return PasscodeEditorImageEngine.scaled(image, scaleX: resolutionScaleX, scaleY: resolutionScaleY)
     }
 
-    private func scaleKeys(_ keys: [String: UIImage]) -> [String: UIImage] {
-        guard useCustomResolution else { return keys }
-        return keys.mapValues { scaleForResolution($0) }
+
+
+    /// Снимок состояния рендера, собирается только на главном потоке.
+    private struct RenderInput {
+        var mode: PasscodeSliceMode
+        var stretch: Bool
+        var mask: Bool
+        var useResolution: Bool
+        var scaleX: CGFloat
+        var scaleY: CGFloat
+        var imageLayers: [PasscodeEditorLayer]
+        var circleLayers: [String: [PasscodeEditorLayer]]
     }
 
+    private var renderGeneration = 0
+    private var draftSaveDebounce: DispatchWorkItem?
+
+    /// Рендер в фоновой очереди: главный поток больше не блокируется сборкой
+    /// постера и нарезкой десяти клавиш. Устаревшие кадры отбрасываются по generation.
     func refreshRendering() {
         pendingRenderWork?.cancel()
         pendingRenderWork = nil
-        if sliceMode == .posterSlice {
-            guard !imageLayers.isEmpty,
-                  let poster = PasscodeLayerRenderer.renderPoster(layers: imageLayers, stretch: stretchImage) else {
-                posterPreview = nil
-                slicedKeys = [:]
-                customKeys = [:]
-                return
+        renderGeneration += 1
+        let generation = renderGeneration
+        let input = currentRenderInput()
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let result = Self.computeRender(input)
+            DispatchQueue.main.async { [weak self] in
+                guard let self, generation == self.renderGeneration else { return }
+                self.posterPreview = result.poster
+                self.slicedKeys = result.sliced
+                self.customKeys = result.custom
             }
-            posterPreview = poster
-            let raw = PasscodeLayerRenderer.slicePoster(poster, maskToCircles: maskToCircles)
-            slicedKeys = scaleKeys(raw)
-            customKeys = [:]
-        } else {
-            posterPreview = nil
-            slicedKeys = [:]
-            var rendered: [String: UIImage] = [:]
-            for digit in circleLayers.keys.sorted() {
-                guard let layers = circleLayers[digit], !layers.isEmpty,
-                      let key = PasscodeLayerRenderer.renderKey(layers: layers, stretch: stretchImage, maskCircle: maskToCircles) else { continue }
-                rendered[digit] = scaleForResolution(key)
-            }
-            customKeys = rendered
         }
+        scheduleDraftSave()
     }
 
     private func scheduleRendering() {
@@ -224,8 +228,192 @@ final class PasscodeThemeEditorModel: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.08, execute: work)
     }
 
+    /// Немедленный синхронный рендер: перед экспортом, конвертацией и установкой темы,
+    /// чтобы фоновой очереди не достался устаревший кадр.
     func flushRendering() {
+        pendingRenderWork?.cancel()
+        pendingRenderWork = nil
+        renderGeneration += 1
+        let result = Self.computeRender(currentRenderInput())
+        posterPreview = result.poster
+        slicedKeys = result.sliced
+        customKeys = result.custom
+    }
+
+    private func currentRenderInput() -> RenderInput {
+        RenderInput(mode: sliceMode, stretch: stretchImage, mask: maskToCircles,
+                    useResolution: useCustomResolution,
+                    scaleX: resolutionScaleX, scaleY: resolutionScaleY,
+                    imageLayers: imageLayers, circleLayers: circleLayers)
+    }
+
+    /// Чистая функция рендера: работает со снимком, поэтому потокобезопасна.
+    private static func computeRender(_ input: RenderInput) -> (poster: UIImage?, sliced: [String: UIImage], custom: [String: UIImage]) {
+        if input.mode == .posterSlice {
+            guard !input.imageLayers.isEmpty,
+                  let poster = PasscodeLayerRenderer.renderPoster(layers: input.imageLayers, stretch: input.stretch) else {
+                return (nil, [:], [:])
+            }
+            let raw = PasscodeLayerRenderer.slicePoster(poster, maskToCircles: input.mask)
+            let sliced = input.useResolution
+                ? raw.mapValues { PasscodeEditorImageEngine.scaled($0, scaleX: input.scaleX, scaleY: input.scaleY) }
+                : raw
+            return (poster, sliced, [:])
+        }
+        var rendered: [String: UIImage] = [:]
+        for digit in input.circleLayers.keys.sorted() {
+            guard let layers = input.circleLayers[digit], !layers.isEmpty,
+                  let key = PasscodeLayerRenderer.renderKey(layers: layers, stretch: input.stretch, maskCircle: input.mask) else { continue }
+            rendered[digit] = input.useResolution
+                ? PasscodeEditorImageEngine.scaled(key, scaleX: input.scaleX, scaleY: input.scaleY)
+                : key
+        }
+        return (nil, [:], rendered)
+    }
+
+    // MARK: - черновик
+
+    private struct DraftLayer: Codable {
+        var name: String
+        var digit: String?
+        var file: String
+        var offsetX: CGFloat
+        var offsetY: CGFloat
+        var scale: CGFloat
+        var rotation: CGFloat
+        var opacity: Double
+        var brightness: Double
+        var contrast: Double
+        var saturation: Double
+        var blur: Double
+    }
+
+    private struct Draft: Codable {
+        var savedAt: Date
+        var sliceMode: String
+        var maskToCircles: Bool
+        var stretchImage: Bool
+        var useCustomResolution: Bool
+        var customWidthOffset: Int
+        var customHeightOffset: Int
+        var layers: [DraftLayer]
+    }
+
+    /// Каталог черновика в Documents: draft.json + PNG-файлы слоёв.
+    static var draftDirectory: URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("EditorDraft", isDirectory: true)
+    }
+
+    static func draftExists() -> Bool {
+        FileManager.default.fileExists(atPath: draftDirectory.appendingPathComponent("draft.json").path)
+    }
+
+    /// Один показ диалога восстановления черновика за запуск приложения.
+    static var draftRestoreOfferedThisLaunch = false
+
+    /// Автосохранение черновика: не чаще чем через 2.5 с после последнего изменения.
+    private func scheduleDraftSave() {
+        draftSaveDebounce?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.saveDraft() }
+        draftSaveDebounce = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5, execute: work)
+    }
+
+    /// Сохраняет состояние редактора в Documents. Пустой редактор удаляет черновик.
+    /// Черновик тяжелее 40 МБ не сохраняется, ошибки записи молча игнорируются:
+    /// вспомогательная функция не должна ломать редактор.
+    func saveDraft() {
+        let flat = flatLayers
+        guard !flat.isEmpty else { clearDraft(); return }
+        do {
+            try FileManager.default.createDirectory(at: Self.draftDirectory, withIntermediateDirectories: true)
+            let existing = (try? FileManager.default.contentsOfDirectory(atPath: Self.draftDirectory.path)) ?? []
+            for name in existing where name.hasSuffix(".png") {
+                try? FileManager.default.removeItem(at: Self.draftDirectory.appendingPathComponent(name))
+            }
+            var draftLayers: [DraftLayer] = []
+            var totalBytes = 0
+            for (index, flatLayer) in flat.enumerated() {
+                let light = PasscodeEditorImageEngine.normalizeAndDownsample(flatLayer.layer.originalImage, maxDimension: 1600)
+                guard let data = light.pngData() else { continue }
+                totalBytes += data.count
+                if totalBytes > 40 * 1024 * 1024 { return }
+                let file = "layer-\(index).png"
+                try data.write(to: Self.draftDirectory.appendingPathComponent(file), options: .atomic)
+                draftLayers.append(DraftLayer(name: flatLayer.layer.name,
+                                               digit: flatLayer.digit,
+                                               file: file,
+                                               offsetX: flatLayer.layer.offset.x,
+                                               offsetY: flatLayer.layer.offset.y,
+                                               scale: flatLayer.layer.scale,
+                                               rotation: flatLayer.layer.rotation,
+                                               opacity: flatLayer.layer.opacity,
+                                               brightness: flatLayer.layer.brightness,
+                                               contrast: flatLayer.layer.contrast,
+                                               saturation: flatLayer.layer.saturation,
+                                               blur: flatLayer.layer.blur))
+            }
+            let draft = Draft(savedAt: Date(),
+                              sliceMode: sliceMode.rawValue,
+                              maskToCircles: maskToCircles,
+                              stretchImage: stretchImage,
+                              useCustomResolution: useCustomResolution,
+                              customWidthOffset: customWidthOffset,
+                              customHeightOffset: customHeightOffset,
+                              layers: draftLayers)
+            let data = try JSONEncoder().encode(draft)
+            try data.write(to: Self.draftDirectory.appendingPathComponent("draft.json"), options: .atomic)
+        } catch {
+            // Черновик — вспомогательная функция; ошибки записи не всплывают в UI.
+        }
+    }
+
+    func clearDraft() {
+        try? FileManager.default.removeItem(at: Self.draftDirectory)
+    }
+
+    /// Загружает сохранённый черновик в редактор (поверх текущего состояния, с записью в undo).
+    @discardableResult
+    func restoreDraft() -> Bool {
+        guard let data = try? Data(contentsOf: Self.draftDirectory.appendingPathComponent("draft.json")),
+              let draft = try? JSONDecoder().decode(Draft.self, from: data) else { return false }
+        var newImages: [PasscodeEditorLayer] = []
+        var newCircles: [String: [PasscodeEditorLayer]] = [:]
+        for draftLayer in draft.layers {
+            guard let imgData = try? Data(contentsOf: Self.draftDirectory.appendingPathComponent(draftLayer.file)),
+                  let image = UIImage(data: imgData) else { continue }
+            var layer = PasscodeEditorLayer(name: draftLayer.name, image: image)
+            layer.offset = CGPoint(x: draftLayer.offsetX, y: draftLayer.offsetY)
+            layer.scale = draftLayer.scale
+            layer.rotation = draftLayer.rotation
+            layer.opacity = draftLayer.opacity
+            layer.brightness = draftLayer.brightness
+            layer.contrast = draftLayer.contrast
+            layer.saturation = draftLayer.saturation
+            layer.blur = draftLayer.blur
+            PasscodeLayerRenderer.refreshProcessedImage(&layer)
+            if let digit = draftLayer.digit {
+                newCircles[digit, default: []].append(layer)
+            } else {
+                newImages.append(layer)
+            }
+        }
+        guard !newImages.isEmpty || !newCircles.isEmpty else { return false }
+        recordUndo()
+        imageLayers = newImages
+        circleLayers = newCircles
+        sliceMode = PasscodeSliceMode(rawValue: draft.sliceMode) ?? .posterSlice
+        maskToCircles = draft.maskToCircles
+        stretchImage = draft.stretchImage
+        useCustomResolution = draft.useCustomResolution
+        customWidthOffset = draft.customWidthOffset
+        customHeightOffset = draft.customHeightOffset
+        selectedLayerID = nil
+        selectedDigit = nil
+        errorMessage = nil
         refreshRendering()
+        return true
     }
 
     func selectLayer(id: UUID, digit: String?) {
@@ -622,6 +810,48 @@ final class PasscodeThemeEditorModel: ObservableObject {
 
     var firstEmptyDigit: String? {
         PasscodeEditorLayout.buttons.first { (circleLayers[$0.digit] ?? []).isEmpty }?.digit
+    }
+
+    /// Добавляет цветовой слой: однотонную заливку или вертикальный градиент.
+    /// Изображение генерируется заранее, поэтому для остального конвейера
+    /// (рендер, экспорт, черновик) такой слой не отличается от фото.
+    func addColorLayer(colorTop: UIColor, colorBottom: UIColor, digit: String?) {
+        recordUndo()
+        let image = PasscodeEditorImageEngine.gradientImage(size: CGSize(width: 1024, height: 1024),
+                                                            top: colorTop,
+                                                            bottom: colorBottom)
+        var layer = PasscodeEditorLayer(name: "", image: image)
+        if let digit {
+            let next = (circleLayers[digit]?.count ?? 0) + 1
+            layer.name = "\(L("Кружок", "Circle")) \(digit)\(next > 1 ? " · \(next)" : "")"
+            circleLayers[digit, default: []].append(layer)
+            sliceMode = .individualKeys
+            selectedDigit = digit
+        } else {
+            let next = imageLayers.count + 1
+            let same = colorTop.isEqual(colorBottom)
+            layer.name = "\(same ? L("Цвет", "Color") : L("Градиент", "Gradient")) \(next)"
+            imageLayers.append(layer)
+            sliceMode = .posterSlice
+            selectedDigit = nil
+        }
+        selectedLayerID = layer.id
+        errorMessage = nil
+        refreshRendering()
+    }
+
+    /// Сбрасывает только фильтры выбранного слоя (яркость/контраст/насыщенность/размытие),
+    /// не трогая положение, размер и поворот.
+    func resetSelectedFilters() {
+        guard selectedLayer != nil else { return }
+        recordUndo()
+        mutateSelected { layer in
+            layer.brightness = 0.0
+            layer.contrast = 1.0
+            layer.saturation = 1.0
+            layer.blur = 0.0
+            PasscodeLayerRenderer.refreshProcessedImage(&layer)
+        }
     }
 
     func addPhotosToTray(_ images: [UIImage]) {
