@@ -14,7 +14,7 @@ struct FilterSignature: Equatable {
 }
 
 struct PasscodeEditorLayer: Identifiable {
-    let id: UUID
+    var id: UUID
     var name: String
     var image: UIImage
     var originalImage: UIImage

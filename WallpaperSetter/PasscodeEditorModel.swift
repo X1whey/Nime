@@ -629,6 +629,7 @@ final class PasscodeThemeEditorModel: ObservableObject {
         if sliceMode == .individualKeys {
             var keys: [String: UIImage] = [:]
             for digit in circleLayers.keys.sorted() {
+                guard let layers = circleLayers[digit], !layers.isEmpty else { continue }
                 let resolved = Self.resolvedLayers(layers)
                 guard let key = PasscodeLayerRenderer.renderKey(layers: resolved, stretch: stretchImage, maskCircle: maskToCircles) else { continue }
                 keys[digit] = scaleForResolution(key)
