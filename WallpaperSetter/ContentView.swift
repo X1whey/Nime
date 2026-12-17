@@ -89,6 +89,13 @@ Label(L("Инструменты", "Tools"), systemImage: "square.grid.2x2")
 .accessibilityIdentifier("tab-tools")
 }
 .tag(MainTab.tools)
+settingsScreen
+.modifier(TransparentTabPage())
+.tabItem {
+Label(L("Настройки", "Settings"), systemImage: "gearshape.fill")
+.accessibilityIdentifier("tab-settings")
+}
+.tag(MainTab.settings)
 if hasAnyBackup {
 backupsScreen
 .modifier(TransparentTabPage())
@@ -329,7 +336,6 @@ topInset: floatingHeaderClearance,
 onOpenWallpapers: { openTool(.wallpapers) },
 onOpenPasswords: { openTool(.passcode) }
 )
-case .settings: settingsScreen
 }
 }
 var toolsHome: some View {
@@ -360,14 +366,6 @@ toolLink(.tweaks, icon: "wand.and.stars", detail: L("Wallet, статус-бар
 }
 }
 .accessibilityIdentifier("tools-section-appearance")
-GlassCard(surface: .quiet) {
-VStack(alignment: .leading, spacing: 0) {
-settingHeading(L("СИСТЕМА", "SYSTEM"), symbol: "gearshape.2.fill")
-settingsDivider
-toolLink(.settings, icon: "gearshape.fill", detail: L("Оформление, поведение и движок Hotd0g", "Appearance, behavior and Hotd0g engine"))
-}
-}
-.accessibilityIdentifier("tools-section-system")
 Text(L("Все изменения выполняются через Hotd0g. Перед записью NIME сохраняет оригиналы в резервную копию.", "NIME performs every change through Hotd0g. Originals are backed up before writing."))
 .nimeFont(size: 11, weight: .medium, design: .rounded)
 .foregroundStyle(.secondary)
