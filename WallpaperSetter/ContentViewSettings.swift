@@ -316,6 +316,11 @@ settingToggle(L("Уменьшать анимации", "Reduce animations"), sub
 }
 }
 }
+private var aboutVersionText: String {
+    let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—"
+    return "NIME · iOS \(UIDevice.current.systemVersion) · BUILD \(build)"
+}
+
 var generalSettings: some View {
 VStack(alignment: .leading, spacing: 17) {
 GlassCard {
@@ -376,7 +381,7 @@ url: URL(string: "https://t.me/clugg")!,
 accessibilityID: "about-telegram-link"
 )
 settingsDivider
-Text("NIME · iOS \(UIDevice.current.systemVersion) · BUILD \(Bundle.main.object(forInfoDictionaryKey: \"CFBundleVersion\") as? String ?? \"—\")")
+Text(aboutVersionText)
 .nimeFont(size: 10, weight: .semibold, design: .rounded)
 .foregroundStyle(.secondary)
 }
