@@ -144,15 +144,6 @@ enum PasscodeEditorLayout {
     static let gridHeight: CGFloat = 1148.0 / 3.0
     static let colWidth: CGFloat = 305.0 / 3.0
     static let rowHeight: CGFloat = 1148.0 / 12.0
-    /// Размер ячейки клавиши в координатах сетки постера (915×1148).
-    static let cellWidth: CGFloat = 305.0
-    static let cellHeight: CGFloat = 287.0
-
-    /// Центр клавиши в координатах сетки постера (915×1148).
-    static func center(of button: PasscodeEditorKey) -> CGPoint {
-        CGPoint(x: cellWidth * CGFloat(button.col) + cellWidth / 2.0,
-                y: cellHeight * CGFloat(button.row) + cellHeight / 2.0)
-    }
 
     static let buttons: [PasscodeEditorKey] = [
         PasscodeEditorKey(digit: "1", letters: "", row: 0, col: 0),

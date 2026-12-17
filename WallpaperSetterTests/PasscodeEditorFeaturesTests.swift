@@ -1,7 +1,7 @@
 import XCTest
 @testable import WallpaperSetter
 
-/// Тесты разметки центров, черновика, цветовых слоёв и сброса фильтров.
+/// Тесты черновика, цветовых слоёв и сброса фильтров.
 final class PasscodeEditorDraftTests: XCTestCase {
 
     override func tearDown() {
@@ -12,21 +12,6 @@ final class PasscodeEditorDraftTests: XCTestCase {
     private func sampleImage(_ color: UIColor, size: CGFloat = 48) -> UIImage {
         PasscodeEditorImageEngine.gradientImage(size: CGSize(width: size, height: size),
                                                 top: color, bottom: color)
-    }
-
-    // MARK: - геометрия разметки
-
-    func testCenterOfLayoutMatchesGrid() {
-        // Клавиша «1» — левый верхний угол: центр в половине ячейки.
-        let one = PasscodeEditorLayout.buttons.first { $0.digit == "1" }!
-        let center = PasscodeEditorLayout.center(of: one)
-        XCTAssertEqual(center.x, 305.0 / 2.0, accuracy: 0.001)
-        XCTAssertEqual(center.y, 287.0 / 2.0, accuracy: 0.001)
-        // Клавиша «5» — центр сетки.
-        let five = PasscodeEditorLayout.buttons.first { $0.digit == "5" }!
-        let fiveCenter = PasscodeEditorLayout.center(of: five)
-        XCTAssertEqual(fiveCenter.x, PasscodeLayerRenderer.gridSize.width / 2.0, accuracy: 0.001)
-        XCTAssertEqual(fiveCenter.y, PasscodeLayerRenderer.gridSize.height / 2.0, accuracy: 0.001)
     }
 
     func testGradientImageIsSolidWhenColorsEqual() {

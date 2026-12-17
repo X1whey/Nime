@@ -2,25 +2,9 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-/// Перекрестие-маркер центра: короткие штрихи по горизонтали и вертикали.
-struct CenterMarker: View {
-    var color: Color
-    var length: CGFloat
-    var lineWidth: CGFloat
-
-    var body: some View {
-        ZStack {
-            Rectangle().fill(color).frame(width: length, height: lineWidth)
-            Rectangle().fill(color).frame(width: lineWidth, height: length)
-        }
-    }
-}
-
 struct PasscodeEditorPreviewView: View {
     @ObservedObject var editor: PasscodeThemeEditorModel
     @ObservedObject var liveTransform: PasscodeLiveTransformState
-    /// Разметка центров сохраняется между запусками.
-    @AppStorage("passcodeEditorShowCenters") private var showCenters = true
     var onAddImage: (String) -> Void = { _ in }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -61,21 +45,6 @@ struct PasscodeEditorPreviewView: View {
                     }
 
                     guideLines(scale: scale, contentW: contentW, contentH: contentH)
-
-                    // Разметка центров: перекрестия на центрах всех кружков и на центре
-                    // холста, чтобы центр картинки было легко найти глазами.
-                    if showCenters {
-                        ForEach(PasscodeEditorLayout.buttons, id: \.digit) { button in
-                            let center = PasscodeEditorLayout.center(of: button)
-                            CenterMarker(color: Color.white.opacity(0.32), length: 12 * scale, lineWidth: 1)
-                                .position(x: center.x * scale, y: center.y * scale)
-                                .allowsHitTesting(false)
-                        }
-                        CenterMarker(color: Color.yellow.opacity(0.55), length: 16 * scale, lineWidth: 1)
-                            .position(x: PasscodeLayerRenderer.gridSize.width / 2.0 * scale,
-                                      y: PasscodeLayerRenderer.gridSize.height / 2.0 * scale)
-                            .allowsHitTesting(false)
-                    }
 
                     if draggingDigit == nil {
                         selectedTransformOverlay(scale: scale)
@@ -554,11 +523,6 @@ private struct LayerTransformOverlay: View {
                 .allowsHitTesting(false)
 
             ruleOfThirdsGrid
-
-            // Перекрестие в центре самого слоя: показывает центр картинки при перетаскивании.
-            CenterMarker(color: blue, length: 16, lineWidth: 1.5)
-                .position(x: size.width / 2.0, y: size.height / 2.0)
-                .allowsHitTesting(false)
 
             sideHandle(horizontal: true)
                 .position(x: size.width / 2.0, y: 0)

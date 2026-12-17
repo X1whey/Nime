@@ -50,7 +50,6 @@ struct PasscodeThemeEditorView: View {
     @State private var showFilters = false
     @State private var showColorSheet = false
     @State private var showDraftRestoreDialog = false
-    @AppStorage("passcodeEditorShowCenters") private var showCenters = true
     @StateObject private var dragState = PasscodeLayerDragState()
     @State private var liveTransform = PasscodeLiveTransformState()
 
@@ -710,10 +709,6 @@ struct PasscodeThemeEditorView: View {
                         editUndoButton(title: L("Сбросить фильтры", "Reset filters"), icon: "slider.horizontal.3", enabled: editor.selectedLayer != nil) {
                             editorHaptic()
                             editor.resetSelectedFilters()
-                        }
-                        editUndoButton(title: showCenters ? L("Скрыть центры", "Hide centers") : L("Показать центры", "Show centers"), icon: "plus.viewfinder", enabled: true) {
-                            editorHaptic()
-                            showCenters.toggle()
                         }
                     }
 
