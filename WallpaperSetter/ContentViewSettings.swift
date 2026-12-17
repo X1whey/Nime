@@ -216,6 +216,8 @@ if settingsSection == .customization {
 customizationSettings.transition(.opacity)
 } else if settingsSection == .engine {
 engineSettings.transition(.opacity)
+} else if settingsSection == .about {
+aboutSettings.transition(.opacity)
 } else {
 generalSettings.transition(.opacity)
 }
@@ -364,6 +366,10 @@ model.clearLogs()
 }
 }
 }
+}
+}
+var aboutSettings: some View {
+VStack(alignment: .leading, spacing: 17) {
 GlassCard(surface: .quiet) {
 VStack(alignment: .leading, spacing: 13) {
 settingHeading(L("О ПРИЛОЖЕНИИ", "ABOUT"), symbol: "info.circle.fill")
