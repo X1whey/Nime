@@ -160,31 +160,14 @@ struct PasscodeThemeEditorView: View {
     }
 
     private var editorHeader: some View {
-        HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(L("Редактор темы", "Theme editor"))
-                    .nimeFont(size: 26, weight: .bold)
-                    .foregroundStyle(.primary)
-                Text(L("Клавиши код-пароля, слои и живое превью", "Passcode keys, layers and live preview"))
-                    .nimeFont(size: 11, weight: .medium, design: .rounded)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 8)
-            Button {
-                editorHaptic()
-                onClose()
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(.primary)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Circle())
-                    .adaptiveInteractiveGlass(in: Circle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(L("Закрыть редактор", "Close editor"))
-            .accessibilityIdentifier("passcode-editor-close-button")
+        VStack(alignment: .leading, spacing: 3) {
+            Text(L("Редактор темы", "Theme editor"))
+                .nimeFont(size: 26, weight: .bold)
+                .foregroundStyle(.primary)
+            Text(L("Клавиши код-пароля, слои и живое превью", "Passcode keys, layers and live preview"))
+                .nimeFont(size: 11, weight: .medium, design: .rounded)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.top, 2)
     }

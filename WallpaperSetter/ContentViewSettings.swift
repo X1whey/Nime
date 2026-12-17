@@ -93,7 +93,11 @@ GlassButton(prominent: passcodeScreenMode == .apply, transparent: passcodeScreen
             .accessibilityIdentifier("passcode-theme-import-button")
         GlassButton(prominent: passcodeScreenMode == .editor, transparent: passcodeScreenMode != .editor) {
                 haptic(.light)
-                passcodeScreenMode = .editor
+                if passcodeScreenMode == .editor {
+                    passcodeScreenMode = .apply
+                } else {
+                    passcodeScreenMode = .editor
+                }
             } label: {
                 Label(L("Редактор","Editor"), systemImage: "slider.horizontal.3")
                     .foregroundStyle(.white)
