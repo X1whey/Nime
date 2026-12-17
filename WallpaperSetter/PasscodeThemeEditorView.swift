@@ -583,7 +583,6 @@ struct PasscodeThemeEditorView: View {
                               identifier: "passcode-editor-stretch-toggle")
                 }
                 .padding(12)
-                .glassChip(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
 
                 GlassButton(prominent: true) {
                     editorHaptic()
@@ -1003,7 +1002,6 @@ struct PasscodeThemeEditorView: View {
                 .foregroundStyle(.primary)
                 .padding(.horizontal, 10)
                 .frame(minHeight: 32)
-                .background(.ultraThinMaterial, in: Capsule())
             }
             .accessibilityLabel(title)
             .accessibilityIdentifier(identifier)
