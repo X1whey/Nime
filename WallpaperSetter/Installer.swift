@@ -87,41 +87,46 @@ final class Installer {
 
     // MARK: - доступ
 
-    /// Пробует прямой bookmark, затем маршрут через inode. Возвращает первый путь, к которому есть доступ.
+    /// Полный перебор маршрутов с route memory: сработавший в прошлый раз маршрут
+    /// пробуется первым, при его неудаче сбрасывается и проходится весь список.
     @discardableResult
     func escalate(version: String) throws -> String {
         guard Engine.connected || Engine.connect().ok else {
             throw InstallError.access("канал к системному сервису не открылся")
         }
         var lastDetail = "нет подходящего каталога"
+        let routeMemory = AccessRouteMemory(domain: "wallpaper")
+        let preferred = routeMemory.preferredRoute
+        let routes = AccessRouteMemory.prioritize(["bookmark", "inode", "library"], preferred: preferred)
+
+        func runRoute(_ name: String, candidate: String) -> String? {
+            let grant: GrantOutcome
+            switch name {
+            case "bookmark": grant = Engine.grant(path: candidate)
+            case "inode": grant = Engine.grantByInode(path: candidate)
+            default: grant = Engine.grantLibraryRoute(path: candidate)
+            }
+            if grant.ok {
+                let resolved = grant.resolvedPath.isEmpty ? candidate : grant.resolvedPath
+                log("доступ выдан (\(name)): \(candidate) [\(grant.tokenClass)]")
+                return resolved
+            }
+            Engine.releaseGrant(handle: grant.handle)
+            if !grant.detail.isEmpty {
+                lastDetail = "\(candidate): \(grant.detail)"
+            }
+            return nil
+        }
 
         for candidate in Posterboard.accessCandidates(version: version) {
-            let direct = Engine.grant(path: candidate)
-            // Наличие пути само по себе не означает, что выдача прав прошла успешно.
-            if direct.ok {
-                log("доступ выдан: \(candidate) [\(direct.tokenClass)]")
-                return direct.resolvedPath
-            }
-            lastDetail = "\(candidate): \(direct.detail)"
-
-            let byInode = Engine.grantByInode(path: candidate)
-            if byInode.ok {
-                let resolved = byInode.resolvedPath.isEmpty ? candidate : byInode.resolvedPath
-                log("доступ выдан по inode: \(candidate) [\(byInode.tokenClass)]")
-                return resolved
-            }
-            if !byInode.detail.isEmpty {
-                lastDetail = "\(candidate): \(byInode.detail)"
-            }
-            let libraryRoute = Engine.grantLibraryRoute(path: candidate)
-            if libraryRoute.ok {
-                let resolved = libraryRoute.resolvedPath.isEmpty ? candidate : libraryRoute.resolvedPath
-                log("доступ выдан через Library-маршрут: \(candidate) [\(libraryRoute.tokenClass)]")
-                return resolved
-            }
-            Engine.releaseGrant(handle: libraryRoute.handle)
-            if !libraryRoute.detail.isEmpty {
-                lastDetail = "\(candidate): \(libraryRoute.detail)"
+            for name in routes {
+                if let resolved = runRoute(name, candidate: candidate) {
+                    routeMemory.recordSuccess(name)
+                    return resolved
+                }
+                if name == preferred {
+                    routeMemory.recordFailure(of: name)
+                }
             }
         }
         throw InstallError.access(lastDetail)
@@ -471,15 +476,21 @@ final class Installer {
         let marker = "/Library/Application Support/PRBPosterExtensionDataStore"
         let knownProviders = Set(Posterboard.providers.map { $0.id })
 
+        let routeMemory = AccessRouteMemory(domain: "wallpaper-discovery")
+        let preferred = routeMemory.preferredRoute
+
         for candidate in candidates.prefix(500) {
             let attempts: [(String, () -> GrantOutcome)] = [
                 ("bookmark", { Engine.grant(path: candidate) }),
                 ("library", { Engine.grantLibraryRoute(path: candidate) })
             ]
-            for (name, makeGrant) in attempts {
+            let orderedAttempts = AccessRouteMemory.prioritize(attempts.map { $0.0 }, preferred: preferred)
+                .compactMap { name in attempts.first { $0.0 == name } }
+            for (name, makeGrant) in orderedAttempts {
                 let grant = makeGrant()
                 guard grant.ok else {
                     Engine.releaseGrant(handle: grant.handle)
+                    if name == preferred { routeMemory.recordFailure(of: name) }
                     continue
                 }
                 let store = grant.resolvedPath.isEmpty ? candidate : grant.resolvedPath
@@ -510,6 +521,7 @@ final class Installer {
                     if index < containerAttempts.count - 1 { Engine.releaseGrant(handle: containerGrant.handle) }
                 }
                 Posterboard.selectStoreRoot(store, containerAccessRoot: accessibleContainer)
+                routeMemory.recordSuccess(name)
                 log("Hotd0g fallback (\(name)): найдено активное хранилище PosterBoard \(store), структура \(version)")
                 return true
             }

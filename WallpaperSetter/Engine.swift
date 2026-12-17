@@ -12,6 +12,46 @@ struct GrantOutcome {
     var provider: String
 }
 
+/// Запоминает, какой маршрут доступа сработал последним, чтобы в следующий раз
+/// пробовать его первым, а не проходить весь каскад заново. Хранится в UserDefaults;
+/// сбрасывается, когда сохранённый маршрут перестаёт срабатывать.
+struct AccessRouteMemory {
+    private let defaults: UserDefaults
+    private let domain: String
+
+    init(domain: String, defaults: UserDefaults = .standard) {
+        self.domain = domain
+        self.defaults = defaults
+    }
+
+    private var key: String { "hotd0g.route.\(domain)" }
+
+    /// Маршрут, сработавший в прошлый раз, или nil.
+    var preferredRoute: String? {
+        let value = defaults.string(forKey: key)
+        return (value?.isEmpty == false) ? value : nil
+    }
+
+    /// Фиксирует успешный маршрут. Пустое имя игнорируется.
+    func recordSuccess(_ route: String) {
+        guard !route.isEmpty else { return }
+        defaults.set(route, forKey: key)
+    }
+
+    /// Сбрасывает память, если сохранённый маршрут только что не сработал.
+    func recordFailure(of route: String) {
+        guard !route.isEmpty, preferredRoute == route else { return }
+        defaults.removeObject(forKey: key)
+    }
+
+    /// Чистая функция порядка: предпочитаемый маршрут первым (если он есть в списке),
+    /// остальные — в исходном порядке. Дубликаты не создаются.
+    static func prioritize(_ routes: [String], preferred: String?) -> [String] {
+        guard let preferred, !preferred.isEmpty, routes.contains(preferred) else { return routes }
+        return [preferred] + routes.filter { $0 != preferred }
+    }
+}
+
 /// Результат read-only проверки каталога. Ошибка listing не смешивается с пустым каталогом.
 struct DirectoryInspection {
     var entries: [String]

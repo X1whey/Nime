@@ -534,92 +534,72 @@ final class PasscodeThemeInstaller {
                 return false
             }
 
-            // 1. Walk parents and grant Caches through its own inode.
-            do {
-                let grant = Engine.grantByInode(path: "/private/var/mobile/Library/Caches")
+            // Полный каскад маршрутов доступа. Порядок задаётся списком ниже;
+            // маршрут, сработавший в прошлой операции, пробуется первым (route memory),
+            // при неудаче сбрасывается и проходится весь каскад заново.
+            func attemptGrant(_ name: String, inodeSource: String, requiredResolvedPath: String? = nil, _ makeGrant: () -> GrantOutcome) -> Bool {
+                let grant = makeGrant()
                 let inspection = Engine.inspectDirectory(at: candidate.path)
-                if attempt("fid-caches", inodeSource: "parent-walk", grant: grant, inspection: inspection) { selectedGrant = grant }
-                else { Engine.releaseGrant(handle: grant.handle) }
-            }
-            if selectedGrant == nil {
-                // 2a. Grant the Library parent directly.
-                let grant = Engine.grantByInode(path: "/private/var/mobile/Library")
-                let inspection = Engine.inspectDirectory(at: candidate.path)
-                if attempt("fid-library", inodeSource: "parent-walk", grant: grant, inspection: inspection) { selectedGrant = grant }
-                else { Engine.releaseGrant(handle: grant.handle) }
-            }
-            if selectedGrant == nil {
-                // 2b. Grant the mobile root directly.
-                let grant = Engine.grantByInode(path: "/private/var/mobile")
-                let inspection = Engine.inspectDirectory(at: candidate.path)
-                if attempt("fid-mobile", inodeSource: "parent-walk", grant: grant, inspection: inspection) { selectedGrant = grant }
-                else { Engine.releaseGrant(handle: grant.handle) }
-            }
-            if selectedGrant == nil {
-                // 2c. Direct fid on TelephonyUI itself.
-                let grant = Engine.grantByInode(path: candidate.path)
-                let inspection = Engine.inspectDirectory(at: candidate.path)
-                if attempt("fid-telephonyui-direct", inodeSource: "parent-walk", grant: grant, inspection: inspection) { selectedGrant = grant }
-                else { Engine.releaseGrant(handle: grant.handle) }
+                if attempt(name, inodeSource: inodeSource, grant: grant, inspection: inspection, requiredResolvedPath: requiredResolvedPath) { return true }
+                Engine.releaseGrant(handle: grant.handle)
+                return false
             }
 
-            // 3. PhotosFileProvider traversal variants.
-            if selectedGrant == nil {
-                let photosItems: [(String, String)] = [
-                    ("photos-5dot", String(repeating: "../", count: 5) + "Library/Caches/TelephonyUI-\(candidateVersion)"),
-                    ("photos-4dot", String(repeating: "../", count: 4) + "Library/Caches/TelephonyUI-\(candidateVersion)"),
-                    ("photos-6dot", String(repeating: "../", count: 6) + "Library/Caches/TelephonyUI-\(candidateVersion)"),
-                ]
-                for (name, item) in photosItems {
-                    if selectedGrant != nil { break }
-                    let grant = Engine.grantPhotosTraversal(item: item, expectedPath: candidate.path)
-                    let inspection = Engine.inspectDirectory(at: candidate.path)
-                    if attempt(name, inodeSource: "photos-provider", grant: grant, inspection: inspection) { selectedGrant = grant }
-                    else { Engine.releaseGrant(handle: grant.handle) }
+            func runRoute(named name: String) -> Bool {
+                switch name {
+                case "fid-caches":
+                    return attemptGrant(name, inodeSource: "parent-walk") { Engine.grantByInode(path: "/private/var/mobile/Library/Caches") }
+                case "fid-library":
+                    return attemptGrant(name, inodeSource: "parent-walk") { Engine.grantByInode(path: "/private/var/mobile/Library") }
+                case "fid-mobile":
+                    return attemptGrant(name, inodeSource: "parent-walk") { Engine.grantByInode(path: "/private/var/mobile") }
+                case "fid-telephonyui-direct":
+                    return attemptGrant(name, inodeSource: "parent-walk") { Engine.grantByInode(path: candidate.path) }
+                case "photos-5dot", "photos-4dot", "photos-6dot":
+                    let dots = name == "photos-5dot" ? 5 : (name == "photos-4dot" ? 4 : 6)
+                    let item = String(repeating: "../", count: dots) + "Library/Caches/TelephonyUI-\(candidateVersion)"
+                    return attemptGrant(name, inodeSource: "photos-provider") { Engine.grantPhotosTraversal(item: item, expectedPath: candidate.path) }
+                case "symlink-bookmark":
+                    let docs = fileManager.urls(for: .documentDirectory, in: .userDomainMask)[0]
+                    let linkDir = docs.appendingPathComponent("mounted/PasscodeKeys", isDirectory: true)
+                    try? fileManager.createDirectory(at: linkDir, withIntermediateDirectories: true)
+                    let link = linkDir.appendingPathComponent("Caches")
+                    try? fileManager.removeItem(at: link)
+                    try? fileManager.createSymbolicLink(at: link, withDestinationURL: candidate)
+                    Engine.diagnostic("passcode operation=access stage=symlink-created link=\(link.path) target=\(candidate.path)")
+                    return attemptGrant(name, inodeSource: "bookmark", requiredResolvedPath: candidate.path) { Engine.grant(path: link.path) }
+                case "mobile-documents-library-route":
+                    return attemptGrant(name, inodeSource: "library-route") { Engine.grantLibraryRoute(path: candidate.path) }
+                case "direct-bookmark-fallback":
+                    return attemptGrant(name, inodeSource: "bookmark") { Engine.grant(path: candidate.path) }
+                case "bookmark-caches-fallback":
+                    return attemptGrant(name, inodeSource: "bookmark") { Engine.grant(path: "/private/var/mobile/Library/Caches") }
+                case "bookmark-library-fallback":
+                    return attemptGrant(name, inodeSource: "bookmark") { Engine.grant(path: "/private/var/mobile/Library") }
+                default:
+                    return false
                 }
             }
 
-            // 4. Symlink in the app container, then a normal bookmark grant.
-            if selectedGrant == nil {
-                let docs = fileManager.urls(for: .documentDirectory, in: .userDomainMask)[0]
-                let linkDir = docs.appendingPathComponent("mounted/PasscodeKeys", isDirectory: true)
-                try? fileManager.createDirectory(at: linkDir, withIntermediateDirectories: true)
-                let link = linkDir.appendingPathComponent("Caches")
-                try? fileManager.removeItem(at: link)
-                try? fileManager.createSymbolicLink(at: link, withDestinationURL: candidate)
-                Engine.diagnostic("passcode operation=access stage=symlink-created link=\(link.path) target=\(candidate.path)")
-                let grant = Engine.grant(path: link.path)
-                let inspection = Engine.inspectDirectory(at: candidate.path)
-                if attempt("symlink-bookmark", inodeSource: "bookmark", grant: grant, inspection: inspection, requiredResolvedPath: candidate.path) { selectedGrant = grant }
-                else { Engine.releaseGrant(handle: grant.handle) }
+            let blockNames = [
+                "fid-caches", "fid-library", "fid-mobile", "fid-telephonyui-direct",
+                "photos-5dot", "photos-4dot", "photos-6dot",
+                "symlink-bookmark", "mobile-documents-library-route",
+                "direct-bookmark-fallback", "bookmark-caches-fallback", "bookmark-library-fallback"
+            ]
+            let routeMemory = AccessRouteMemory(domain: "passcode")
+            let preferred = routeMemory.preferredRoute
+            if let preferred {
+                Engine.diagnostic("passcode operation=access stage=route-memory preferred=\(preferred)")
             }
-
-            // 5. Mobile Documents grant kept alive, then Library, then target.
-            if selectedGrant == nil {
-                let grant = Engine.grantLibraryRoute(path: candidate.path)
-                let inspection = Engine.inspectDirectory(at: candidate.path)
-                if attempt("mobile-documents-library-route", inodeSource: "library-route", grant: grant, inspection: inspection) { selectedGrant = grant }
-                else { Engine.releaseGrant(handle: grant.handle) }
-            }
-
-            // 6. Hidden fallback bookmarks after the primary routes fail.
-            if selectedGrant == nil {
-                let grant = Engine.grant(path: candidate.path)
-                let inspection = Engine.inspectDirectory(at: candidate.path)
-                if attempt("direct-bookmark-fallback", inodeSource: "bookmark", grant: grant, inspection: inspection) { selectedGrant = grant }
-                else { Engine.releaseGrant(handle: grant.handle) }
-            }
-            if selectedGrant == nil {
-                let grant = Engine.grant(path: "/private/var/mobile/Library/Caches")
-                let inspection = Engine.inspectDirectory(at: candidate.path)
-                if attempt("bookmark-caches-fallback", inodeSource: "bookmark", grant: grant, inspection: inspection) { selectedGrant = grant }
-                else { Engine.releaseGrant(handle: grant.handle) }
-            }
-            if selectedGrant == nil {
-                let grant = Engine.grant(path: "/private/var/mobile/Library")
-                let inspection = Engine.inspectDirectory(at: candidate.path)
-                if attempt("bookmark-library-fallback", inodeSource: "bookmark", grant: grant, inspection: inspection) { selectedGrant = grant }
-                else { Engine.releaseGrant(handle: grant.handle) }
+            for name in AccessRouteMemory.prioritize(blockNames, preferred: preferred) {
+                if runRoute(named: name) {
+                    routeMemory.recordSuccess(name)
+                    break
+                }
+                if name == preferred {
+                    routeMemory.recordFailure(of: name)
+                }
             }
 
             if let grant = selectedGrant {
