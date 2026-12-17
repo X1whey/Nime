@@ -79,7 +79,8 @@ struct PasscodeThemeEditorView: View {
                     accentColor: accentColor,
                     onImportTheme: onImportTheme,
                     onOpenArchive: onOpenArchive,
-                    onClose: onClose
+                    onClose: onClose,
+                    useStaticPreview: false
                 )
             }
             .nimeTransparentScrollSurface()
@@ -995,6 +996,7 @@ struct PasscodeThemeEditorView: View {
         var onImportTheme: () -> Void = {}
         var onOpenArchive: (URL) -> Void = { _ in }
         var onClose: () -> Void = {}
+        var useStaticPreview: Bool = true
 
         var body: some View {
             VStack(alignment: .leading, spacing: 16) {
@@ -1002,7 +1004,13 @@ struct PasscodeThemeEditorView: View {
                 resourcesCard
                 trayCard
                 layersCard
-                previewCard
+                Group {
+                    if useStaticPreview {
+                        staticPreviewCard
+                    } else {
+                        previewCard
+                    }
+                }
                 actionsCard
             }
             .frame(maxWidth: 720, alignment: .leading)
@@ -1010,6 +1018,40 @@ struct PasscodeThemeEditorView: View {
             .padding(.horizontal, 20)
             .padding(.top, 22)
             .padding(.bottom, 34)
+        }
+
+        private var staticPreviewCard: some View {
+            GlassCard(surface: .featured) {
+                VStack(alignment: .leading, spacing: 13) {
+                    HStack(alignment: .center, spacing: 8) {
+                        editorHeading(L("ПРЕВЬЮ", "PREVIEW"), symbol: "eye.fill")
+                        Spacer(minLength: 4)
+                        Text("iPhone")
+                            .nimeFont(size: 10, weight: .bold, design: .rounded)
+                            .foregroundStyle(.primary)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .glassChip(in: Capsule())
+                    }
+
+                    if let staticPreview = editor.staticPreview {
+                        Image(uiImage: staticPreview)
+                            .resizable()
+                            .aspectRatio(contentMode: .fit)
+                            .frame(maxWidth: .infinity)
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    } else {
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(Color(red: 0.07, green: 0.07, blue: 0.09))
+                            .frame(height: 230)
+                            .overlay(
+                                Text(L("Добавьте слои для предпросмотра", "Add layers for preview"))
+                                    .nimeFont(size: 13, weight: .medium, design: .rounded)
+                                    .foregroundStyle(.secondary)
+                            )
+                    }
+                }
+            }
         }
 
         private var editorHeader: some View {
