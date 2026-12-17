@@ -60,31 +60,40 @@ Text(model.busy ? L("Проверяю…","Checking…") : L("Проверить
 }
 }
 var passwordsScreen: some View {
-passcodeApplyScreen
-.sheet(isPresented: Binding(
-get: { passcodeScreenMode == .editor },
-set: { if !$0 { passcodeScreenMode = .apply } }
-)) {
-PasscodeThemeEditorView(
-editor: passcodeEditor,
-model: model,
-accentColor: accentColor,
-onImportTheme: {
-passcodeScreenMode = .apply
-DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-showPasscodeImporter = true
-}
-},
-onOpenArchive: { url in
-passcodeScreenMode = .apply
-model.inspectPasscodeTheme(archive: url)
-},
-onClose: {
-passcodeScreenMode = .apply
-}
-)
-.passcodeEditorSheetStyle()
-}
+    ZStack {
+        passcodeApplyScreen
+        if passcodeScreenMode == .editor {
+            VStack(spacing: 0) {
+                Spacer(minLength: 0)
+                Capsule()
+                    .fill(.white.opacity(0.28))
+                    .frame(width: 44, height: 5)
+                    .padding(.top, 8)
+                PasscodeThemeEditorView(
+                    editor: passcodeEditor,
+                    model: model,
+                    accentColor: accentColor,
+                    onImportTheme: {
+                        passcodeScreenMode = .apply
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                            showPasscodeImporter = true
+                        }
+                    },
+                    onOpenArchive: { url in
+                        passcodeScreenMode = .apply
+                        model.inspectPasscodeTheme(archive: url)
+                    },
+                    onClose: {
+                        passcodeScreenMode = .apply
+                    }
+                )
+                .frame(maxHeight: UIScreen.main.bounds.height * 0.9)
+            }
+            .ignoresSafeArea()
+            .transition(.move(edge: .bottom))
+            .animation(.easeInOut(duration: 0.22), value: passcodeScreenMode)
+        }
+    }
 }
 var passcodeApplyScreen: some View {
 ScrollView(showsIndicators: false) {
@@ -108,7 +117,7 @@ GlassButton(prominent: passcodeScreenMode == .apply, transparent: passcodeScreen
                 showPasscodeImporter = true
             } label: {
                 Label(L("Готовая тема","Ready theme"), systemImage: "square.and.arrow.down")
-                    .foregroundStyle(passcodeScreenMode == .apply ? accentColor : .secondary)
+                    .foregroundStyle(.white)
                     .nimeFont(size: 12, weight: .semibold)
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
@@ -120,7 +129,7 @@ GlassButton(prominent: passcodeScreenMode == .apply, transparent: passcodeScreen
                 passcodeScreenMode = .editor
             } label: {
                 Label(L("Редактор","Editor"), systemImage: "slider.horizontal.3")
-                    .foregroundStyle(passcodeScreenMode == .editor ? accentColor : .secondary)
+                    .foregroundStyle(.white)
                     .nimeFont(size: 12, weight: .semibold)
                     .frame(maxWidth: .infinity, minHeight: 44)
             }

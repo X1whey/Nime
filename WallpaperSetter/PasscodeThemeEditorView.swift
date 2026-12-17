@@ -955,6 +955,7 @@ struct PasscodeThemeEditorView: View {
                     }
                 } label: {
                     Label(L("Экспорт .passthm", "Export .passthm"), systemImage: "square.and.arrow.up")
+                        .foregroundStyle(.white)
                         .nimeFont(size: 12, weight: .semibold)
                         .frame(maxWidth: .infinity, minHeight: 42)
                 }
