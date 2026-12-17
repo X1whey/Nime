@@ -22,4 +22,8 @@ All Hotd0g access paths are tried through an ordered cascade, and the app rememb
 
 ## Editor improvements (engine-fallback branch)
 
-The editor update that CI previously downloaded from Dropbox and applied at build time is now committed to the repository itself, and the CI apply step is removed. On top of it the editor gained: background-queue rendering with stale-frame rejection (the main thread no longer blocks on 10-key slicing; `flushRendering()` gives export/apply a fresh synchronous frame), draft autosave to Documents (debounced 2.5 s and on scene-phase change, one restore offer per launch, 40 MB cap), color/gradient layers that flow through the normal pipeline, reset-filters action that keeps the transform. Unit tests cover draft round-trip, color layers and duplicate/reset.
+The editor update that CI previously downloaded from Dropbox and applied at build time is now committed to the repository itself, and the CI apply step is removed. On top of it the editor gained: background-queue rendering with stale-frame rejection (the main thread no longer blocks on 10-key slicing; `flushRendering()` gives export/apply a fresh synchronous frame), draft autosave to Documents (debounced 2.5 s and on scene-phase change, one restore offer per launch, 40 MB cap), color/gradient layers that flow through the normal pipeline, reset-filters action that keeps the transform. Axis snapping is two-stage: a guide
+is shown within 70 grid units and the position is locked within 20 (haptic on
+entering the hard zone); in poster mode the layer can lock to any of the ten
+circle centers per axis, in key mode to the tile center/quarters; snap is also
+re-evaluated when a scale or rotation gesture ends. Unit tests cover all of it.

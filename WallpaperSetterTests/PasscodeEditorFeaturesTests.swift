@@ -21,7 +21,56 @@ final class PasscodeEditorDraftTests: XCTestCase {
         XCTAssertEqual(image.size.height, 64, accuracy: 0.001)
     }
 
-    // MARK: - черновик
+    /// Тесты осевого прилипания: центр контейнера, центры кружков в постере,
+    /// мягкая направляющая без прилипания, кружок-режим с четвертями тайла.
+    func testMoveSnapsToCanvasCenter() {
+        let editor = PasscodeThemeEditorModel()
+        editor.addLayer(image: sampleImage(.purple), digit: nil)
+        editor.setSelectedOffset(CGPoint(x: 12, y: -8))
+        XCTAssertEqual(editor.selectedLayer!.offset.x, 0, accuracy: 0.001)
+        XCTAssertEqual(editor.selectedLayer!.offset.y, 0, accuracy: 0.001)
+    }
+
+    func testMoveShowsGuideWithoutSnapping() {
+        let editor = PasscodeThemeEditorModel()
+        editor.addLayer(image: sampleImage(.purple), digit: nil)
+        editor.setSelectedOffset(CGPoint(x: 60, y: 60))
+        // В пределах превью-радиуса, но вне жёсткого — смещение не меняется,
+        // направляющая есть.
+        XCTAssertEqual(editor.selectedLayer!.offset.x, 60, accuracy: 0.001)
+        XCTAssertNotNil(editor.snapGuideX)
+    }
+
+    func testMoveSnapsToKeyCenterInPosterMode() {
+        let editor = PasscodeThemeEditorModel()
+        editor.addLayer(image: sampleImage(.purple), digit: nil)
+        // Смещение, в котором центр слоя почти совпадает с центром кружка «1».
+        let target = CGPoint(x: -300, y: -425)
+        editor.setSelectedOffset(target)
+        let layer = editor.selectedLayer!
+        XCTAssertEqual(layer.offset.x, -305, accuracy: 0.001)
+        XCTAssertEqual(layer.offset.y, -430.5, accuracy: 0.001)
+    }
+
+    func testKeyModeSnapsToTileCenter() {
+        let editor = PasscodeThemeEditorModel()
+        editor.addLayer(image: sampleImage(.purple), digit: "7")
+        editor.setSelectedOffset(CGPoint(x: 10, y: -10))
+        let layer = editor.selectedLayer!
+        XCTAssertEqual(layer.offset.x, 0, accuracy: 0.001)
+        XCTAssertEqual(layer.offset.y, 0, accuracy: 0.001)
+    }
+
+    func testSnapCurrentOffsetRecalculatesAfterScale() {
+        let editor = PasscodeThemeEditorModel()
+        editor.addLayer(image: sampleImage(.purple), digit: nil)
+        // Смещаем далеко от всех направляющих (в т.ч. после уменьшения слоя).
+        editor.setSelectedOffset(CGPoint(x: 400, y: 400))
+        editor.setSelectedScale(0.5)
+        editor.snapCurrentOffset()
+        XCTAssertEqual(editor.selectedLayer!.offset.x, 400, accuracy: 0.001)
+        XCTAssertNil(editor.snapGuideX)
+    }
 
     func testDraftRoundTripRestoresLayersAndSettings() {
         let editor = PasscodeThemeEditorModel()

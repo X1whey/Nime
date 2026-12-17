@@ -628,6 +628,8 @@ final class PasscodeThemeEditorModel: ObservableObject {
         transformSessionActive = false
         snapGuideX = nil
         snapGuideY = nil
+        hardSnapActiveX = false
+        hardSnapActiveY = false
         refreshRendering()
     }
 
@@ -642,11 +644,88 @@ final class PasscodeThemeEditorModel: ObservableObject {
         return (PasscodeLayerRenderer.gridSize, .zero)
     }
 
+    /// Радиус мягкого подсветивания направляющей и жёсткого прилипания (в координатах сетки).
+    static let snapPreviewRadius: CGFloat = 70.0
+    static let snapRadius: CGFloat = 20.0
+
+    private var hardSnapActiveX = false
+    private var hardSnapActiveY = false
+
+    /// Точки прилипания по оси X: (смещение слоя, координата направляющей).
+    private func snapXCandidates(container: CGSize, layerWidth: CGFloat) -> [(offset: CGFloat, guide: CGFloat)] {
+        var candidates: [(offset: CGFloat, guide: CGFloat)] = []
+        let centerX = container.width / 2.0
+        // центр контейнера
+        candidates.append((0, centerX))
+        // края контейнера: картинка впритык
+        let edgeX = (layerWidth - container.width) / 2.0
+        candidates.append((edgeX, 0))
+        candidates.append((-edgeX, container.width))
+        if sliceMode == .individualKeys {
+            // кружок: центры четвертей тайла — для небольших слоёв внутри клавиши
+            let quarterX = container.width / 4.0
+            candidates.append((quarterX - centerX, quarterX))
+            candidates.append(((container.width - quarterX) - centerX, container.width - quarterX))
+        } else {
+            // постер: центры всех десяти кружков — картинку можно поставить
+            // точно на центр любой клавиши (по осям независимо)
+            for button in PasscodeEditorLayout.buttons {
+                let keyCenterX = CGFloat(button.col) * 305.0 + 305.0 / 2.0
+                candidates.append((keyCenterX - centerX, keyCenterX))
+            }
+        }
+        return candidates
+    }
+
+    private func snapYCandidates(container: CGSize, layerHeight: CGFloat) -> [(offset: CGFloat, guide: CGFloat)] {
+        var candidates: [(offset: CGFloat, guide: CGFloat)] = []
+        let centerY = container.height / 2.0
+        candidates.append((0, centerY))
+        let edgeY = (layerHeight - container.height) / 2.0
+        candidates.append((edgeY, 0))
+        candidates.append((-edgeY, container.height))
+        if sliceMode == .individualKeys {
+            let quarterY = container.height / 4.0
+            candidates.append((quarterY - centerY, quarterY))
+            candidates.append(((container.height - quarterY) - centerY, container.height - quarterY))
+        } else {
+            for button in PasscodeEditorLayout.buttons {
+                let keyCenterY = CGFloat(button.row) * 287.0 + 287.0 / 2.0
+                candidates.append((keyCenterY - centerY, keyCenterY))
+            }
+        }
+        return candidates
+    }
+
+    /// Два уровня: внутри snapPreviewRadius — только направляющая, внутри snapRadius —
+    /// точное прилипание и хаптика при входе в жёсткую зону.
+    private func resolveSnap(candidates: [(offset: CGFloat, guide: CGFloat)],
+                             value: CGFloat,
+                             axis: String) -> (offset: CGFloat, guide: CGFloat?, hard: Bool) {
+        var bestHard: (offset: CGFloat, guide: CGFloat, distance: CGFloat)?
+        var bestPreview: (offset: CGFloat, guide: CGFloat, distance: CGFloat)?
+        for candidate in candidates {
+            let distance = abs(value - candidate.offset)
+            if distance <= Self.snapRadius, bestHard == nil || distance < bestHard!.distance {
+                bestHard = (candidate.offset, candidate.guide, distance)
+            } else if distance <= Self.snapPreviewRadius, bestPreview == nil || distance < bestPreview!.distance {
+                bestPreview = (candidate.offset, candidate.guide, distance)
+            }
+        }
+        if let hard = bestHard {
+            let wasHard = axis == "x" ? hardSnapActiveX : hardSnapActiveY
+            if !wasHard { editorSnapHaptic() }
+            if axis == "x" { hardSnapActiveX = true } else { hardSnapActiveY = true }
+            return (hard.offset, hard.guide, true)
+        }
+        if axis == "x" { hardSnapActiveX = false } else { hardSnapActiveY = false }
+        if let preview = bestPreview { return (value, preview.guide, false) }
+        return (value, nil, false)
+    }
+
     func setSelectedOffset(_ offset: CGPoint, snap: Bool = true) {
         guard let layer = selectedLayer else { return }
         var target = offset
-        let previousX = snapGuideX
-        let previousY = snapGuideY
         snapGuideX = nil
         snapGuideY = nil
         if snap {
@@ -655,29 +734,22 @@ final class PasscodeThemeEditorModel: ObservableObject {
             let base = PasscodeLayerRenderer.baseSize(for: layer.image, in: container, stretch: stretchImage)
             let layerWidth = base.width * layer.scale
             let layerHeight = base.height * layer.scale
-            let threshold: CGFloat = 14.0
-            var xCandidates: [(offset: CGFloat, guide: CGFloat)] = [(0, container.width / 2.0)]
-            let edgeX = (layerWidth - container.width) / 2.0
-            xCandidates.append((edgeX, 0))
-            xCandidates.append((-edgeX, container.width))
-            if let best = xCandidates.min(by: { abs(target.x - $0.offset) < abs(target.x - $1.offset) }),
-               abs(target.x - best.offset) <= threshold {
-                target.x = best.offset
-                snapGuideX = layout.origin.x + best.guide
-            }
-            var yCandidates: [(offset: CGFloat, guide: CGFloat)] = [(0, container.height / 2.0)]
-            let edgeY = (layerHeight - container.height) / 2.0
-            yCandidates.append((edgeY, 0))
-            yCandidates.append((-edgeY, container.height))
-            if let best = yCandidates.min(by: { abs(target.y - $0.offset) < abs(target.y - $1.offset) }),
-               abs(target.y - best.offset) <= threshold {
-                target.y = best.offset
-                snapGuideY = layout.origin.y + best.guide
-            }
-            let newlySnapped = (snapGuideX != nil && previousX == nil) || (snapGuideY != nil && previousY == nil)
-            if newlySnapped { editorSnapHaptic() }
+            let x = resolveSnap(candidates: snapXCandidates(container: container, layerWidth: layerWidth),
+                                value: target.x, axis: "x")
+            let y = resolveSnap(candidates: snapYCandidates(container: container, layerHeight: layerHeight),
+                                value: target.y, axis: "y")
+            target.x = x.offset
+            target.y = y.offset
+            if let guideX = x.guide { snapGuideX = layout.origin.x + guideX } else { snapGuideX = nil }
+            if let guideY = y.guide { snapGuideY = layout.origin.y + guideY } else { snapGuideY = nil }
         }
         mutateSelected { $0.offset = target }
+    }
+
+    /// Пересчитывает прилипание по текущему смещению (по выходу из жеста масштаба/поворота).
+    func snapCurrentOffset() {
+        guard let layer = selectedLayer else { return }
+        setSelectedOffset(layer.offset, snap: true)
     }
 
     func setSelectedScale(_ scale: CGFloat) {

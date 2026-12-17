@@ -413,7 +413,10 @@ private struct LayerTransformOverlay: View {
                                     y: value.translation.height / max(0.01, previewScale))
                 editor.setSelectedOffset(CGPoint(x: startOffset.x + delta.x, y: startOffset.y + delta.y))
             }
-            .onEnded { _ in scheduleFinish() }
+            .onEnded { _ in
+                editor.snapCurrentOffset()
+                scheduleFinish()
+            }
     }
 
     private var magnificationGesture: some Gesture {
@@ -422,7 +425,10 @@ private struct LayerTransformOverlay: View {
                 beginIfNeeded()
                 editor.setSelectedScale(startScale * value)
             }
-            .onEnded { _ in scheduleFinish() }
+            .onEnded { _ in
+                editor.snapCurrentOffset()
+                scheduleFinish()
+            }
     }
 
     private var rotationGesture: some Gesture {
@@ -431,7 +437,10 @@ private struct LayerTransformOverlay: View {
                 beginIfNeeded()
                 editor.setSelectedRotation(startRotation + value.degrees)
             }
-            .onEnded { _ in scheduleFinish() }
+            .onEnded { _ in
+                editor.snapCurrentOffset()
+                scheduleFinish()
+            }
     }
 
     private var handleScaleGesture: some Gesture {
@@ -445,7 +454,10 @@ private struct LayerTransformOverlay: View {
                 let distance = max(1.0, hypot(value.location.x - center.x, value.location.y - center.y))
                 editor.setSelectedScale(startScale * (distance / max(1.0, startDistance)))
             }
-            .onEnded { _ in scheduleFinish() }
+            .onEnded { _ in
+                editor.snapCurrentOffset()
+                scheduleFinish()
+            }
     }
 
     private var handleRotateGesture: some Gesture {
@@ -459,7 +471,10 @@ private struct LayerTransformOverlay: View {
                 let angle = atan2(value.location.y - center.y, value.location.x - center.x)
                 editor.setSelectedRotation(startRotation + (angle - startAngle) * 180.0 / .pi)
             }
-            .onEnded { _ in scheduleFinish() }
+            .onEnded { _ in
+                editor.snapCurrentOffset()
+                scheduleFinish()
+            }
     }
 
     private var ruleOfThirdsGrid: some View {
