@@ -102,7 +102,7 @@ Text(L("Сначала открой системный экран ввода к�
 .foregroundStyle(.secondary)
 .fixedSize(horizontal: false, vertical: true)
 HStack(spacing: 10) {
-GlassButton(prominent: passcodeScreenMode == .apply) {
+GlassButton(prominent: passcodeScreenMode == .apply, transparent: passcodeScreenMode != .apply) {
                 haptic(.light)
                 passcodeScreenMode = .apply
                 showPasscodeImporter = true
@@ -115,7 +115,7 @@ GlassButton(prominent: passcodeScreenMode == .apply) {
             .tint(passcodeScreenMode == .apply ? accentColor : .secondary)
             .disabled(model.busy)
             .accessibilityIdentifier("passcode-theme-import-button")
-        GlassButton(prominent: passcodeScreenMode == .editor) {
+        GlassButton(prominent: passcodeScreenMode == .editor, transparent: passcodeScreenMode != .editor) {
                 haptic(.light)
                 passcodeScreenMode = .editor
             } label: {

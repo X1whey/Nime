@@ -945,7 +945,7 @@ struct PasscodeThemeEditorView: View {
                 .disabled(model.busy || editor.effectiveKeys.isEmpty)
                 .accessibilityIdentifier("passcode-editor-apply-button")
 
-                GlassButton {
+                GlassButton(transparent: true) {
                     editorHaptic()
                     if let urls = editor.exportPassthm() {
                         let names = urls.map(\.lastPathComponent).joined(separator: ", ")
