@@ -1003,7 +1003,7 @@ struct PasscodeThemeEditorView: View {
                 .foregroundStyle(.primary)
                 .padding(.horizontal, 10)
                 .frame(minHeight: 32)
-                .glassChip(in: Capsule())
+                .background(.ultraThinMaterial, in: Capsule())
             }
             .accessibilityLabel(title)
             .accessibilityIdentifier(identifier)
