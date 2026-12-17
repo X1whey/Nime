@@ -303,7 +303,7 @@ final class PasscodeThemeEditorModel: ObservableObject {
                                        contrast: layer.contrast,
                                        saturation: layer.saturation,
                                        blur: layer.blur)
-        if let processed = layer.processedImage, layer.processedSignature == signature {
+        if layer.processedImage != nil, layer.processedSignature == signature {
             return layer
         }
         var copy = layer
