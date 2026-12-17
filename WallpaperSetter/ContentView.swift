@@ -136,6 +136,7 @@ ThemeBackground(accent: accentColor)
 .animation(NIMEAnimation.ease(reduceMotion: reduceMotion, baseDuration: 0.28), value: model.importedName)
 .environmentObject(themeManager)
 .modifier(NIMEHaptics(event: hapticEvent, trigger: hapticTrigger))
+.preferredColorScheme(.dark)
 .sheet(isPresented: $showImporter) {
 TendiesDocumentPicker { selection in
 showImporter = false
