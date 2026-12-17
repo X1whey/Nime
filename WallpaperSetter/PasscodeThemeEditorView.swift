@@ -154,6 +154,7 @@ struct PasscodeThemeEditorView: View {
                    "The editor saved your previous theme state. Continue working on it?"))
         }
     }
+    }
 
     private var editorHeader: some View {
         VStack(alignment: .leading, spacing: 3) {
