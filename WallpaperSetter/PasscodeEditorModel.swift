@@ -191,6 +191,7 @@ final class PasscodeThemeEditorModel: ObservableObject {
         var useResolution: Bool
         var scaleX: CGFloat
         var scaleY: CGFloat
+        var includeKeys: Bool
         var imageLayers: [PasscodeEditorLayer]
         var circleLayers: [String: [PasscodeEditorLayer]]
     }
@@ -198,11 +199,59 @@ final class PasscodeThemeEditorModel: ObservableObject {
     private var renderGeneration = 0
     private var draftSaveDebounce: DispatchWorkItem?
 
-    /// Рендер в фоновой очереди: главный поток больше не блокируется сборкой
-    /// постера и нарезкой десяти клавиш. Устаревшие кадры отбрасываются по generation.
+    /// Превью-режим: пересчитывается только постер, нарезка клавиш откладывается
+    /// до конца жеста/слайдера и до экспорта — так движения не ждут нарезки.
+    private var previewOnly = false
+    private var fastPreviewSource: UIImage?
+
+    func beginFastPreview() {
+        previewOnly = true
+        fastPreviewSource = selectedOriginal(forPreview: 512)
+    }
+
+    func endFastPreview() {
+        refreshRendering()
+    }
+
+    private func selectedOriginal(forPreview maxDimension: CGFloat) -> UIImage? {
+        if let layer = selectedLayer, let digit = selectedLayerDigit,
+           let layers = circleLayers[digit],
+           let layer = layers.first(where: { $0.id == layer.id }) {
+            return PasscodeEditorImageEngine.normalizeAndDownsample(layer.originalImage, maxDimension: maxDimension)
+        }
+        if let layer = selectedLayer, let index = imageLayers.firstIndex(where: { $0.id == layer.id }) {
+            return PasscodeEditorImageEngine.normalizeAndDownsample(imageLayers[index].originalImage, maxDimension: maxDimension)
+        }
+        return nil
+    }
+
+    private func updateFastPreview(_ layer: inout PasscodeEditorLayer) {
+        guard previewOnly, let source = fastPreviewSource else { return }
+        layer.image = PasscodeLayerRenderer.processedImage(original: source, layer: layer)
+        layer.processedSignature = nil
+    }
+
+    private func schedulePreviewRendering() {
+        previewOnly = true
+        pendingRenderWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            self?.pendingRenderWork = nil
+            self?.renderRendering()
+        }
+        pendingRenderWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08, execute: work)
+    }
+
+    /// Полный рендер: постер + нарезка клавиш (перед экспортом, конвертацией, установкой).
     func refreshRendering() {
+        previewOnly = false
+        fastPreviewSource = nil
         pendingRenderWork?.cancel()
         pendingRenderWork = nil
+        renderRendering()
+    }
+
+    private func renderRendering() {
         renderGeneration += 1
         let generation = renderGeneration
         let input = currentRenderInput()
@@ -210,65 +259,103 @@ final class PasscodeThemeEditorModel: ObservableObject {
             let result = Self.computeRender(input)
             DispatchQueue.main.async { [weak self] in
                 guard let self, generation == self.renderGeneration else { return }
-                self.posterPreview = result.poster
-                self.slicedKeys = result.sliced
-                self.customKeys = result.custom
+                self.apply(result)
             }
         }
         scheduleDraftSave()
     }
 
-    private func scheduleRendering() {
-        pendingRenderWork?.cancel()
-        let work = DispatchWorkItem { [weak self] in
-            self?.pendingRenderWork = nil
-            self?.refreshRendering()
+    private func apply(_ result: RenderResult) {
+        posterPreview = result.poster
+        if result.keysComputed {
+            slicedKeys = result.sliced
+            customKeys = result.custom
         }
-        pendingRenderWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08, execute: work)
+        imageLayers = result.imageLayers
+        circleLayers = result.circleLayers
     }
 
     /// Немедленный синхронный рендер: перед экспортом, конвертацией и установкой темы,
     /// чтобы фоновой очереди не достался устаревший кадр.
     func flushRendering() {
+        previewOnly = false
+        fastPreviewSource = nil
         pendingRenderWork?.cancel()
         pendingRenderWork = nil
         renderGeneration += 1
-        let result = Self.computeRender(currentRenderInput())
-        posterPreview = result.poster
-        slicedKeys = result.sliced
-        customKeys = result.custom
+        let result = Self.computeRender(currentRenderInput(includeKeys: true))
+        apply(result)
     }
 
-    private func currentRenderInput() -> RenderInput {
+    private func currentRenderInput(includeKeys: Bool? = nil) -> RenderInput {
         RenderInput(mode: sliceMode, stretch: stretchImage, mask: maskToCircles,
                     useResolution: useCustomResolution,
                     scaleX: resolutionScaleX, scaleY: resolutionScaleY,
+                    includeKeys: includeKeys ?? (sliceMode == .individualKeys ? true : !previewOnly),
                     imageLayers: imageLayers, circleLayers: circleLayers)
     }
 
-    /// Чистая функция рендера: работает со снимком, поэтому потокобезопасна.
-    private static func computeRender(_ input: RenderInput) -> (poster: UIImage?, sliced: [String: UIImage], custom: [String: UIImage]) {
+    /// Кэш обработки слоя: пересчитывает фильтры, только если изменились
+    /// исходник (revision) или параметры. Безопасно вызывать и в фоне, и в главном потоке.
+    private static func resolvedLayer(_ layer: PasscodeEditorLayer) -> PasscodeEditorLayer {
+        let signature = FilterSignature(revision: layer.sourceRevision,
+                                       brightness: layer.brightness,
+                                       contrast: layer.contrast,
+                                       saturation: layer.saturation,
+                                       blur: layer.blur)
+        if let processed = layer.processedImage, layer.processedSignature == signature {
+            return layer
+        }
+        var copy = layer
+        copy.image = PasscodeLayerRenderer.processedImage(original: layer.originalImage, layer: layer)
+        copy.processedSignature = signature
+        return copy
+    }
+
+    private static func resolvedLayers(_ layers: [PasscodeEditorLayer]) -> [PasscodeEditorLayer] {
+        layers.map { resolvedLayer($0) }
+    }
+
+    private struct RenderResult {
+        var poster: UIImage?
+        var sliced: [String: UIImage]
+        var custom: [String: UIImage]
+        var keysComputed: Bool
+        var imageLayers: [PasscodeEditorLayer]
+        var circleLayers: [String: [PasscodeEditorLayer]]
+    }
+
+    private static func computeRender(_ input: RenderInput) -> RenderResult {
+        let imageLayers = resolvedLayers(input.imageLayers)
+        let circleLayers = input.circleLayers.mapValues { resolvedLayers($0) }
         if input.mode == .posterSlice {
-            guard !input.imageLayers.isEmpty,
-                  let poster = PasscodeLayerRenderer.renderPoster(layers: input.imageLayers, stretch: input.stretch) else {
-                return (nil, [:], [:])
+            guard !imageLayers.isEmpty,
+                  let poster = PasscodeLayerRenderer.renderPoster(layers: imageLayers, stretch: input.stretch) else {
+                return RenderResult(poster: nil, sliced: [:], custom: [:], keysComputed: false,
+                                    imageLayers: imageLayers, circleLayers: circleLayers)
+            }
+            guard input.includeKeys else {
+                // Превью-режим: нарезка клавиш не нужна, она появится по завершении жеста/слайдера.
+                return RenderResult(poster: poster, sliced: [:], custom: [:], keysComputed: false,
+                                    imageLayers: imageLayers, circleLayers: circleLayers)
             }
             let raw = PasscodeLayerRenderer.slicePoster(poster, maskToCircles: input.mask)
             let sliced = input.useResolution
                 ? raw.mapValues { PasscodeEditorImageEngine.scaled($0, scaleX: input.scaleX, scaleY: input.scaleY) }
                 : raw
-            return (poster, sliced, [:])
+            return RenderResult(poster: poster, sliced: sliced, custom: [:], keysComputed: true,
+                                imageLayers: imageLayers, circleLayers: circleLayers)
         }
         var rendered: [String: UIImage] = [:]
-        for digit in input.circleLayers.keys.sorted() {
-            guard let layers = input.circleLayers[digit], !layers.isEmpty,
-                  let key = PasscodeLayerRenderer.renderKey(layers: layers, stretch: input.stretch, maskCircle: input.mask) else { continue }
+        for digit in circleLayers.keys.sorted() {
+            guard let layers = circleLayers[digit], !layers.isEmpty, input.includeKeys else { continue }
+            guard let key = PasscodeLayerRenderer.renderKey(layers: layers, stretch: input.stretch, maskCircle: input.mask) else { continue }
             rendered[digit] = input.useResolution
                 ? PasscodeEditorImageEngine.scaled(key, scaleX: input.scaleX, scaleY: input.scaleY)
                 : key
         }
-        return (nil, [:], rendered)
+        return RenderResult(poster: nil, sliced: [:], custom: rendered, keysComputed: input.includeKeys,
+                            imageLayers: imageLayers, circleLayers: circleLayers)
     }
 
     // MARK: - черновик
@@ -392,7 +479,6 @@ final class PasscodeThemeEditorModel: ObservableObject {
             layer.contrast = draftLayer.contrast
             layer.saturation = draftLayer.saturation
             layer.blur = draftLayer.blur
-            PasscodeLayerRenderer.refreshProcessedImage(&layer)
             if let digit = draftLayer.digit {
                 newCircles[digit, default: []].append(layer)
             } else {
@@ -518,7 +604,7 @@ final class PasscodeThemeEditorModel: ObservableObject {
             errorMessage = L("Сначала добавь изображение.", "Add an image first.")
             return
         }
-        guard let poster = PasscodeLayerRenderer.renderPoster(layers: imageLayers, stretch: stretchImage) else { return }
+        guard let poster = PasscodeLayerRenderer.renderPoster(layers: Self.resolvedLayers(imageLayers), stretch: stretchImage) else { return }
         let tiles = PasscodeLayerRenderer.slicePoster(poster, maskToCircles: true)
         guard !tiles.isEmpty else { return }
         recordUndo()
@@ -543,8 +629,8 @@ final class PasscodeThemeEditorModel: ObservableObject {
         if sliceMode == .individualKeys {
             var keys: [String: UIImage] = [:]
             for digit in circleLayers.keys.sorted() {
-                guard let layers = circleLayers[digit], !layers.isEmpty,
-                      let key = PasscodeLayerRenderer.renderKey(layers: layers, stretch: stretchImage, maskCircle: maskToCircles) else { continue }
+                let resolved = Self.resolvedLayers(layers)
+                guard let key = PasscodeLayerRenderer.renderKey(layers: resolved, stretch: stretchImage, maskCircle: maskToCircles) else { continue }
                 keys[digit] = scaleForResolution(key)
             }
             customKeys = keys
@@ -572,7 +658,7 @@ final class PasscodeThemeEditorModel: ObservableObject {
             refreshRendering()
         } else {
             guard !imageLayers.isEmpty,
-                  let poster = PasscodeLayerRenderer.renderPoster(layers: imageLayers, stretch: stretchImage) else { return }
+                  let poster = PasscodeLayerRenderer.renderPoster(layers: Self.resolvedLayers(imageLayers), stretch: stretchImage) else { return }
             recordUndo()
             let layer = PasscodeEditorLayer(name: L("Изображение", "Image"), image: poster)
             imageLayers = [layer]
@@ -602,18 +688,18 @@ final class PasscodeThemeEditorModel: ObservableObject {
         refreshRendering()
     }
 
-    private func mutateSelected(_ body: (inout PasscodeEditorLayer) -> Void) {
+    private func mutateSelected(_ body: (inout PasscodeEditorLayer) -> Void, preview: Bool = true) {
         guard let selectedLayerID else { return }
         for digit in Array(circleLayers.keys) {
             guard var layers = circleLayers[digit], let index = layers.firstIndex(where: { $0.id == selectedLayerID }) else { continue }
             body(&layers[index])
             circleLayers[digit] = layers
-            if !transformSessionActive { scheduleRendering() }
+            if preview { schedulePreviewRendering() } else { refreshRendering() }
             return
         }
         if let index = imageLayers.firstIndex(where: { $0.id == selectedLayerID }) {
             body(&imageLayers[index])
-            if !transformSessionActive { scheduleRendering() }
+            if preview { schedulePreviewRendering() } else { refreshRendering() }
         }
     }
 
@@ -767,30 +853,34 @@ final class PasscodeThemeEditorModel: ObservableObject {
     }
 
     func setSelectedBrightness(_ value: Double) {
+        previewOnly = true
         mutateSelected { layer in
             layer.brightness = value
-            PasscodeLayerRenderer.refreshProcessedImage(&layer)
+            updateFastPreview(&layer)
         }
     }
 
     func setSelectedContrast(_ value: Double) {
+        previewOnly = true
         mutateSelected { layer in
             layer.contrast = value
-            PasscodeLayerRenderer.refreshProcessedImage(&layer)
+            updateFastPreview(&layer)
         }
     }
 
     func setSelectedSaturation(_ value: Double) {
+        previewOnly = true
         mutateSelected { layer in
             layer.saturation = value
-            PasscodeLayerRenderer.refreshProcessedImage(&layer)
+            updateFastPreview(&layer)
         }
     }
 
     func setSelectedBlur(_ value: Double) {
+        previewOnly = true
         mutateSelected { layer in
             layer.blur = value
-            PasscodeLayerRenderer.refreshProcessedImage(&layer)
+            updateFastPreview(&layer)
         }
     }
 
@@ -805,7 +895,6 @@ final class PasscodeThemeEditorModel: ObservableObject {
             layer.contrast = 1.0
             layer.saturation = 1.0
             layer.blur = 0.0
-            PasscodeLayerRenderer.refreshProcessedImage(&layer)
         }
     }
 
@@ -844,8 +933,10 @@ final class PasscodeThemeEditorModel: ObservableObject {
         recordUndo()
         let isCircle = selectedLayerDigit != nil
         let normalized = PasscodeEditorImageEngine.normalizeAndDownsample(image, maxDimension: isCircle ? 1024 : 2048)
-        mutateSelected { layer in
+        mutateSelected({ layer in
             layer.originalImage = normalized
+            layer.sourceRevision += 1
+            layer.processedSignature = nil
             layer.offset = .zero
             layer.scale = 1.0
             layer.rotation = 0.0
@@ -853,8 +944,7 @@ final class PasscodeThemeEditorModel: ObservableObject {
             layer.contrast = 1.0
             layer.saturation = 1.0
             layer.blur = 0.0
-            PasscodeLayerRenderer.refreshProcessedImage(&layer)
-        }
+        }, preview: false)
         snapGuideX = nil
         snapGuideY = nil
         errorMessage = nil
@@ -917,13 +1007,14 @@ final class PasscodeThemeEditorModel: ObservableObject {
     func resetSelectedFilters() {
         guard selectedLayer != nil else { return }
         recordUndo()
-        mutateSelected { layer in
+        previewOnly = false
+        fastPreviewSource = nil
+        mutateSelected({ layer in
             layer.brightness = 0.0
             layer.contrast = 1.0
             layer.saturation = 1.0
             layer.blur = 0.0
-            PasscodeLayerRenderer.refreshProcessedImage(&layer)
-        }
+        }, preview: false)
     }
 
     func addPhotosToTray(_ images: [UIImage]) {
@@ -1000,7 +1091,8 @@ final class PasscodeThemeEditorModel: ObservableObject {
                         self.recordUndo()
                         self.mutateSelected { layer in
                             layer.originalImage = cut
-                            PasscodeLayerRenderer.refreshProcessedImage(&layer)
+                            layer.sourceRevision += 1
+                            layer.processedSignature = nil
                         }
                     } else {
                         self.errorMessage = L("Не удалось удалить фон. Попробуй другое фото.", "Could not remove the background. Try another photo.")

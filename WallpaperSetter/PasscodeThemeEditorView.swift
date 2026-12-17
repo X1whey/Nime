@@ -856,7 +856,12 @@ struct PasscodeThemeEditorView: View {
                     .foregroundStyle(.secondary)
             }
             Slider(value: value, in: range, onEditingChanged: { editing in
-                if editing { editor.recordUndo() }
+                if editing {
+                    editor.recordUndo()
+                    editor.beginFastPreview()
+                } else {
+                    editor.endFastPreview()
+                }
             })
                 .tint(accentColor)
         }

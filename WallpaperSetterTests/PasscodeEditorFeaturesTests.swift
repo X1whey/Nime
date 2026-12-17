@@ -172,4 +172,17 @@ final class PasscodeEditorDraftTests: XCTestCase {
         XCTAssertNotNil(editor.posterPreview)
         XCTAssertEqual(editor.slicedKeys.count, 10)
     }
+
+    func testFiltersAreProcessedOnRenderNotOnSet() {
+        let editor = PasscodeThemeEditorModel()
+        editor.addLayer(image: sampleImage(.blue), digit: nil)
+        let before = editor.selectedLayer!.image
+        editor.setSelectedBrightness(0.5)
+        XCTAssertTrue(editor.selectedLayer!.image === before,
+                      "фильтр не должен пересчитывать картинку синхронно")
+        editor.flushRendering()
+        XCTAssertFalse(editor.selectedLayer!.image === before,
+                       "после рендера слой должен содержать обработанную картинку")
+        XCTAssertEqual(editor.slicedKeys.count, 10)
+    }
 }

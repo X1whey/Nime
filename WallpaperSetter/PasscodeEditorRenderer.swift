@@ -3,11 +3,26 @@ import CoreImage
 import CoreImage.CIFilterBuiltins
 import Vision
 
+/// Подпись параметров фильтров и версии исходника: по ней понимаем,
+/// нужно ли пересчитывать обработанную картинку слоя.
+struct FilterSignature: Equatable {
+    let revision: Int
+    let brightness: Double
+    let contrast: Double
+    let saturation: Double
+    let blur: Double
+}
+
 struct PasscodeEditorLayer: Identifiable {
-    var id: UUID
+    let id: UUID
     var name: String
     var image: UIImage
     var originalImage: UIImage
+    /// Версия исходника: инкрементируется при замене originalImage.
+    var sourceRevision: Int = 0
+    /// Результат обработки исходника текущими параметрами (кэш для фонового рендера).
+    var processedImage: UIImage?
+    var processedSignature: FilterSignature?
     var offset: CGPoint = .zero
     var scale: CGFloat = 1.0
     var rotation: CGFloat = 0.0
