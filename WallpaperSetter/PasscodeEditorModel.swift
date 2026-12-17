@@ -41,6 +41,7 @@ final class PasscodeThemeEditorModel: ObservableObject {
     @Published var snapGuideX: CGFloat?
     @Published var snapGuideY: CGFloat?
     @Published var trayPhotos: [PasscodeTrayPhoto] = []
+    @Published var staticPreview: UIImage? = nil
 
     private struct Snapshot {
         var imageLayers: [PasscodeEditorLayer]
@@ -270,9 +271,47 @@ final class PasscodeThemeEditorModel: ObservableObject {
         if result.keysComputed {
             slicedKeys = result.sliced
             customKeys = result.custom
+            generateStaticPreview(from: effectiveKeys)
         }
         imageLayers = result.imageLayers
         circleLayers = result.circleLayers
+    }
+
+    private func generateStaticPreview(from keys: [String: UIImage]) {
+        guard !keys.isEmpty else {
+            staticPreview = nil
+            return
+        }
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let renderer = UIGraphicsImageRenderer(size: CGSize(width: 360, height: 460), format: {
+                let f = UIGraphicsImageRendererFormat()
+                f.scale = 1.0
+                f.opaque = false
+                return f
+            }())
+            let image = renderer.image { ctx in
+                let cg = ctx.cgContext
+                let colors = [UIColor(red: 0.05, green: 0.06, blue: 0.10, alpha: 1).cgColor,
+                              UIColor(red: 0.12, green: 0.16, blue: 0.28, alpha: 1).cgColor] as CFArray
+                if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 1]) {
+                    cg.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 360, y: 460), options: [])
+                }
+                let colW: CGFloat = 305.0 * (360.0 / 915.0)
+                let rowH: CGFloat = 287.0 * (460.0 / 1148.0)
+                let diameter: CGFloat = 222.0 * (360.0 / 915.0)
+                for btn in PasscodeEditorLayout.buttons {
+                    guard let keyImage = keys[btn.digit] else { continue }
+                    let centerX = (CGFloat(btn.col) * colW + colW / 2.0)
+                    let centerY = (CGFloat(btn.row) * rowH + rowH / 2.0)
+                    keyImage.draw(in: CGRect(x: centerX - diameter / 2.0,
+                                             y: centerY - diameter / 2.0,
+                                             width: diameter, height: diameter))
+                }
+            }
+            DispatchQueue.main.async { [weak self] in
+                self?.staticPreview = image
+            }
+        }
     }
 
     /// Немедленный синхронный рендер: перед экспортом, конвертацией и установкой темы,

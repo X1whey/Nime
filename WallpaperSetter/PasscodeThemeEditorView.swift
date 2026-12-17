@@ -73,19 +73,7 @@ struct PasscodeThemeEditorView: View {
             ThemeBackground(accent: accentColor)
                 .ignoresSafeArea()
             ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 16) {
-                    editorHeader
-                    resourcesCard
-                    trayCard
-                    layersCard
-                    previewCard
-                    actionsCard
-                }
-                .frame(maxWidth: 720, alignment: .leading)
-                .frame(maxWidth: .infinity, alignment: .center)
-                .padding(.horizontal, 20)
-                .padding(.top, 22)
-                .padding(.bottom, 34)
+                editorContent
             }
             .nimeTransparentScrollSurface()
             .accessibilityIdentifier("passcode-editor-sheet-scroll")
@@ -991,6 +979,22 @@ struct PasscodeThemeEditorView: View {
             .accessibilityIdentifier(identifier)
         }
         .frame(minHeight: 40)
+    }
+
+    private var editorContent: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            editorHeader
+            resourcesCard
+            trayCard
+            layersCard
+            previewCard
+            actionsCard
+        }
+        .frame(maxWidth: 720, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .center)
+        .padding(.horizontal, 20)
+        .padding(.top, 22)
+        .padding(.bottom, 34)
     }
 
     private func editorHeading(_ title: String, symbol: String) -> some View {

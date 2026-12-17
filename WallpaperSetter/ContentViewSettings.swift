@@ -164,32 +164,15 @@ Text(model.passcodeSummary)
 }
 }
 Text(L("После установки темы вернуть оригиналы и тему Apple можно во вкладке «Бэкапы».", "After installing a theme, restore originals and the Apple theme in the Backups tab."))
-.nimeFont(size: 12, weight: .medium, design: .rounded)
-.foregroundStyle(.secondary)
-.fixedSize(horizontal: false, vertical: true)
-.padding(.horizontal, 3)
+    .nimeFont(size: 12, weight: .medium, design: .rounded)
+    .foregroundStyle(.secondary)
+    .fixedSize(horizontal: false, vertical: true)
+    .padding(.horizontal, 3)
 if passcodeScreenMode == .editor {
     Divider()
         .padding(.vertical, 8)
-    PasscodeThemeEditorView(
-        editor: passcodeEditor,
-        model: model,
-        accentColor: accentColor,
-        onImportTheme: {
-            passcodeScreenMode = .apply
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                showPasscodeImporter = true
-            }
-        },
-        onOpenArchive: { url in
-            passcodeScreenMode = .apply
-            model.inspectPasscodeTheme(archive: url)
-        },
-        onClose: {
-            passcodeScreenMode = .apply
-        }
-    )
-    .frame(maxWidth: .infinity)
+    passcodeEditor.editorContent
+        .frame(maxWidth: .infinity)
 }
 }
 .frame(maxWidth: 720, alignment: .leading)
