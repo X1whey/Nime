@@ -48,7 +48,7 @@ struct PasscodeEditorPreviewView: View {
                         keyView(button: button, scale: scale)
                     }
 
-                    if let layer = editor.selectedLayer {
+                    if let layer = editor.selectedLayer, editor.selectedLayerDigit == nil {
                         let geometry = overlayGeometry(for: layer, scale: scale)
                         LayerTransformOverlay(editor: editor,
                                               center: geometry.center,
@@ -67,7 +67,6 @@ struct PasscodeEditorPreviewView: View {
         }
         .aspectRatio(gridW / gridH, contentMode: .fit)
         .frame(maxWidth: 300)
-        .frame(maxWidth: .infinity)
         .overlay(alignment: .topTrailing) {
             if editor.useCustomResolution {
                 HStack {
@@ -90,6 +89,11 @@ struct PasscodeEditorPreviewView: View {
     @ViewBuilder
     private func keyView(button: PasscodeEditorKey, scale: CGFloat) -> some View {
         let isCircles = editor.sliceMode == .individualKeys && makeCirclesEnabled
+        if isCircles {
+            return CircleKeyView(editor: editor, button: button, scale: scale,
+                                 colW: colW, rowH: rowH, onAddImage: onAddImage,
+                                 makeCirclesEnabled: makeCirclesEnabled)
+        }
         let physics = keyPressPhysics(digit: button.digit)
         let center = CGPoint(x: (CGFloat(button.col) * colW + colW / 2.0) * scale,
                              y: (CGFloat(button.row) * rowH + rowH / 2.0) * scale)
@@ -224,6 +228,147 @@ struct PasscodeEditorPreviewView: View {
         let size = CGSize(width: max(20, base.width * layer.scale * scale),
                           height: max(20, base.height * layer.scale * scale))
         return (center, size)
+    }
+}
+
+private struct CircleKeyView: View {
+    @ObservedObject var editor: PasscodeThemeEditorModel
+    let button: PasscodeEditorKey
+    let scale: CGFloat
+    let colW: CGFloat
+    let rowH: CGFloat
+    let onAddImage: (String) -> Void
+    let makeCirclesEnabled: Bool
+
+    @State private var gestureActive = false
+    @State private var startOffset = CGPoint.zero
+    @State private var startRotation: CGFloat = 0.0
+    @State private var startStretchX: CGFloat = 1.0
+    @State private var startStretchY: CGFloat = 1.0
+
+    private var isCircles: Bool { editor.sliceMode == .individualKeys && makeCirclesEnabled }
+    private var topLayer: PasscodeEditorLayer? { editor.circleLayers[button.digit]?.last }
+    private var diameter: CGFloat { 222.0 * scale }
+    private var keyImage: UIImage? { editor.customKeys[button.digit] }
+
+    private var center: CGPoint {
+        CGPoint(x: (CGFloat(button.col) * colW + colW / 2.0) * scale,
+                y: (CGFloat(button.row) * rowH + rowH / 2.0) * scale)
+    }
+
+    private var layerScale: CGFloat { topLayer?.scale ?? 1.0 }
+    private var layerStretchX: CGFloat { topLayer?.stretchX ?? 1.0 }
+    private var layerStretchY: CGFloat { topLayer?.stretchY ?? 1.0 }
+    private var layerRotation: CGFloat { topLayer?.rotation ?? 0.0 }
+    private var layerOffset: CGPoint { topLayer?.offset ?? .zero }
+    private var layerOpacity: Double { Double(topLayer?.opacity ?? 1.0) }
+    private var isSelected: Bool { topLayer.map { editor.selectedLayerID == $0.id } ?? false }
+
+    private func haptic() {
+        UIImpactFeedbackGenerator(style: .light).prepare()
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    }
+
+    private func beginGesture() {
+        guard let top = topLayer else { return }
+        editor.selectLayer(id: top.id, digit: button.digit)
+        startOffset = top.offset
+        startRotation = top.rotation
+        startStretchX = top.stretchX
+        startStretchY = top.stretchY
+        editor.beginTransformGesture()
+        gestureActive = true
+    }
+
+    private var moveGesture: some Gesture {
+        DragGesture(minimumDistance: 6)
+            .onChanged { value in
+                if !gestureActive { beginGesture() }
+                let delta = CGPoint(x: value.translation.width / max(0.01, scale),
+                                    y: value.translation.height / max(0.01, scale))
+                editor.setSelectedOffset(CGPoint(x: startOffset.x + delta.x, y: startOffset.y + delta.y))
+            }
+            .onEnded { _ in gestureActive = false }
+    }
+
+    private var stretchGesture: some Gesture {
+        MagnificationGesture(minimumScaleRange: 0.8)
+            .onChanged { value in
+                if !gestureActive { beginGesture() }
+                let s = max(0.5, min(3.0, startStretchX * value))
+                editor.setSelectedStretchX(s)
+                editor.setSelectedStretchY(s)
+            }
+            .onEnded { _ in gestureActive = false }
+    }
+
+    private var rotateGesture: some Gesture {
+        RotationGesture()
+            .onChanged { value in
+                if !gestureActive { beginGesture() }
+                editor.setSelectedRotation(startRotation + value)
+            }
+            .onEnded { _ in gestureActive = false }
+    }
+
+    var body: some View {
+        ZStack {
+            if editor.maskToCircles || isCircles {
+                Circle()
+                    .fill(Color.white.opacity(0.10))
+                    .frame(width: diameter, height: diameter)
+                Circle()
+                    .stroke(Color.white.opacity(0.28), lineWidth: 1)
+                    .frame(width: diameter, height: diameter)
+            } else {
+                Rectangle().fill(Color.clear)
+            }
+            if let keyImage {
+                Image(uiImage: keyImage)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+                    .frame(width: diameter, height: diameter)
+                    .clipShape(Circle())
+                Circle()
+                    .stroke(Color.white.opacity(0.24), lineWidth: 0.8)
+                    .frame(width: diameter, height: diameter)
+            } else {
+                Button {
+                    onAddImage(button.digit)
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 24 * scale, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.75))
+                        .frame(width: diameter, height: diameter)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(L("Добавить картинку на кружок \(button.digit)", "Add image to circle \(button.digit)"))
+            }
+        }
+        .frame(width: colW * scale, height: rowH * scale)
+        .position(center)
+        .offset(x: layerOffset.x * scale, y: layerOffset.y * scale)
+        .scaleEffect(x: layerScale * layerStretchX, y: layerScale * layerStretchY)
+        .rotationEffect(.degrees(layerRotation), anchor: .center)
+        .opacity(layerOpacity)
+        .contentShape(Rectangle())
+        .overlay(
+            Circle()
+                .stroke(Color(red: 0.20, green: 0.58, blue: 1.0), lineWidth: isSelected ? 2.5 : 1)
+                .frame(width: diameter, height: diameter)
+                .allowsHitTesting(false)
+        )
+        .highPriorityGesture(moveGesture)
+        .gesture(stretchGesture)
+        .gesture(rotateGesture)
+        .onTapGesture {
+            haptic()
+            guard let top = topLayer else { return }
+            editor.selectLayer(id: top.id, digit: button.digit)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(L("Кружок \(button.digit)", "Circle \(button.digit)"))
     }
 }
 
