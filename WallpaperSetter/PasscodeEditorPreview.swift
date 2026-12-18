@@ -292,7 +292,7 @@ private struct CircleKeyView: View {
     }
 
     private var stretchGesture: some Gesture {
-        MagnificationGesture(minimumScaleRange: 0.8)
+        MagnificationGesture()
             .onChanged { value in
                 if !gestureActive { beginGesture() }
                 let s = max(0.5, min(3.0, startStretchX * value))
@@ -306,7 +306,7 @@ private struct CircleKeyView: View {
         RotationGesture()
             .onChanged { value in
                 if !gestureActive { beginGesture() }
-                editor.setSelectedRotation(startRotation + value)
+                editor.setSelectedRotation(startRotation + value.degrees)
             }
             .onEnded { _ in gestureActive = false }
     }
