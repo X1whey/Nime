@@ -109,88 +109,6 @@ Text(L("Сначала открой системный экран ввода к�
 .nimeFont(size: 11, weight: .medium, design: .rounded)
 .foregroundStyle(.secondary)
 .fixedSize(horizontal: false, vertical: true)
-HStack(spacing: 10) {
-GlassButton(prominent: passcodeScreenMode == .apply) {
-haptic(.light)
-passcodeScreenMode = .apply
-showPasscodeImporter = true
-} label: {
-Label(L("Готовая тема","Ready theme"), systemImage: "square.and.arrow.down")
-.foregroundStyle(.white)
-.nimeFont(size: 12, weight: .semibold)
-.frame(maxWidth: .infinity, minHeight: 44)
-}
-.tint(passcodeScreenMode == .apply ? accentColor : .secondary)
-.disabled(model.busy)
-.accessibilityIdentifier("passcode-theme-import-button")
-GlassButton(prominent: passcodeScreenMode == .editor) {
-haptic(.light)
-passcodeScreenMode = .editor
-} label: {
-Label(L("Редактор","Editor"), systemImage: "slider.horizontal.3")
-.foregroundStyle(.white)
-.nimeFont(size: 12, weight: .semibold)
-.frame(maxWidth: .infinity, minHeight: 44)
-}
-.tint(passcodeScreenMode == .editor ? accentColor : .secondary)
-.disabled(model.busy)
-.accessibilityIdentifier("passcode-theme-editor-button")
-}
-if passcodeScreenMode == .apply {
-if let preview = model.passcodePreview {
-VStack(alignment: .leading, spacing: 12) {
-Text(preview.archiveName)
-.nimeFont(size: 13, weight: .semibold)
-.foregroundStyle(.primary)
-.lineLimit(2)
-Text(L("TelephonyUI-\(preview.version) · файлов: \(preview.fileCount) · клавиш: \(preview.keys.count)", "TelephonyUI-\(preview.version) · files: \(preview.fileCount) · keys: \(preview.keys.count)"))
-.nimeFont(size: 11, weight: .medium, design: .rounded)
-.foregroundStyle(.secondary)
-PasscodeThemePreviewView(keys: preview.keys)
-GlassButton(prominent: true) {
-haptic(.light)
-model.applyLoadedPasscodeTheme()
-} label: {
-Label(L("Применить тему", "Apply theme"), systemImage: "checkmark.circle.fill")
-.nimeFont(size: 13, weight: .semibold)
-.frame(maxWidth: .infinity, minHeight: 48)
-}
-.disabled(model.busy)
-.accessibilityIdentifier("passcode-theme-apply-button")
-GlassButton {
-haptic(.light)
-passcodeEditor.adopt(keys: preview.keys)
-passcodeScreenMode = .editor
-} label: {
-Label(L("Изменить в редакторе", "Edit in editor"), systemImage: "slider.horizontal.3")
-.nimeFont(size: 12, weight: .semibold)
-.frame(maxWidth: .infinity, minHeight: 42)
-}
-.disabled(model.busy)
-.accessibilityIdentifier("passcode-theme-edit-button")
-GlassButton {
-haptic(.light)
-model.clearPasscodePreview()
-} label: {
-Label(L("Выгрузить тему", "Unload theme"), systemImage: "xmark.circle")
-.nimeFont(size: 12, weight: .semibold)
-.frame(maxWidth: .infinity, minHeight: 42)
-}
-.disabled(model.busy)
-.accessibilityIdentifier("passcode-theme-clear-button")
-}
-.padding(.top, 2)
-}
-if !model.passcodeSummary.isEmpty {
-Text(model.passcodeSummary)
-.nimeFont(size: 11, weight: .medium, design: .rounded)
-.foregroundStyle(readableAccentText)
-.fixedSize(horizontal: false, vertical: true)
-.accessibilityIdentifier("passcode-theme-status")
-}
-}
-}
-}
 PasscodeThemeEditorView(
 editor: passcodeEditor,
 model: model,
@@ -212,6 +130,7 @@ Text(model.passcodeSummary)
 .fixedSize(horizontal: false, vertical: true)
 .padding(.horizontal, 4)
 .accessibilityIdentifier("passcode-theme-status")
+}
 }
 }
 Text(L("После установки темы вернуть оригиналы и тему Apple можно во вкладке «Бэкапы».", "After installing a theme, restore originals and the Apple theme in the Backups tab."))
