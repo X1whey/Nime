@@ -66,22 +66,6 @@ var passcodeApplyScreen: some View {
 ScrollView(showsIndicators: false) {
 VStack(alignment: .leading, spacing: pageSectionSpacing) {
 pageTitle(L("Пароли","Passwords"), subtitle: L("Темы экрана ввода код-пароля","Passcode screen themes"))
-GlassCard(surface: .featured) {
-VStack(alignment: .leading, spacing: 13) {
-settingHeading(L("ТЕМА КОД-ПАРОЛЯ","PASSCODE THEME"), symbol: "circle.grid.3x3.fill")
-Text(L("Импортируй готовую тему .passthm или собери свою из фото. NIME проверит ZIP и PNG, затем запросит доступ Hotd0g только к найденному кэшу TelephonyUI.","Import a ready .passthm theme or build your own from a photo. NIME validates ZIP and PNG, then requests Hotd0g access only to the detected TelephonyUI cache."))
-.nimeFont(size: 12, weight: .medium, design: .rounded)
-.foregroundStyle(.secondary)
-.fixedSize(horizontal: false, vertical: true)
-Text(L("Сначала открой системный экран ввода код-пароля, чтобы iOS создала кэш клавиш, затем вернись сюда. NIME меняет только существующие файлы клавиш и подтверждает установку проверкой содержимого.","First open the system passcode screen so iOS creates the key cache, then return here. NIME changes only existing key files and confirms installation by verifying content."))
-.nimeFont(size: 11, weight: .medium, design: .rounded)
-.foregroundStyle(.secondary)
-.fixedSize(horizontal: false, vertical: true)
-Text(L("После установки темы вернуть оригиналы и тему Apple можно во вкладке «Бэкапы».", "After installing a theme, restore originals and the Apple theme in the Backups tab."))
-.nimeFont(size: 12, weight: .medium, design: .rounded)
-.foregroundStyle(.secondary)
-.fixedSize(horizontal: false, vertical: true)
-.padding(.horizontal, 3)
 PasscodeThemeEditorView(
         editor: passcodeEditor,
         model: model,
@@ -101,8 +85,6 @@ PasscodeThemeEditorView(
 .frame(maxWidth: .infinity, alignment: .center)
 .padding(.horizontal, 20)
 .padding(.top, floatingHeaderClearance)
-}
-}
 }
 .accessibilityIdentifier("passwords-scroll-view")
 .nimeTransparentScrollSurface()

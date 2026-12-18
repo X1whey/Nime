@@ -89,7 +89,7 @@ struct PasscodeThemeEditorView: View {
     }
 
     private var resourcesCard: some View {
-        GlassCard(surface: .quiet) {
+        VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 editorHeading(L("КАТАЛОГ И РЕСУРСЫ", "CATALOG AND RESOURCES"), symbol: "square.grid.2x2.fill")
                     .padding(.bottom, 4)
@@ -195,7 +195,7 @@ struct PasscodeThemeEditorView: View {
     }
 
     private var layersCard: some View {
-        GlassCard(surface: .quiet) {
+        VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 12) {
                 editorHeading(L("УПРАВЛЕНИЕ СЛОЯМИ", "LAYER MANAGEMENT"), symbol: "square.3.layers.3d")
                 Button {
@@ -321,7 +321,7 @@ struct PasscodeThemeEditorView: View {
     }
 
     private var previewCard: some View {
-        GlassCard(surface: .featured) {
+        VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 13) {
                 HStack(alignment: .center, spacing: 8) {
                     editorHeading(L("ИНТЕРАКТИВНОЕ ПРЕВЬЮ", "INTERACTIVE PREVIEW"), symbol: "eye.fill")
@@ -642,7 +642,7 @@ struct PasscodeThemeEditorView: View {
     }
 
     private var actionsCard: some View {
-        GlassCard(surface: .quiet) {
+        VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 12) {
                 editorHeading(L("ДЕЙСТВИЯ", "ACTIONS"), symbol: "bolt.fill")
                 optionMenuRow(title: L("Язык код-пароля", "Passcode language"),
