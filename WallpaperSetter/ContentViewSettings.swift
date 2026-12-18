@@ -111,14 +111,6 @@ model.inspectPasscodeTheme(archive: url)
 },
 onClose: { }
 )
-.gesture(
-DragGesture(coordinateSpace: .global)
-.onEnded { value in
-if value.translation.height > 200 {
-passcodeScreenMode = .apply
-}
-}
-)
 }
 var passcodeApplyScreen: some View {
 ScrollView(showsIndicators: false) {
