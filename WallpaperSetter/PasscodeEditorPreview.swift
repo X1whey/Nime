@@ -13,8 +13,10 @@ struct PasscodeEditorPreviewView: View {
     @State private var pressedDigit: String? = nil
     @State private var recoilDipDigit: String? = nil
     @State private var recoilDipTask: Task<Void, Never>? = nil
+    @State private var makeCirclesEnabled: Bool = true
 
     private func keyPressPhysics(digit: String) -> (scaleX: CGFloat, scaleY: CGFloat, opacity: CGFloat, isPressed: Bool) {
+        guard makeCirclesEnabled else { return (1.0, 1.0, 1.0, false) }
         guard pressedDigit == digit else {
             return (1.0, 1.0, (recoilDipDigit == digit) ? 0.70 : 1.0, false)
         }
@@ -73,10 +75,12 @@ struct PasscodeEditorPreviewView: View {
 
     @ViewBuilder
     private func keyView(button: PasscodeEditorKey, scale: CGFloat) -> some View {
+        // When makeCirclesEnabled is false, show square keys
+        let isCircles = editor.sliceMode == .individualKeys && makeCirclesEnabled
         let physics = keyPressPhysics(digit: button.digit)
         let center = CGPoint(x: (CGFloat(button.col) * colW + colW / 2.0) * scale,
                              y: (CGFloat(button.row) * rowH + rowH / 2.0) * scale)
-        let diameter = 222.0 * scale
+        let diameter = isCircles ? (222.0 * scale) : (colW * scale + rowH * scale)
         let isCircles = editor.sliceMode == .individualKeys
         let keyImage: UIImage? = {
             if isCircles { return editor.customKeys[button.digit] }
@@ -84,7 +88,7 @@ struct PasscodeEditorPreviewView: View {
             return nil
         }()
         ZStack {
-            if editor.maskToCircles || isCircles {
+            if makeCirclesEnabled && (editor.maskToCircles || isCircles) {
                 Circle()
                     .fill(Color.white.opacity(isCircles ? 0.10 : 0.18))
                     .frame(width: diameter, height: diameter)
@@ -106,7 +110,7 @@ struct PasscodeEditorPreviewView: View {
                 } else {
                     Image(uiImage: keyImage)
                         .resizable()
-                        .frame(width: colW * scale, height: rowH * scale)
+                        .frame(width: isCircles ? diameter : colW * scale, height: isCircles ? diameter : rowH * scale)
                 }
                 Circle()
                     .stroke(Color.white.opacity(0.24), lineWidth: 0.8)

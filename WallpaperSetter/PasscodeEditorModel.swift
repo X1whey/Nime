@@ -45,6 +45,7 @@ final class PasscodeThemeEditorModel: ObservableObject {
     @Published var busyRemovingBackground = false
     @Published var editAllLayers = false
     @Published var passthmSmallFormat = false
+    @Published var makeCirclesEnabled = true
 
     private struct Snapshot {
         var imageLayers: [PasscodeEditorLayer]
@@ -59,6 +60,7 @@ final class PasscodeThemeEditorModel: ObservableObject {
         var horizontalBlockSpacing: Int
         var customResolutionWidth: Int
         var customResolutionHeight: Int
+        var makeCirclesEnabled: Bool
     }
 
     private var undoStack: [Snapshot] = []
@@ -157,7 +159,8 @@ final class PasscodeThemeEditorModel: ObservableObject {
                  verticalBlockSpacing: verticalBlockSpacing,
                  horizontalBlockSpacing: horizontalBlockSpacing,
                  customResolutionWidth: customResolutionWidth,
-                 customResolutionHeight: customResolutionHeight)
+                 customResolutionHeight: customResolutionHeight,
+                 makeCirclesEnabled: makeCirclesEnabled)
     }
 
     private func syncUndoFlags() {
@@ -178,6 +181,7 @@ final class PasscodeThemeEditorModel: ObservableObject {
         horizontalBlockSpacing = snapshot.horizontalBlockSpacing
         customResolutionWidth = snapshot.customResolutionWidth
         customResolutionHeight = snapshot.customResolutionHeight
+        makeCirclesEnabled = snapshot.makeCirclesEnabled
         refreshRendering()
     }
 
@@ -651,6 +655,7 @@ final class PasscodeThemeEditorModel: ObservableObject {
 
     func setMaskToCircles(_ value: Bool) {
         maskToCircles = value
+        if !value { makeCirclesEnabled = false }
         refreshRendering()
     }
 
@@ -661,6 +666,7 @@ final class PasscodeThemeEditorModel: ObservableObject {
 
     func setPassthmSmallFormat(_ value: Bool) {
         passthmSmallFormat = value
+        if value { makeCirclesEnabled = true }
         refreshRendering()
     }
 
@@ -695,6 +701,8 @@ final class PasscodeThemeEditorModel: ObservableObject {
         customKeys = [:]
         posterPreview = nil
         useCustomResolution = false
+        maskToCircles = true
+        makeCirclesEnabled = true
         verticalBlockSpacing = 0
         horizontalBlockSpacing = 0
         combinedBlockSpacing = 0
