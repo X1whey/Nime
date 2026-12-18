@@ -90,11 +90,11 @@ struct PasscodeEditorPreviewView: View {
     private func keyView(button: PasscodeEditorKey, scale: CGFloat) -> some View {
         let isCircles = editor.sliceMode == .individualKeys && makeCirclesEnabled
         if isCircles {
-            return CircleKeyView(editor: editor, button: button, scale: scale,
-                                 colW: colW, rowH: rowH, onAddImage: onAddImage,
-                                 makeCirclesEnabled: makeCirclesEnabled)
-        }
-        let physics = keyPressPhysics(digit: button.digit)
+            CircleKeyView(editor: editor, button: button, scale: scale,
+                          colW: colW, rowH: rowH, onAddImage: onAddImage,
+                          makeCirclesEnabled: makeCirclesEnabled)
+        } else {
+            let physics = keyPressPhysics(digit: button.digit)
         let center = CGPoint(x: (CGFloat(button.col) * colW + colW / 2.0) * scale,
                              y: (CGFloat(button.row) * rowH + rowH / 2.0) * scale)
 
@@ -189,6 +189,7 @@ struct PasscodeEditorPreviewView: View {
                 editorHaptic()
                 editor.selectLayer(id: top.id, digit: button.digit)
             }
+        }
         }
     }
 
