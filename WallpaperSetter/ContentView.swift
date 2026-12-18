@@ -284,8 +284,6 @@ model.summary = authError?.localizedDescription ?? L("Face ID не подтве�
 }
 var header: some View {
 GlassNavigation(
-title: "NIME",
-subtitle: L("Студия кастомизации", "Customization studio"),
 isBusy: model.busy,
 isReady: model.engineConnected,
 tint: accentColor,

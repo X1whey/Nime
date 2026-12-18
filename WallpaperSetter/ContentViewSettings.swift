@@ -141,7 +141,7 @@ VStack(alignment: .leading, spacing: 3) {
 Text(L("Любой цвет", "Any color"))
 .nimeFont(size: 14, weight: .semibold, design: .rounded)
 .foregroundStyle(.primary)
-Text(L("Нажми на круг и выбери цвет. Палитра фона и стекла построится из него.", "Tap the circle and pick a color. The background and glass palette is built from it."))
+Text(L("Нажми на круг и выбери цвет. Цветовая палитра фона и стекла построится из него.", "Tap the circle and pick a color. The background and glass palette is built from it."))
 .nimeFont(size: 11, weight: .medium, design: .rounded)
 .foregroundStyle(.secondary)
 .fixedSize(horizontal: false, vertical: true)
@@ -156,7 +156,7 @@ Text("\(themeManager.customAccentHex ?? "") · " + L("цвет сразу при
 .accessibilityIdentifier("custom-accent-hex")
 customizationSlider(
 title: L("Яркость цвета","Color brightness"),
-subtitle: L("Настрой светлоту, не меняя выбранный тон","Adjust lightness without changing the hue"),
+subtitle: L("Настройка светлоту, не меняя выбранный тон","Adjust lightness without changing the hue"),
 symbol: "sun.max.fill",
 value: customBrightnessBinding,
 range: 0.35...1.0,
@@ -173,7 +173,7 @@ themeManager.resetAccent()
 .tint(accentColor)
 .accessibilityIdentifier("reset-custom-accent-button")
 } else {
-Text(L("Сейчас выбран системный синий из палитры Apple.", "Currently using Apple's system blue."))
+Text(L("Сейчас выбран системный синий из цветовой палитры Apple.", "Currently using Apple's system blue."))
 .nimeFont(size: 11, weight: .medium, design: .rounded)
 .foregroundStyle(.secondary)
 .fixedSize(horizontal: false, vertical: true)

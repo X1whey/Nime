@@ -327,6 +327,21 @@ final class PasscodeThemeEditorModel: ObservableObject {
 
     func convertToImage() {
         if sliceMode == .individualKeys {
+            // Try circle layer images first if in circle mode
+            if sliceMode == .individualKeys && !circleLayers.isEmpty {
+                let firstLayer = circleLayers.first?.value.first
+                if let layerImage = firstLayer?.image, let poster = PasscodeLayerRenderer.composePosterFromKeys(["0": layerImage]) {
+                    recordUndo()
+                    let layer = PasscodeEditorLayer(name: L("Изображение", "Image"), image: poster)
+                    imageLayers = [layer]
+                    sliceMode = .posterSlice
+                    selectedLayerID = layer.id
+                    selectedDigit = nil
+                    errorMessage = nil
+                    refreshRendering()
+                    return
+                }
+            }
             let keys = customKeys
             guard !keys.isEmpty, let poster = PasscodeLayerRenderer.composePosterFromKeys(keys) else {
                 errorMessage = L("Сначала добавь картинки на кружки.", "Add images to the circles first.")
