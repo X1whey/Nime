@@ -373,18 +373,13 @@ func toolDetail(_ tool: ToolPage) -> some View {
 switch tool {
 case .wallpapers: homeScreen
 case .passcode:
-if faceIDEnabled && !isPasscodeUnlocked {
-faceIDLockScreen
-} else {
 passwordsScreen
-}
 case .tweaks:
 TweaksView(
 topInset: floatingHeaderClearance,
 onOpenWallpapers: { openTool(.wallpapers) },
 onOpenPasswords: { openTool(.passcode) }
 )
-case .journal: logsScreen
 case .settings: settingsScreen
 }
 }
