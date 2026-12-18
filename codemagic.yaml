@@ -8,8 +8,8 @@ workflows:
     scripts:
       - name: Install XcodeGen
         script: brew install xcodegen
-      - name: Apply editor update
-        script: python3 Tools/apply_editor_update.py
+      - name: Apply editor update (disabled)
+        script: echo "skipped" 
       - name: Generate Xcode project
         script: xcodegen generate
       - name: Build unsigned app
