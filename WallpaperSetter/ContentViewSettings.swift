@@ -94,24 +94,6 @@ Text(model.logText.components(separatedBy: .newlines).last(where: { !$0.isEmpty 
 }
 }
 }
-var passwordsScreen: some View {
-ZStack(alignment: .bottom) {
-passcodeApplyScreen
-PasscodeThemeEditorView(
-editor: passcodeEditor,
-model: model,
-accentColor: accentColor,
-onImportTheme: {
-DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-showPasscodeImporter = true
-}
-},
-onOpenArchive: { url in
-model.inspectPasscodeTheme(archive: url)
-},
-onClose: { }
-)
-}
 var passcodeApplyScreen: some View {
 ScrollView(showsIndicators: false) {
 VStack(alignment: .leading, spacing: pageSectionSpacing) {
@@ -153,6 +135,25 @@ Text(L("После установки темы вернуть оригиналы
 .safeAreaInset(edge: .bottom, spacing: 0) {
 Color.clear.frame(height: bottomScrollClearance).accessibilityHidden(true)
 }
+}
+}
+var passwordsScreen: some View {
+ZStack(alignment: .bottom) {
+passcodeApplyScreen
+PasscodeThemeEditorView(
+editor: passcodeEditor,
+model: model,
+accentColor: accentColor,
+onImportTheme: {
+DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+showPasscodeImporter = true
+}
+},
+onOpenArchive: { url in
+model.inspectPasscodeTheme(archive: url)
+},
+onClose: { }
+)
 }
 }
 var settingsScreen: some View {
@@ -540,5 +541,4 @@ case .heavy: hapticEvent = .heavy
 default: hapticEvent = .medium
 }
 hapticTrigger &+= 1
-}
 }
