@@ -27,3 +27,13 @@ if ui_parts:
     if result.returncode != 0:
         raise SystemExit("UI patch failed")
     print("UI patch applied:", len(ui_parts), "parts")
+
+delta_path = tools / "ui_fix35.b64"
+if delta_path.exists():
+    patch = lzma.decompress(base64.b64decode(delta_path.read_text().strip()))
+    result = subprocess.run(["patch", "-p1", "-N"], input=patch, cwd=str(root), capture_output=True)
+    print(result.stdout.decode(errors="replace"))
+    print(result.stderr.decode(errors="replace"))
+    if result.returncode != 0:
+        raise SystemExit("delta patch failed")
+    print("Delta patch applied:", len(patch), "bytes")
