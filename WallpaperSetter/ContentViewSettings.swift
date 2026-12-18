@@ -94,7 +94,7 @@ Text(model.logText.components(separatedBy: .newlines).last(where: { !$0.isEmpty 
 }
 }
 }
-var passcodeApplyScreen: some View {
+var passwordsScreen: some View {
 ScrollView(showsIndicators: false) {
 VStack(alignment: .leading, spacing: pageSectionSpacing) {
 pageTitle(L("Пароли","Passwords"), subtitle: L("Темы экрана ввода код-пароля","Passcode screen themes"))
@@ -109,6 +109,20 @@ Text(L("Сначала открой системный экран ввода к�
 .nimeFont(size: 11, weight: .medium, design: .rounded)
 .foregroundStyle(.secondary)
 .fixedSize(horizontal: false, vertical: true)
+PasscodeThemeEditorView(
+editor: passcodeEditor,
+model: model,
+accentColor: accentColor,
+onImportTheme: {
+DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+showPasscodeImporter = true
+}
+},
+onOpenArchive: { url in
+model.inspectPasscodeTheme(archive: url)
+},
+onClose: { }
+)
 if !model.passcodeSummary.isEmpty {
 Text(model.passcodeSummary)
 .nimeFont(size: 11, weight: .medium, design: .rounded)
@@ -116,8 +130,6 @@ Text(model.passcodeSummary)
 .fixedSize(horizontal: false, vertical: true)
 .padding(.horizontal, 4)
 .accessibilityIdentifier("passcode-theme-status")
-}
-}
 }
 Text(L("После установки темы вернуть оригиналы и тему Apple можно во вкладке «Бэкапы».", "After installing a theme, restore originals and the Apple theme in the Backups tab."))
 .nimeFont(size: 12, weight: .medium, design: .rounded)
@@ -135,25 +147,6 @@ Text(L("После установки темы вернуть оригиналы
 .safeAreaInset(edge: .bottom, spacing: 0) {
 Color.clear.frame(height: bottomScrollClearance).accessibilityHidden(true)
 }
-}
-}
-var passwordsScreen: some View {
-ZStack(alignment: .bottom) {
-passcodeApplyScreen
-PasscodeThemeEditorView(
-editor: passcodeEditor,
-model: model,
-accentColor: accentColor,
-onImportTheme: {
-DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-showPasscodeImporter = true
-}
-},
-onOpenArchive: { url in
-model.inspectPasscodeTheme(archive: url)
-},
-onClose: { }
-)
 }
 }
 var settingsScreen: some View {
@@ -541,4 +534,6 @@ case .heavy: hapticEvent = .heavy
 default: hapticEvent = .medium
 }
 hapticTrigger &+= 1
+}
+}
 }
