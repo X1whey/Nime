@@ -552,6 +552,14 @@ struct PasscodeThemeEditorView: View {
                     .frame(height: 118)
                     .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(accentColor.opacity(0.75), lineWidth: 1.5))
 
+                    MovePadView { dx, dy in
+                        editorHaptic()
+                        if let layer = editor.selectedLayer {
+                            editor.recordUndo()
+                            editor.setSelectedOffset(CGPoint(x: layer.offset.x + dx, y: layer.offset.y + dy))
+                        }
+                    }
+
                     HStack(spacing: 10) {
                         editUndoButton(title: L("Отменить", "Undo"), icon: "arrow.uturn.backward", enabled: editor.canUndo) { editor.undo() }
                         editUndoButton(title: L("Повторить", "Redo"), icon: "arrow.uturn.forward", enabled: editor.canRedo) { editor.redo() }
@@ -676,6 +684,58 @@ struct PasscodeThemeEditorView: View {
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
+    }
+
+    private struct MovePadView: View {
+        let onMove: (CGFloat, CGFloat) -> Void
+        @State private var isPressed = false
+
+        var body: some View {
+            GeometryReader { geo in
+                let size = min(geo.size.width, geo.size.height)
+                ZStack {
+                    // Crosshair
+                    Rectangle().fill(Color.primary.opacity(0.06))
+                        .frame(width: size * 0.55, height: size * 0.55)
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    Rectangle().fill(Color.primary.opacity(0.10)).frame(width: 1, height: size * 0.55)
+                    Rectangle().fill(Color.primary.opacity(0.10)).frame(width: size * 0.55, height: 1)
+
+                    // Directional buttons
+                    HStack(spacing: size * 0.12) {
+                        Button { isPressed = true; onMove(0, -size * 0.08) } label: { Image(systemName: "chevron.up").font(.system(size: size * 0.14, weight: .bold)).foregroundStyle(.primary) }
+                        Spacer()
+                        Button { isPressed = true; onMove(-size * 0.08, 0) } label: { Image(systemName: "chevron.left").font(.system(size: size * 0.14, weight: .bold)).foregroundStyle(.primary) }
+                        Button { isPressed = true; onMove(size * 0.08, 0) } label: { Image(systemName: "chevron.right").font(.system(size: size * 0.14, weight: .bold)).foregroundStyle(.primary) }
+                        Spacer()
+                        Button { isPressed = true; onMove(0, size * 0.08) } label: { Image(systemName: "chevron.down").font(.system(size: size * 0.14, weight: .bold)).foregroundStyle(.primary) }
+                    }
+                    .padding(size * 0.1)
+                }
+                .frame(width: size, height: size)
+                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .stucklessPressedBackground(isPressed)
+                .onTapGesture { isPressed = false }
+                .highPriorityGesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { value in
+                            let dx = value.translation.width / size
+                            let dy = value.translation.height / size
+                            onMove(dx * size * 0.15, dy * size * 0.15)
+                        }
+                        .onEnded { _ in isPressed = false }
+                )
+            }
+            .frame(height: 120)
+        }
+    }
+
+    private extension View {
+        @ViewBuilder
+        func stucklessPressedBackground(_ isPressed: Bool) -> some View {
+            self.scaleEffect(isPressed ? 0.97 : 1.0)
+                .animation(.easeOut(duration: 0.08), value: isPressed)
+        }
     }
 
     private func resolutionInputField(title: String, value: Binding<Int>, range: ClosedRange<Int>) -> some View {
