@@ -596,8 +596,8 @@ final class PasscodeThemeEditorModel: ObservableObject {
     }
 
     func restoreOffsetsFromStoredResolution() {
-        verticalBlockSpacing = max(-120, min(120, ((Double(customResolutionHeight) - Double(Self.baseResolutionHeight)) / 3.0).rounded()))
-        horizontalBlockSpacing = max(-120, min(120, ((Double(customResolutionWidth) - Double(Self.baseResolutionWidth)) / 2.0).rounded()))
+        verticalBlockSpacing = Int(max(-120, min(120, ((Double(customResolutionHeight) - Double(Self.baseResolutionHeight)) / 3.0).rounded())))
+        horizontalBlockSpacing = Int(max(-120, min(120, ((Double(customResolutionWidth) - Double(Self.baseResolutionWidth)) / 2.0).rounded())))
         syncCombinedFromComponents()
     }
 
