@@ -34,6 +34,7 @@ struct ContentView: View {
 @AppStorage("glassCardsEnabled") var glassCardsEnabled = true
 @AppStorage("glassControlsEnabled") var glassControlsEnabled = true
 @AppStorage("reduceSectionAnimations") var reduceSectionAnimations = false
+@AppStorage("glassTintIntensity") var glassTintIntensity = 0.35
 @AppStorage("faceIDEnabled") var faceIDEnabled = false
 @State var isPasscodeUnlocked = false
 var installEngine: InstallEngine { .hotd0g }
@@ -383,6 +384,7 @@ topInset: floatingHeaderClearance,
 onOpenWallpapers: { openTool(.wallpapers) },
 onOpenPasswords: { openTool(.passcode) }
 )
+case .journal: settingsScreen
 case .settings: settingsScreen
 }
 }

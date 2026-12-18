@@ -631,12 +631,14 @@ enum SettingsSection: String, CaseIterable, Identifiable {
 case general = "general"
 case customization = "customization"
 case engine = "engine"
+case about = "about"
 var id: String { rawValue }
 var title: String {
 switch self {
 case .general: return L("Основные", "General")
 case .customization: return L("Кастомизация", "Customization")
 case .engine: return L("Движок", "Engine")
+case .about: return L("О приложении", "About")
 }
 }
 }
