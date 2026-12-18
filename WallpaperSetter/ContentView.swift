@@ -31,6 +31,9 @@ struct ContentView: View {
 @AppStorage("autoOpenPosterBoard") var autoOpenPosterBoard = true
 @AppStorage("confirmReset") var confirmReset = true
 @AppStorage("saveLogs") var saveLogs = true
+@AppStorage("glassCardsEnabled") var glassCardsEnabled = true
+@AppStorage("glassControlsEnabled") var glassControlsEnabled = true
+@AppStorage("reduceSectionAnimations") var reduceSectionAnimations = false
 @AppStorage("faceIDEnabled") var faceIDEnabled = false
 @State var isPasscodeUnlocked = false
 var installEngine: InstallEngine { .hotd0g }
