@@ -426,6 +426,30 @@ self.append("Восстановление клавиш не выполнено: 
 }
 }
 }
+func bookRestart() {
+    guard !busy else { return }
+    busy = true
+    passcodeSummary = L("Перезапускаю кэш клавиш (book restart)…","Restarting key cache (book restart)…")
+    DispatchQueue.global(qos: .userInitiated).async {
+        do {
+            let report = try self.passcodeThemeInstaller.restoreAppleTheme()
+            DispatchQueue.main.async {
+                self.busy = false
+                self.engineConnected = Engine.connected
+                self.refreshBackupAvailability()
+                self.passcodeSummary = report.detail
+                self.append("Book restart: кэш клавиш сброшен, \(report.installedFiles) файл(ов). Перезапусти клавиатуру, чтобы iOS создала системные изображения.")
+            }
+        } catch {
+            DispatchQueue.main.async {
+                self.busy = false
+                self.passcodeSummary = error.localizedDescription
+                self.append("Book restart не выполнен: \(error.localizedDescription)")
+            }
+        }
+    }
+}
+
 func restorePasscodeOriginals() {
 guard !busy else { return }
 busy = true

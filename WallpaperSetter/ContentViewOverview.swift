@@ -61,6 +61,16 @@ Label(L("Тема Apple", "Apple theme"), systemImage: "arrow.uturn.backward")
 }
 .disabled(model.busy)
 .accessibilityIdentifier("backup-restore-passcode-apple")
+GlassButton {
+haptic(.light)
+model.bookRestart()
+} label: {
+Label(L("Book restart / сброс кэша", "Book restart / reset cache"), systemImage: "arrow.triangle.2.circlepath")
+    .nimeFont(size: 12, weight: .semibold, design: .rounded)
+    .frame(maxWidth: .infinity, minHeight: 44)
+}
+.disabled(model.busy)
+.accessibilityIdentifier("backup-book-restart")
 }
 if !model.passcodeSummary.isEmpty {
 Text(model.passcodeSummary)
