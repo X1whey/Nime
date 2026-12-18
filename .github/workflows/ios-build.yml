@@ -2,7 +2,7 @@ name: Nime iOS Build
 
 on:
   push:
-    branches: [engine-fallback]
+    branches: [main]
   workflow_dispatch:
 
 jobs:
@@ -13,7 +13,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          ref: engine-fallback
+          ref: main
 
       - name: Install XcodeGen
         run: brew install xcodegen
