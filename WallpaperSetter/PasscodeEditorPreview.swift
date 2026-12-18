@@ -292,8 +292,15 @@ private struct LayerTransformOverlay: View {
             .onEnded { _ in gestureActive = false }
     }
 
+    private var snapGuideColor: Color { Color(red: 1.0, green: 0.84, blue: 0.04).opacity(0.85) }
+
     var body: some View {
         ZStack {
+            // Snap guides (center crosshair) while transforming
+            if gestureActive {
+                Rectangle().fill(snapGuideColor).frame(width: 1.2).ignoresSafeArea().allowsHitTesting(false)
+                Rectangle().fill(snapGuideColor).frame(height: 1.2).ignoresSafeArea().allowsHitTesting(false)
+            }
             RoundedRectangle(cornerRadius: 7, style: .continuous)
                 .fill(Color.clear)
                 .contentShape(Rectangle())
