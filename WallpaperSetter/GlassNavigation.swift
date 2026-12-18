@@ -41,7 +41,11 @@ struct GlassNavigation: View {
     }
 
     private var statusText: some View {
-        Text(isBusy ? L("В РАБОТЕ", "WORKING") : (isReady ? L("ПОДКЛЮЧЁН", "CONNECTED") : L("НЕ ПОДКЛЮЧЁН", "OFFLINE"))
+        let status: String
+        if isBusy { status = L("В РАБОТЕ", "WORKING") }
+        else if isReady { status = L("ПОДКЛЮЧЁН", "CONNECTED") }
+        else { status = L("НЕ ПОДКЛЮЧЁН", "OFFLINE") }
+        return Text(status)
             .nimeFont(size: 9, weight: .bold, design: .rounded)
             .foregroundStyle(isBusy ? Color.orange : (isReady ? Color.green : Color.red.opacity(0.88)))
             .lineLimit(1)
