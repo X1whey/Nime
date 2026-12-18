@@ -1,13 +1,15 @@
+import base64
 import gzip
 import pathlib
-import subprocess
 
 root = pathlib.Path(__file__).resolve().parent.parent
-url = "https://www.dropbox.com/scl/fi/btkfvureim6cn0e64dooq/nime-editor-all-fixes.patch.gz?rlkey=4vpkcwjpi3ecb41flkes9t1l2&dl=1"
-gz_path = pathlib.Path("/tmp/nime_editor_all_fixes.patch.gz")
-patch_path = pathlib.Path("/tmp/nime_editor_all_fixes.patch")
-subprocess.run(["curl", "-L", "--fail", "-sS", "-A", "Mozilla/5.0", "-o", str(gz_path), url], check=True)
-patch = gzip.decompress(gz_path.read_bytes())
-patch_path.write_bytes(patch)
-subprocess.run(["git", "apply", "--whitespace=nowarn", str(patch_path)], cwd=str(root), check=True)
-print("Applied all fixes update:", len(patch), "bytes")
+tools = root / "Tools"
+parts = []
+for name in ("preview_new_part1.b64", "preview_new_part2.b64", "preview_new_part3.b64"):
+    parts.append((tools / name).read_text().strip())
+data = gzip.decompress(base64.b64decode("".join(parts)))
+if b"struct PasscodeEditorPreviewView" not in data:
+    raise SystemExit("preview decode failed")
+target = root / "WallpaperSetter" / "PasscodeEditorPreview.swift"
+target.write_bytes(data)
+print("PasscodeEditorPreview.swift updated:", len(data), "bytes")
