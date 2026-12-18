@@ -16,6 +16,8 @@ struct PasscodeEditorLayer: Identifiable {
     var contrast: Double = 1.0
     var saturation: Double = 1.0
     var blur: Double = 0.0
+    var stretchX: CGFloat = 1.0
+    var stretchY: CGFloat = 1.0
 
     init(id: UUID = UUID(), name: String, image: UIImage) {
         self.id = id
@@ -68,7 +70,9 @@ enum PasscodeLayerRenderer {
             context.saveGState()
             context.translateBy(x: canvas.width / 2.0 + layer.offset.x, y: canvas.height / 2.0 + layer.offset.y)
             context.rotate(by: layer.rotation * .pi / 180.0)
-            context.scaleBy(x: layer.scale, y: layer.scale)
+            let sx = layer.scale * max(0.2, min(8.0, layer.stretchX))
+            let sy = layer.scale * max(0.2, min(8.0, layer.stretchY))
+            context.scaleBy(x: sx, y: sy)
             context.setAlpha(CGFloat(layer.opacity))
             image.draw(in: CGRect(x: -canvas.width / 2.0, y: -canvas.height / 2.0, width: canvas.width, height: canvas.height),
                        blendMode: .normal, alpha: 1.0)

@@ -342,17 +342,17 @@ struct PasscodeThemeEditorView: View {
                     if editor.useCustomResolution {
                         VStack(spacing: 8) {
                             resolutionStepperRow(title: L("Высота", "Height"),
-                                                 value: "\(editor.customHeightOffset)",
-                                                 onMinus: { editorHaptic(); editor.adjustHeightOffset(by: -10) },
-                                                 onPlus: { editorHaptic(); editor.adjustHeightOffset(by: 10) })
+                                                 value: "\(editor.verticalBlockSpacing)",
+                                                 onMinus: { editorHaptic(); editor.adjustVerticalSpacing(by: -10) },
+                                                 onPlus: { editorHaptic(); editor.adjustVerticalSpacing(by: 10) })
                             resolutionStepperRow(title: L("Ширина", "Width"),
-                                                 value: "\(editor.customWidthOffset)",
-                                                 onMinus: { editorHaptic(); editor.adjustWidthOffset(by: -10) },
-                                                 onPlus: { editorHaptic(); editor.adjustWidthOffset(by: 10) })
+                                                 value: "\(editor.horizontalBlockSpacing)",
+                                                 onMinus: { editorHaptic(); editor.adjustHorizontalSpacing(by: -10) },
+                                                 onPlus: { editorHaptic(); editor.adjustHorizontalSpacing(by: 10) })
                             resolutionStepperRow(title: L("Оба", "Both"),
                                                  value: editor.bothOffsetLabel,
-                                                 onMinus: { editorHaptic(); editor.adjustBothOffsets(by: -10) },
-                                                 onPlus: { editorHaptic(); editor.adjustBothOffsets(by: 10) })
+                                                 onMinus: { editorHaptic(); editor.adjustCombinedSpacing(by: -10) },
+                                                 onPlus: { editorHaptic(); editor.adjustCombinedSpacing(by: 10) })
                         }
                         HStack(spacing: 8) {
                             Text(L("База: 1170×2532", "Base: 1170×2532"))
@@ -363,6 +363,29 @@ struct PasscodeThemeEditorView: View {
                                    "Total: \(editor.targetResolutionWidth) × \(editor.targetResolutionHeight)"))
                                 .nimeFont(size: 10, weight: .bold, design: .rounded)
                                 .foregroundStyle(accentColor)
+                            if !editor.isCustomResolutionAtBase {
+                                Button {
+                                    editorHaptic()
+                                    editor.resetCustomResolutionToBase()
+                                } label: {
+                                    Image(systemName: "arrow.counterclockwise")
+                                        .font(.system(size: 11, weight: .semibold))
+                                }
+                                .buttonStyle(.plain)
+                                .foregroundStyle(accentColor)
+                            }
+                        }
+                        if !editor.isCustomResolutionSaved {
+                            Button {
+                                editorHaptic()
+                                editor.saveCustomResolution()
+                            } label: {
+                                Label(L("Сохранить разрешение", "Save resolution"), systemImage: "square.and.arrow.down")
+                                    .nimeFont(size: 11, weight: .semibold, design: .rounded)
+                                    .frame(maxWidth: .infinity, minHeight: 34)
+                            }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(accentColor)
                         }
                     }
                     toggleRow(title: L("Выключить обрезку", "Disable cropping"),
@@ -516,6 +539,22 @@ struct PasscodeThemeEditorView: View {
                     HStack(spacing: 10) {
                         editUndoButton(title: L("Отменить", "Undo"), icon: "arrow.uturn.backward", enabled: editor.canUndo) { editor.undo() }
                         editUndoButton(title: L("Повторить", "Redo"), icon: "arrow.uturn.forward", enabled: editor.canRedo) { editor.redo() }
+                    }
+
+                    if editor.layerCount >= 2 {
+                        Toggle(isOn: $editor.editAllLayers) {
+                            HStack {
+                                Text(L("Редактировать все слои", "Edit all layers"))
+                                    .nimeFont(size: 12, weight: .semibold, design: .rounded)
+                                    .foregroundStyle(.primary)
+                                Spacer()
+                                Text(editor.editAllLayers ? L("включено", "on") : L("выкл", "off"))
+                                    .nimeFont(size: 11, weight: .semibold, design: .rounded)
+                                    .foregroundStyle(editor.editAllLayers ? accentColor : .secondary)
+                            }
+                        }
+                        .tint(accentColor)
+                        .padding(.vertical, 2)
                     }
 
                     VStack(alignment: .leading, spacing: 5) {

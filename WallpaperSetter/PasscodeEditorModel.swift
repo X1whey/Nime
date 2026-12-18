@@ -28,8 +28,13 @@ final class PasscodeThemeEditorModel: ObservableObject {
     @Published var languageTarget: PasscodeLanguageTarget = .all
     @Published var boldTarget: PasscodeBoldTarget = .both
     @Published var useCustomResolution: Bool = false
-    @Published var customWidthOffset: Int = 0
-    @Published var customHeightOffset: Int = 0
+    @Published var verticalBlockSpacing: Int = 0
+    @Published var horizontalBlockSpacing: Int = 0
+    @Published var combinedBlockSpacing: Int = 0
+    @Published var customResolutionWidth: Int = 1170
+    @Published var customResolutionHeight: Int = 2532
+    @Published var savedCustomResolutionWidth: Int = 0
+    @Published var savedCustomResolutionHeight: Int = 0
     @Published var exportItem: PasscodeExportItem?
     @Published var errorMessage: String?
     @Published var slicedKeys: [String: UIImage] = [:]
@@ -38,6 +43,7 @@ final class PasscodeThemeEditorModel: ObservableObject {
     @Published var canUndo = false
     @Published var canRedo = false
     @Published var busyRemovingBackground = false
+    @Published var editAllLayers = false
 
     private struct Snapshot {
         var imageLayers: [PasscodeEditorLayer]
@@ -47,6 +53,11 @@ final class PasscodeThemeEditorModel: ObservableObject {
         var sliceMode: PasscodeSliceMode
         var maskToCircles: Bool
         var stretchImage: Bool
+        var useCustomResolution: Bool
+        var verticalBlockSpacing: Int
+        var horizontalBlockSpacing: Int
+        var customResolutionWidth: Int
+        var customResolutionHeight: Int
     }
 
     private var undoStack: [Snapshot] = []
@@ -89,11 +100,33 @@ final class PasscodeThemeEditorModel: ObservableObject {
     }
 
     var targetResolutionWidth: Int {
-        max(585, Self.baseResolutionWidth + customWidthOffset)
+        guard useCustomResolution else { return Self.baseResolutionWidth }
+        return max(240, min(6000, customResolutionWidth))
     }
 
     var targetResolutionHeight: Int {
-        max(1266, Self.baseResolutionHeight + customHeightOffset)
+        guard useCustomResolution else { return Self.baseResolutionHeight }
+        return max(480, min(8000, customResolutionHeight))
+    }
+
+    var customResolutionWidthClamped: Int {
+        max(240, min(6000, customResolutionWidth))
+    }
+
+    var customResolutionHeightClamped: Int {
+        max(480, min(8000, customResolutionHeight))
+    }
+
+    var isCustomResolutionAtBase: Bool {
+        customResolutionWidth == Self.baseResolutionWidth && customResolutionHeight == Self.baseResolutionHeight
+    }
+
+    var isCustomResolutionSaved: Bool {
+        savedCustomResolutionWidth == customResolutionWidth && savedCustomResolutionHeight == customResolutionHeight
+    }
+
+    var hasSavedCustomResolution: Bool {
+        savedCustomResolutionWidth > 0 && savedCustomResolutionHeight > 0
     }
 
     var resolutionScaleX: CGFloat {
@@ -105,9 +138,10 @@ final class PasscodeThemeEditorModel: ObservableObject {
     }
 
     var bothOffsetLabel: String {
-        customWidthOffset == customHeightOffset
-            ? "\(customWidthOffset)"
-            : "\(customWidthOffset)/\(customHeightOffset)"
+        let combined = (verticalBlockSpacing + horizontalBlockSpacing) / 2
+        return verticalBlockSpacing == horizontalBlockSpacing
+            ? "\(verticalBlockSpacing)"
+            : "\(verticalBlockSpacing)/\(horizontalBlockSpacing)"
     }
 
     private var currentSnapshot: Snapshot {
@@ -117,7 +151,12 @@ final class PasscodeThemeEditorModel: ObservableObject {
                  selectedDigit: selectedDigit,
                  sliceMode: sliceMode,
                  maskToCircles: maskToCircles,
-                 stretchImage: stretchImage)
+                 stretchImage: stretchImage,
+                 useCustomResolution: useCustomResolution,
+                 verticalBlockSpacing: verticalBlockSpacing,
+                 horizontalBlockSpacing: horizontalBlockSpacing,
+                 customResolutionWidth: customResolutionWidth,
+                 customResolutionHeight: customResolutionHeight)
     }
 
     private func syncUndoFlags() {
@@ -133,6 +172,11 @@ final class PasscodeThemeEditorModel: ObservableObject {
         sliceMode = snapshot.sliceMode
         maskToCircles = snapshot.maskToCircles
         stretchImage = snapshot.stretchImage
+        useCustomResolution = snapshot.useCustomResolution
+        verticalBlockSpacing = snapshot.verticalBlockSpacing
+        horizontalBlockSpacing = snapshot.horizontalBlockSpacing
+        customResolutionWidth = snapshot.customResolutionWidth
+        customResolutionHeight = snapshot.customResolutionHeight
         refreshRendering()
     }
 
@@ -321,6 +365,18 @@ final class PasscodeThemeEditorModel: ObservableObject {
 
     private func mutateSelected(_ body: (inout PasscodeEditorLayer) -> Void) {
         guard let selectedLayerID else { return }
+        if editAllLayers {
+            for digit in Array(circleLayers.keys) {
+                guard var layers = circleLayers[digit],
+                      let index = layers.firstIndex(where: { $0.id == selectedLayerID }) else { continue }
+                // apply to the selected layer and all other layers in this digit group
+                for i in layers.indices { body(&layers[i]) }
+                circleLayers[digit] = layers
+            }
+            for i in imageLayers.indices { body(&imageLayers[i]) }
+            refreshRendering()
+            return
+        }
         for digit in Array(circleLayers.keys) {
             guard var layers = circleLayers[digit], let index = layers.firstIndex(where: { $0.id == selectedLayerID }) else { continue }
             body(&layers[index])
@@ -386,6 +442,36 @@ final class PasscodeThemeEditorModel: ObservableObject {
 
     func resetSelectedCalibration() {
         recordUndo()
+        if editAllLayers {
+            for digit in Array(circleLayers.keys) {
+                guard var layers = circleLayers[digit] else { continue }
+                for i in layers.indices {
+                    layers[i].offset = .zero
+                    layers[i].scale = 1.0
+                    layers[i].rotation = 0.0
+                    layers[i].opacity = 1.0
+                    layers[i].brightness = 0.0
+                    layers[i].contrast = 1.0
+                    layers[i].saturation = 1.0
+                    layers[i].blur = 0.0
+                    PasscodeLayerRenderer.refreshProcessedImage(&layers[i])
+                }
+                circleLayers[digit] = layers
+            }
+            for i in imageLayers.indices {
+                imageLayers[i].offset = .zero
+                imageLayers[i].scale = 1.0
+                imageLayers[i].rotation = 0.0
+                imageLayers[i].opacity = 1.0
+                imageLayers[i].brightness = 0.0
+                imageLayers[i].contrast = 1.0
+                imageLayers[i].saturation = 1.0
+                imageLayers[i].blur = 0.0
+                PasscodeLayerRenderer.refreshProcessedImage(&imageLayers[i])
+            }
+            refreshRendering()
+            return
+        }
         mutateSelected { layer in
             layer.offset = .zero
             layer.scale = 1.0
@@ -473,22 +559,80 @@ final class PasscodeThemeEditorModel: ObservableObject {
 
     func setCustomResolutionEnabled(_ enabled: Bool) {
         useCustomResolution = enabled
+        if enabled {
+            loadSavedCustomResolutionOrDefault()
+        }
         refreshRendering()
     }
 
-    func adjustWidthOffset(by delta: Int) {
-        customWidthOffset = max(-200, min(200, customWidthOffset + delta))
+    func adjustVerticalSpacing(by delta: Int) {
+        verticalBlockSpacing = max(-120, min(120, verticalBlockSpacing + delta))
+        syncCombinedFromComponents()
+        customResolutionHeight = max(480, min(8000, Self.baseResolutionHeight + verticalBlockSpacing * 3))
         refreshRendering()
     }
 
-    func adjustHeightOffset(by delta: Int) {
-        customHeightOffset = max(-400, min(400, customHeightOffset + delta))
+    func adjustHorizontalSpacing(by delta: Int) {
+        horizontalBlockSpacing = max(-120, min(120, horizontalBlockSpacing + delta))
+        syncCombinedFromComponents()
+        customResolutionWidth = max(240, min(6000, Self.baseResolutionWidth + horizontalBlockSpacing * 2))
         refreshRendering()
     }
 
-    func adjustBothOffsets(by delta: Int) {
-        customWidthOffset = max(-200, min(200, customWidthOffset + delta))
-        customHeightOffset = max(-400, min(400, customHeightOffset + delta))
+    func adjustCombinedSpacing(by delta: Int) {
+        let clamped = max(-120, min(120, combinedBlockSpacing + delta))
+        let deltaV = clamped - combinedBlockSpacing
+        verticalBlockSpacing = max(-120, min(120, (verticalBlockSpacing + deltaV)))
+        horizontalBlockSpacing = max(-120, min(120, (horizontalBlockSpacing + deltaV)))
+        combinedBlockSpacing = clamped
+        customResolutionHeight = max(480, min(8000, Self.baseResolutionHeight + verticalBlockSpacing * 3))
+        customResolutionWidth = max(240, min(6000, Self.baseResolutionWidth + horizontalBlockSpacing * 2))
+        refreshRendering()
+    }
+
+    func syncCombinedFromComponents() {
+        let avg = ((verticalBlockSpacing + horizontalBlockSpacing) / 2)
+        combinedBlockSpacing = max(-120, min(120, avg))
+    }
+
+    func restoreOffsetsFromStoredResolution() {
+        verticalBlockSpacing = max(-120, min(120, ((Double(customResolutionHeight) - Double(Self.baseResolutionHeight)) / 3.0).rounded()))
+        horizontalBlockSpacing = max(-120, min(120, ((Double(customResolutionWidth) - Double(Self.baseResolutionWidth)) / 2.0).rounded()))
+        syncCombinedFromComponents()
+    }
+
+    func loadSavedCustomResolutionOrDefault() {
+        if hasSavedCustomResolution {
+            customResolutionWidth = max(240, min(6000, savedCustomResolutionWidth))
+            customResolutionHeight = max(480, min(8000, savedCustomResolutionHeight))
+        } else {
+            customResolutionWidth = Self.baseResolutionWidth
+            customResolutionHeight = Self.baseResolutionHeight
+        }
+        restoreOffsetsFromStoredResolution()
+    }
+
+    func saveCustomResolution() {
+        ensureCustomResolutionInRange()
+        savedCustomResolutionWidth = customResolutionWidth
+        savedCustomResolutionHeight = customResolutionHeight
+    }
+
+    func ensureCustomResolutionInRange() {
+        if customResolutionWidth != customResolutionWidthClamped { customResolutionWidth = customResolutionWidthClamped }
+        if customResolutionHeight != customResolutionHeightClamped { customResolutionHeight = customResolutionHeightClamped }
+    }
+
+    func resetCustomResolutionToBase() {
+        customResolutionWidth = Self.baseResolutionWidth
+        customResolutionHeight = Self.baseResolutionHeight
+        restoreOffsetsFromStoredResolution()
+    }
+
+    func setCustomResolutionSize(width: Int, height: Int) {
+        customResolutionWidth = max(240, min(6000, width))
+        customResolutionHeight = max(480, min(8000, height))
+        restoreOffsetsFromStoredResolution()
         refreshRendering()
     }
 
@@ -533,8 +677,11 @@ final class PasscodeThemeEditorModel: ObservableObject {
         customKeys = [:]
         posterPreview = nil
         useCustomResolution = false
-        customWidthOffset = 0
-        customHeightOffset = 0
+        verticalBlockSpacing = 0
+        horizontalBlockSpacing = 0
+        combinedBlockSpacing = 0
+        customResolutionWidth = Self.baseResolutionWidth
+        customResolutionHeight = Self.baseResolutionHeight
         errorMessage = nil
         refreshRendering()
     }
