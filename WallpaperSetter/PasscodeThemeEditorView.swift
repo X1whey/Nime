@@ -714,7 +714,8 @@ struct PasscodeThemeEditorView: View {
                 }
                 .frame(width: size, height: size)
                 .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .stucklessPressedBackground(isPressed)
+                .scaleEffect(isPressed ? 0.97 : 1.0)
+                .animation(.easeOut(duration: 0.08), value: isPressed)
                 .onTapGesture { isPressed = false }
                 .highPriorityGesture(
                     DragGesture(minimumDistance: 0)
@@ -727,14 +728,6 @@ struct PasscodeThemeEditorView: View {
                 )
             }
             .frame(height: 120)
-        }
-    }
-
-    private extension View {
-        @ViewBuilder
-        func stucklessPressedBackground(_ isPressed: Bool) -> some View {
-            self.scaleEffect(isPressed ? 0.97 : 1.0)
-                .animation(.easeOut(duration: 0.08), value: isPressed)
         }
     }
 
