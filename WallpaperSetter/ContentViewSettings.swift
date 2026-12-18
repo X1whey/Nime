@@ -116,9 +116,11 @@ passcodeScreenMode = .apply
 showPasscodeImporter = true
 } label: {
 Label(L("Готовая тема","Ready theme"), systemImage: "square.and.arrow.down")
+.foregroundStyle(.white)
 .nimeFont(size: 12, weight: .semibold)
 .frame(maxWidth: .infinity, minHeight: 44)
 }
+.tint(passcodeScreenMode == .apply ? accentColor : .secondary)
 .disabled(model.busy)
 .accessibilityIdentifier("passcode-theme-import-button")
 GlassButton(prominent: passcodeScreenMode == .editor) {
@@ -126,9 +128,11 @@ haptic(.light)
 passcodeScreenMode = .editor
 } label: {
 Label(L("Редактор","Editor"), systemImage: "slider.horizontal.3")
+.foregroundStyle(.white)
 .nimeFont(size: 12, weight: .semibold)
 .frame(maxWidth: .infinity, minHeight: 44)
 }
+.tint(passcodeScreenMode == .editor ? accentColor : .secondary)
 .disabled(model.busy)
 .accessibilityIdentifier("passcode-theme-editor-button")
 }
@@ -187,19 +191,19 @@ Text(model.passcodeSummary)
 }
 }
 }
-if passcodeScreenMode == .editor {
 PasscodeThemeEditorView(
 editor: passcodeEditor,
 model: model,
 accentColor: accentColor,
 onImportTheme: {
-passcodeScreenMode = .apply
+DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
 showPasscodeImporter = true
+}
 },
 onOpenArchive: { url in
-passcodeScreenMode = .apply
 model.inspectPasscodeTheme(archive: url)
-}
+},
+onClose: { }
 )
 if !model.passcodeSummary.isEmpty {
 Text(model.passcodeSummary)
