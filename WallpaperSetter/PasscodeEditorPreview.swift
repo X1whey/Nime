@@ -66,7 +66,7 @@ struct PasscodeEditorPreviewView: View {
             .position(x: proxy.size.width / 2.0, y: proxy.size.height / 2.0)
         }
         .aspectRatio(gridW / gridH, contentMode: .fit)
-        .frame(maxWidth: 330)
+        .frame(maxWidth: 300)
         .frame(maxWidth: .infinity)
         .overlay(alignment: .topTrailing) {
             if editor.useCustomResolution {
@@ -89,11 +89,21 @@ struct PasscodeEditorPreviewView: View {
 
     @ViewBuilder
     private func keyView(button: PasscodeEditorKey, scale: CGFloat) -> some View {
-        // When makeCirclesEnabled is false, show square keys
         let isCircles = editor.sliceMode == .individualKeys && makeCirclesEnabled
         let physics = keyPressPhysics(digit: button.digit)
         let center = CGPoint(x: (CGFloat(button.col) * colW + colW / 2.0) * scale,
                              y: (CGFloat(button.row) * rowH + rowH / 2.0) * scale)
+
+        // Per-layer properties for this digit — individual stretch/rotation/offset/opacity (like Swiss Knife)
+        let digitLayers = editor.circleLayers[button.digit] ?? []
+        let topLayer = digitLayers.last
+        let layerScale = topLayer?.scale ?? 1.0
+        let layerStretchX = topLayer?.stretchX ?? 1.0
+        let layerStretchY = topLayer?.stretchY ?? 1.0
+        let layerRotation = topLayer?.rotation ?? 0.0
+        let layerOffset = topLayer?.offset ?? .zero
+        let layerOpacity = Double(topLayer?.opacity ?? 1.0)
+
         let diameter = isCircles ? (222.0 * scale) : (colW * scale + rowH * scale)
         let keyImage: UIImage? = {
             if isCircles { return editor.customKeys[button.digit] }
@@ -156,8 +166,11 @@ struct PasscodeEditorPreviewView: View {
             }
         }
         .frame(width: colW * scale, height: rowH * scale)
-        .scaleEffect(x: physics.scaleX, y: physics.scaleY)
-        .opacity(physics.opacity)
+        .position(center)
+        .offset(x: layerOffset.x * scale, y: layerOffset.y * scale)
+        .scaleEffect(x: layerScale * layerStretchX * physics.scaleX, y: layerScale * layerStretchY * physics.scaleY)
+        .rotationEffect(.degrees(layerRotation), anchor: .center)
+        .opacity(layerOpacity * Double(physics.opacity))
         .contentShape(Rectangle())
         .onTapGesture {
             guard isCircles else {
@@ -173,7 +186,6 @@ struct PasscodeEditorPreviewView: View {
                 editor.selectLayer(id: top.id, digit: button.digit)
             }
         }
-        .position(center)
     }
 
     private func overlayGeometry(for layer: PasscodeEditorLayer, scale: CGFloat) -> (center: CGPoint, size: CGSize) {
