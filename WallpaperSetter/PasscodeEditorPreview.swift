@@ -52,7 +52,7 @@ struct PasscodeEditorPreviewView: View {
             .position(x: proxy.size.width / 2.0, y: proxy.size.height / 2.0)
         }
         .aspectRatio(gridW / gridH, contentMode: .fit)
-        .frame(maxWidth: 330)
+        .frame(maxWidth: 300)
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(L("Предпросмотр клавиатуры код-пароля", "Passcode keypad preview"))
