@@ -5,15 +5,15 @@ struct PasscodeEditorPreviewView: View {
     @ObservedObject var editor: PasscodeThemeEditorModel
     var onAddImage: (String) -> Void = { _ in }
 
-    private let gridW: CGFloat = 915
-    private let gridH: CGFloat = 1148
-    private let colW: CGFloat = 305
-    private let rowH: CGFloat = 287
-
     @State private var pressedDigit: String? = nil
     @State private var recoilDipDigit: String? = nil
     @State private var recoilDipTask: Task<Void, Never>? = nil
     @State private var makeCirclesEnabled: Bool = true
+
+    private let gridW: CGFloat = 915
+    private let gridH: CGFloat = 1148
+    private let colW: CGFloat = 305
+    private let rowH: CGFloat = 287
 
     private func keyPressPhysics(digit: String) -> (scaleX: CGFloat, scaleY: CGFloat, opacity: CGFloat, isPressed: Bool) {
         guard makeCirclesEnabled else { return (1.0, 1.0, 1.0, false) }
@@ -66,8 +66,22 @@ struct PasscodeEditorPreviewView: View {
             .position(x: proxy.size.width / 2.0, y: proxy.size.height / 2.0)
         }
         .aspectRatio(gridW / gridH, contentMode: .fit)
-        .frame(maxWidth: 300)
+        .frame(maxWidth: 330)
         .frame(maxWidth: .infinity)
+        .overlay(alignment: .topTrailing) {
+            if editor.useCustomResolution {
+                HStack {
+                    Text(editor.hasSavedCustomResolution ? L("Кастом", "Custom") : L("Сохранён кастом", "Saved Custom"))
+                        .nimeFont(size: 8, weight: .bold, design: .rounded)
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .background(Color.primary.opacity(0.8), in: Capsule())
+                        .fixedSize()
+                }
+                .offset(x: -8, y: 8)
+            }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(L("Предпросмотр клавиатуры код-пароля", "Passcode keypad preview"))
         .accessibilityIdentifier("passcode-editor-preview")
@@ -81,14 +95,13 @@ struct PasscodeEditorPreviewView: View {
         let center = CGPoint(x: (CGFloat(button.col) * colW + colW / 2.0) * scale,
                              y: (CGFloat(button.row) * rowH + rowH / 2.0) * scale)
         let diameter = isCircles ? (222.0 * scale) : (colW * scale + rowH * scale)
-        let isCircles = editor.sliceMode == .individualKeys
         let keyImage: UIImage? = {
             if isCircles { return editor.customKeys[button.digit] }
             if editor.posterPreview == nil { return editor.slicedKeys[button.digit] }
             return nil
         }()
         ZStack {
-            if makeCirclesEnabled && (editor.maskToCircles || isCircles) {
+            if editor.maskToCircles || isCircles {
                 Circle()
                     .fill(Color.white.opacity(isCircles ? 0.10 : 0.18))
                     .frame(width: diameter, height: diameter)
@@ -110,7 +123,7 @@ struct PasscodeEditorPreviewView: View {
                 } else {
                     Image(uiImage: keyImage)
                         .resizable()
-                        .frame(width: isCircles ? diameter : colW * scale, height: isCircles ? diameter : rowH * scale)
+                        .frame(width: colW * scale, height: rowH * scale)
                 }
                 Circle()
                     .stroke(Color.white.opacity(0.24), lineWidth: 0.8)
@@ -142,9 +155,9 @@ struct PasscodeEditorPreviewView: View {
                 }
             }
         }
+        .frame(width: colW * scale, height: rowH * scale)
         .scaleEffect(x: physics.scaleX, y: physics.scaleY)
         .opacity(physics.opacity)
-        .frame(width: colW * scale, height: rowH * scale)
         .contentShape(Rectangle())
         .onTapGesture {
             guard isCircles else {
@@ -155,14 +168,6 @@ struct PasscodeEditorPreviewView: View {
                 return
             }
             pressedDigit = button.digit
-            recoilDipTask?.cancel()
-            recoilDipTask = Task { @MainActor in
-                try? await Task.sleep(nanoseconds: 130_000_000)
-                if !Task.isCancelled && recoilDipDigit == button.digit {
-                    recoilDipDigit = nil
-                    pressedDigit = nil
-                }
-            }
             if let layers = editor.circleLayers[button.digit], let top = layers.last {
                 editorHaptic()
                 editor.selectLayer(id: top.id, digit: button.digit)
@@ -275,36 +280,8 @@ private struct LayerTransformOverlay: View {
         startRotation = layer.rotation
     }
 
-    @State private var startStretchX: CGFloat = 1.0
-    @State private var startStretchY: CGFloat = 1.0
-
-    private var stretchGesture: some Gesture {
-        DragGesture(minimumDistance: 0, coordinateSpace: .named("passcodePreviewCanvas"))
-            .onChanged { value in
-                if !gestureActive {
-                    gestureActive = true
-                    editor.beginTransformGesture()
-                    captureStart()
-                    startStretchX = editor.selectedLayer?.stretchX ?? 1.0
-                    startStretchY = editor.selectedLayer?.stretchY ?? 1.0
-                }
-                let dx = value.translation.width / max(0.01, previewScale)
-                let dy = value.translation.height / max(0.01, previewScale)
-                editor.setSelectedStretchX(startStretchX * (1.0 + dx / 200.0))
-                editor.setSelectedStretchY(startStretchY * (1.0 + dy / 200.0))
-            }
-            .onEnded { _ in gestureActive = false }
-    }
-
-    private var snapGuideColor: Color { Color(red: 1.0, green: 0.84, blue: 0.04).opacity(0.85) }
-
     var body: some View {
         ZStack {
-            // Snap guides (center crosshair) while transforming
-            if gestureActive {
-                Rectangle().fill(snapGuideColor).frame(width: 1.2).ignoresSafeArea().allowsHitTesting(false)
-                Rectangle().fill(snapGuideColor).frame(height: 1.2).ignoresSafeArea().allowsHitTesting(false)
-            }
             RoundedRectangle(cornerRadius: 7, style: .continuous)
                 .fill(Color.clear)
                 .contentShape(Rectangle())
@@ -331,23 +308,6 @@ private struct LayerTransformOverlay: View {
             .frame(width: 24, height: 24)
             .position(x: size.width, y: 0)
             .highPriorityGesture(rotateGesture)
-
-            // Stretch corner handles (bottom-left / bottom-right)
-            HStack(spacing: 0) {
-                Spacer()
-                ZStack {
-                    Circle()
-                        .fill(Color.white)
-                        .overlay(Circle().stroke(Color(red: 0.20, green: 0.58, blue: 1.0), lineWidth: 2))
-                    Image(systemName: "arrow.left.and.right")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(Color(red: 0.20, green: 0.58, blue: 1.0))
-                }
-                .frame(width: 20, height: 20)
-                .highPriorityGesture(stretchGesture)
-                Spacer()
-            }
-            .offset(y: size.height / 2.0)
         }
         .frame(width: size.width, height: size.height)
         .rotationEffect(.degrees(Double(editor.selectedLayer?.rotation ?? 0)))
