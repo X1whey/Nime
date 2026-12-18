@@ -8,6 +8,7 @@ struct GlassNavigation: View {
     var onBack: (() -> Void)? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
+    private let shape = Capsule()
 
     var body: some View {
         HStack(spacing: 11) {
