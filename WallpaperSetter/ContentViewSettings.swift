@@ -120,8 +120,7 @@ showPasscodeImporter = true
 },
 onOpenArchive: { url in
 model.inspectPasscodeTheme(archive: url)
-},
-onClose: { }
+}
 )
 if !model.passcodeSummary.isEmpty {
 Text(model.passcodeSummary)
