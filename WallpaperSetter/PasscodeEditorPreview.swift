@@ -247,6 +247,27 @@ private struct LayerTransformOverlay: View {
         startRotation = layer.rotation
     }
 
+    @State private var startStretchX: CGFloat = 1.0
+    @State private var startStretchY: CGFloat = 1.0
+
+    private var stretchGesture: some Gesture {
+        DragGesture(minimumDistance: 0, coordinateSpace: .named("passcodePreviewCanvas"))
+            .onChanged { value in
+                if !gestureActive {
+                    gestureActive = true
+                    editor.beginTransformGesture()
+                    captureStart()
+                    startStretchX = editor.selectedLayer?.stretchX ?? 1.0
+                    startStretchY = editor.selectedLayer?.stretchY ?? 1.0
+                }
+                let dx = value.translation.width / max(0.01, previewScale)
+                let dy = value.translation.height / max(0.01, previewScale)
+                editor.setSelectedStretchX(startStretchX * (1.0 + dx / 200.0))
+                editor.setSelectedStretchY(startStretchY * (1.0 + dy / 200.0))
+            }
+            .onEnded { _ in gestureActive = false }
+    }
+
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 7, style: .continuous)
@@ -275,6 +296,23 @@ private struct LayerTransformOverlay: View {
             .frame(width: 24, height: 24)
             .position(x: size.width, y: 0)
             .highPriorityGesture(rotateGesture)
+
+            // Stretch corner handles (bottom-left / bottom-right)
+            HStack(spacing: 0) {
+                Spacer()
+                ZStack {
+                    Circle()
+                        .fill(Color.white)
+                        .overlay(Circle().stroke(Color(red: 0.20, green: 0.58, blue: 1.0), lineWidth: 2))
+                    Image(systemName: "arrow.left.and.right")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(Color(red: 0.20, green: 0.58, blue: 1.0))
+                }
+                .frame(width: 20, height: 20)
+                .highPriorityGesture(stretchGesture)
+                Spacer()
+            }
+            .offset(y: size.height / 2.0)
         }
         .frame(width: size.width, height: size.height)
         .rotationEffect(.degrees(Double(editor.selectedLayer?.rotation ?? 0)))

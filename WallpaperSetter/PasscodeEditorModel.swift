@@ -407,6 +407,14 @@ final class PasscodeThemeEditorModel: ObservableObject {
         mutateSelected { $0.rotation = rotation }
     }
 
+    func setSelectedStretchX(_ value: CGFloat) {
+        mutateSelected { $0.stretchX = max(0.5, min(3.0, value)) }
+    }
+
+    func setSelectedStretchY(_ value: CGFloat) {
+        mutateSelected { $0.stretchY = max(0.5, min(3.0, value)) }
+    }
+
     func setSelectedOpacity(_ opacity: Double) {
         let clamped = max(0.0, min(1.0, opacity))
         mutateSelected { $0.opacity = clamped }
