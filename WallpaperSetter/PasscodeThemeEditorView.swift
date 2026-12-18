@@ -355,6 +355,16 @@ struct PasscodeThemeEditorView: View {
                                                  onPlus: { editorHaptic(); editor.adjustCombinedSpacing(by: 10) })
                         }
                         HStack(spacing: 8) {
+                            resolutionInputField(title: L("Ширина", "Width"), value: Binding(
+                                get: { editor.customResolutionWidth },
+                                set: { editor.setCustomResolutionSize(width: $0, height: editor.customResolutionHeight) }),
+                                range: 240...6000)
+                            resolutionInputField(title: L("Высота", "Height"), value: Binding(
+                                get: { editor.customResolutionHeight },
+                                set: { editor.setCustomResolutionSize(width: editor.customResolutionWidth, height: $0) }),
+                                range: 480...8000)
+                        }
+                        HStack(spacing: 8) {
                             Text(L("База: 1170×2532", "Base: 1170×2532"))
                                 .nimeFont(size: 10, weight: .medium, design: .rounded)
                                 .foregroundStyle(.secondary)
@@ -660,6 +670,28 @@ struct PasscodeThemeEditorView: View {
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
+    }
+
+    private func resolutionInputField(title: String, value: Binding<Int>, range: ClosedRange<Int>) -> some View {
+        HStack(spacing: 6) {
+            Text(title)
+                .nimeFont(size: 11, weight: .semibold, design: .rounded)
+                .foregroundStyle(.secondary)
+            TextField("", text: Binding(
+                get: { String(value.wrappedValue) },
+                set: { text in
+                    let digits = text.filter { $0.isNumber }
+                    if let v = Int(digits), range.contains(v) { value.wrappedValue = v }
+                }
+            ))
+            .nimeFont(size: 12, weight: .semibold, design: .monospaced)
+            .foregroundStyle(.primary)
+            .keyboardType(.numberPad)
+            .frame(width: 72)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
     }
 
     private func filterSlider(title: String, value: Binding<Double>, range: ClosedRange<Double>) -> some View {
