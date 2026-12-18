@@ -22,7 +22,9 @@ jobs:
         run: xcodegen generate
 
       - name: Build unsigned app
+        shell: bash
         run: |
+          set +e
           xcodebuild -project WallpaperSetter.xcodeproj \
             -scheme WallpaperSetter \
             -sdk iphoneos \
@@ -33,9 +35,19 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             build > xcodebuild.log 2>&1
           status=$?
-          grep -E " error:|fatal error:|BUILD FAILED|error: " xcodebuild.log | tail -40
-          tail -20 xcodebuild.log
+          echo "=== XCODEBUILD EXIT CODE: $status ==="
+          echo "=== BUILD ERRORS ==="
+          grep -E " error:|fatal error:|BUILD FAILED|error: " xcodebuild.log | tail -60 || true
+          echo "=== LAST 30 LINES OF LOG ==="
+          tail -30 xcodebuild.log || true
           exit $status
+
+      - name: Upload build log (always)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcodebuild-log
+          path: xcodebuild.log
 
       - name: Package unsigned ipa
         run: |
@@ -48,13 +60,8 @@ jobs:
           ditto -c -k --sequesterRsrc --keepParent Payload Nime-unsigned.ipa
 
       - name: Upload IPA artifact
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: Nime-unsigned
           path: Nime-unsigned.ipa
-
-      - name: Upload build log artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: xcodebuild-log
-          path: xcodebuild.log
