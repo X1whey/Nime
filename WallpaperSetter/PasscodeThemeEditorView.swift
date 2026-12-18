@@ -407,6 +407,12 @@ struct PasscodeThemeEditorView: View {
                                   subtitle: L("Растягивать картинку на весь кружок", "Stretch the image to fill the circle"),
                                   isOn: stretchBinding,
                                   identifier: "passcode-editor-stretch-toggle")
+                        toggleRow(title: L("Формат small", "Small format"),
+                                  subtitle: L("Уменьшить клавиши на 0.65 для passthm малого формата", "Scale keys by 0.65 for small passthm format"),
+                                  isOn: Binding(
+                                    get: { editor.passthmSmallFormat },
+                                    set: { editorHaptic(); editor.setPassthmSmallFormat($0) }),
+                                  identifier: "passcode-editor-small-format-toggle")
                     }
                 }
                 .padding(12)

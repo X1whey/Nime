@@ -10,6 +10,18 @@ struct PasscodeEditorPreviewView: View {
     private let colW: CGFloat = 305
     private let rowH: CGFloat = 287
 
+    @State private var pressedDigit: String? = nil
+    @State private var recoilDipDigit: String? = nil
+    @State private var recoilDipTask: Task<Void, Never>? = nil
+
+    private func keyPressPhysics(digit: String) -> (scaleX: CGFloat, scaleY: CGFloat, opacity: CGFloat, isPressed: Bool) {
+        guard pressedDigit == digit else {
+            return (1.0, 1.0, (recoilDipDigit == digit) ? 0.70 : 1.0, false)
+        }
+        let t = recoilDipDigit == digit ? 0.70 : 1.0
+        return (0.94, 0.94, t, true)
+    }
+
     var body: some View {
         GeometryReader { proxy in
             let scale = min(proxy.size.width / gridW, proxy.size.height / gridH)
@@ -61,6 +73,7 @@ struct PasscodeEditorPreviewView: View {
 
     @ViewBuilder
     private func keyView(button: PasscodeEditorKey, scale: CGFloat) -> some View {
+        let physics = keyPressPhysics(digit: button.digit)
         let center = CGPoint(x: (CGFloat(button.col) * colW + colW / 2.0) * scale,
                              y: (CGFloat(button.row) * rowH + rowH / 2.0) * scale)
         let diameter = 222.0 * scale
@@ -125,6 +138,8 @@ struct PasscodeEditorPreviewView: View {
                 }
             }
         }
+        .scaleEffect(x: physics.scaleX, y: physics.scaleY)
+        .opacity(physics.opacity)
         .frame(width: colW * scale, height: rowH * scale)
         .contentShape(Rectangle())
         .onTapGesture {
@@ -134,6 +149,15 @@ struct PasscodeEditorPreviewView: View {
                     editor.selectLayer(id: last.id, digit: nil)
                 }
                 return
+            }
+            pressedDigit = button.digit
+            recoilDipTask?.cancel()
+            recoilDipTask = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 130_000_000)
+                if !Task.isCancelled && recoilDipDigit == button.digit {
+                    recoilDipDigit = nil
+                    pressedDigit = nil
+                }
             }
             if let layers = editor.circleLayers[button.digit], let top = layers.last {
                 editorHaptic()

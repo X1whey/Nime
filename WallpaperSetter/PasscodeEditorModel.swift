@@ -44,6 +44,7 @@ final class PasscodeThemeEditorModel: ObservableObject {
     @Published var canRedo = false
     @Published var busyRemovingBackground = false
     @Published var editAllLayers = false
+    @Published var passthmSmallFormat = false
 
     private struct Snapshot {
         var imageLayers: [PasscodeEditorLayer]
@@ -231,7 +232,11 @@ final class PasscodeThemeEditorModel: ObservableObject {
             for digit in circleLayers.keys.sorted() {
                 guard let layers = circleLayers[digit], !layers.isEmpty,
                       let key = PasscodeLayerRenderer.renderKey(layers: layers, stretch: stretchImage, maskCircle: maskToCircles) else { continue }
-                rendered[digit] = scaleForResolution(key)
+                var scaled = scaleForResolution(key)
+                if passthmSmallFormat {
+                    scaled = PasscodeEditorImageEngine.scaled(scaled, scaleX: 0.65, scaleY: 0.65)
+                }
+                rendered[digit] = scaled
             }
             customKeys = rendered
         }
@@ -651,6 +656,11 @@ final class PasscodeThemeEditorModel: ObservableObject {
 
     func setStretchImage(_ value: Bool) {
         stretchImage = value
+        refreshRendering()
+    }
+
+    func setPassthmSmallFormat(_ value: Bool) {
+        passthmSmallFormat = value
         refreshRendering()
     }
 
