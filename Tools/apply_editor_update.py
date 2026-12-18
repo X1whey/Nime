@@ -47,3 +47,13 @@ if delta38_path.exists():
     if result.returncode != 0:
         raise SystemExit("delta38 patch failed")
     print("Delta38 patch applied:", len(patch), "bytes")
+
+delta39_path = tools / "ui_fix39.b64"
+if delta39_path.exists():
+    patch = lzma.decompress(base64.b64decode(delta39_path.read_text().strip()))
+    result = subprocess.run(["patch", "-p1", "-N"], input=patch, cwd=str(root), capture_output=True)
+    print(result.stdout.decode(errors="replace"))
+    print(result.stderr.decode(errors="replace"))
+    if result.returncode != 0:
+        raise SystemExit("delta39 patch failed")
+    print("Delta39 patch applied:", len(patch), "bytes")
