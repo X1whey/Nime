@@ -43,16 +43,6 @@ Text(L("NIME хранит копию оригинальных файлов кл�
 VStack(spacing: 10) {
 GlassButton {
 haptic(.light)
-model.restorePasscodeOriginals()
-} label: {
-Label(L("Вернуть оригиналы", "Restore originals"), systemImage: "arrow.counterclockwise")
-.nimeFont(size: 12, weight: .semibold, design: .rounded)
-.frame(maxWidth: .infinity, minHeight: 44)
-}
-.disabled(model.busy)
-.accessibilityIdentifier("backup-restore-passcode-originals")
-GlassButton {
-haptic(.light)
 model.restorePasscodeTheme()
 } label: {
 Label(L("Тема Apple", "Apple theme"), systemImage: "arrow.uturn.backward")

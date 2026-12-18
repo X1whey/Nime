@@ -449,31 +449,8 @@ func bookRestart() {
         }
     }
 }
+}
 
-func restorePasscodeOriginals() {
-guard !busy else { return }
-busy = true
-passcodeSummary = L("Возвращаю сохранённые оригиналы клавиш…","Restoring saved original key files…")
-DispatchQueue.global(qos: .userInitiated).async {
-do {
-let report = try self.passcodeThemeInstaller.restoreOriginals()
-DispatchQueue.main.async {
-self.busy = false
-self.engineConnected = Engine.connected
-self.refreshBackupAvailability()
-self.passcodeSummary = report.detail
-self.append("Оригиналы клавиш код-пароля восстановлены: \(report.installedFiles)")
-}
-} catch {
-DispatchQueue.main.async {
-self.busy = false
-self.passcodeSummary = error.localizedDescription
-self.append("Восстановление оригиналов не выполнено: \(error.localizedDescription)")
-}
-}
-}
-}
-}
 enum MainTab: Hashable {
 case tools
 case backups
