@@ -267,6 +267,37 @@ final class PasscodeContainerDiscoveryTests: XCTestCase {
         ])
     }
 
+    func testDataContainerPathsComeFromSweepRootsAndUUIDDirectoriesOnly() {
+        let a = "CEDED49C-0A47-4177-BB5F-CFE0550CD9BE"
+        let b = "763FFE03-BDDA-4CD0-9550-14F2DACF51D9"
+        let sweep: [[String: Any]] = [
+            ["path": "/private/var/mobile/Containers/Data/Application/\(a)"],
+            ["path": "/var/mobile/Containers/Data/Application/\(a)/Library/Caches/TelephonyUI-10"],
+            ["path": "/private/var/mobile/Containers/Data/Application/\(b)/Documents"],
+            ["path": "/private/var/mobile/Containers/Data/PluginKitPlugin/\(b)"],
+            ["path": "/private/var/mobile/Library/Caches"],
+            ["ino": 1]
+        ]
+        XCTAssertEqual(PasscodeThemeInstaller.dataContainerPaths(in: sweep), [
+            "/private/var/mobile/Containers/Data/Application/\(a)",
+            "/private/var/mobile/Containers/Data/Application/\(b)"
+        ])
+    }
+
+    func testPhoneContainerSelectionAcceptsOnlyMobilePhoneBundleIdentifier() {
+        let wrong = ContainerIdentity(path: "/private/var/mobile/Containers/Data/Application/AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA",
+                                      uuid: "AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA", identifier: "com.example.other",
+                                      source: "identity-xattr", detail: "")
+        let phone = ContainerIdentity(path: "/private/var/mobile/Containers/Data/Application/763FFE03-BDDA-4CD0-9550-14F2DACF51D9",
+                                      uuid: "763FFE03-BDDA-4CD0-9550-14F2DACF51D9", identifier: "com.apple.mobilephone",
+                                      source: "identity-xattr", detail: "")
+        let empty = ContainerIdentity(path: "/private/var/mobile/Containers/Data/Application/BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB",
+                                      uuid: "BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB", identifier: "",
+                                      source: "none", detail: "denied")
+        XCTAssertEqual(PasscodeThemeInstaller.phoneContainer(from: [wrong, empty, phone])?.uuid, phone.uuid)
+        XCTAssertNil(PasscodeThemeInstaller.phoneContainer(from: [wrong, empty]))
+    }
+
     func testMobilePhoneOrderedContainersUsesRememberedContainerFirst() {
         let a = "/private/var/mobile/Containers/Data/Application/AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA"
         let b = "/private/var/mobile/Containers/Data/Application/BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB"
@@ -404,10 +435,14 @@ final class PasscodePhoneKeyFileTests: XCTestCase {
         XCTAssertEqual(Set(allNames).count, 72)
     }
 
-    func testPhonePrefixUsesExistingCacheNameAndFallsBackToOther() {
-        XCTAssertEqual(PasscodeThemeInstaller.phoneFilePrefix(in: ["ru-2-A B C--white.png", "_big"]), "ru")
-        XCTAssertEqual(PasscodeThemeInstaller.phoneFilePrefix(in: ["other-0-+--white-bold.png"]), "other")
-        XCTAssertEqual(PasscodeThemeInstaller.phoneFilePrefix(in: ["_big", "ReadMe.txt"]), "other")
+    func testPhonePrefixUsesExistingCacheNameAndFallsBackByLocale() {
+        XCTAssertEqual(PasscodeThemeInstaller.phoneFilePrefix(in: ["ru-2-A B C--white.png", "_big"], fallback: "other"), "ru")
+        XCTAssertEqual(PasscodeThemeInstaller.phoneFilePrefix(in: ["other-0-+--white-bold.png"], fallback: "ru"), "other")
+        XCTAssertEqual(PasscodeThemeInstaller.phoneFilePrefix(in: ["_big", "ReadMe.txt"], fallback: "other"), "other")
+        XCTAssertEqual(PasscodeThemeInstaller.phoneFilePrefix(in: ["_big", "ReadMe.txt"], fallback: "ru"), "ru")
+        XCTAssertEqual(PasscodeThemeInstaller.phoneFallbackPrefix(localeIdentifier: "ru_RU", preferredLanguages: ["ru-RU"]), "ru")
+        XCTAssertEqual(PasscodeThemeInstaller.phoneFallbackPrefix(localeIdentifier: "en_US", preferredLanguages: ["en-US"]), "other")
+        XCTAssertEqual(PasscodeThemeInstaller.phoneFallbackPrefix(localeIdentifier: "ru_RU", preferredLanguages: ["en-US"]), "ru")
     }
 
     func testPhoneSafetyAcceptsErosionNamesAndRejectsTraversal() {

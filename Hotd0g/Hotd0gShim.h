@@ -46,6 +46,11 @@ NSDictionary *hd_read(NSString *path, unsigned long long offset, unsigned long l
 
 NSDictionary *hd_identity(void);
 NSDictionary *hd_inode_sweep(unsigned long long maxInodes, double seconds);
+
+// Reads bundle identifiers for data containers. Paths are hints from the inode sweep;
+// the function also lists /private/var/mobile/Containers/Data/Application when possible.
+// Each row has path, uuid, identifier, source and detail.
+NSArray<NSDictionary *> *hd_container_identities(NSArray<NSString *> *hintPaths);
 BOOL hd_open_posterboard(void);
 
 NSDictionary *hd_fid_grant(NSString *path);     // LocalStorage route, fid=<inode>

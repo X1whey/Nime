@@ -33,6 +33,7 @@
 #import <errno.h>
 #import <fcntl.h>
 #import <sys/utsname.h>
+#import <sys/xattr.h>
 #import <sys/sysctl.h>
 #import <sys/wait.h>
 #import <signal.h>
@@ -1822,6 +1823,199 @@ NSDictionary *hd_photos_grant(NSString *path) {
       result[@"ok"], result[@"state"] ?: @"?", result[@"urlMatches"] ?: @NO, result[@"standardizedResolvedPath"] ?: @"",
       result[@"beforeOpenError"] ?: @(-1), result[@"afterOpenError"] ?: @(-1), result[@"newOpenAccess"] ?: @NO, handle);
     return result;
+}
+
+#pragma mark - data container identity lookup
+
+static NSString *HDTrimmedContainerValue(NSString *value) {
+    return [value stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+}
+
+static NSString *HDParseContainerIdentity(NSString *raw) {
+    if (!raw.length) return nil;
+    NSArray<NSString *> *lines = [raw componentsSeparatedByCharactersInSet:[NSCharacterSet newlineCharacterSet]];
+    for (NSInteger i = (NSInteger)lines.count - 1; i >= 0; i--) {
+        NSString *line = HDTrimmedContainerValue(lines[(NSUInteger)i]);
+        if (!line.length) continue;
+        NSRange marker = [line rangeOfString:@"identifier:"];
+        if (marker.location != NSNotFound) {
+            NSString *value = HDTrimmedContainerValue([line substringFromIndex:NSMaxRange(marker)]);
+            if (value.length) return value;
+        }
+        return line;
+    }
+    return nil;
+}
+
+static NSString *HDReadXattrText(NSString *path, const char *name, int *outErrno) {
+    const char *p = path.fileSystemRepresentation;
+    if (!p) { if (outErrno) *outErrno = EINVAL; return nil; }
+    errno = 0;
+    ssize_t size = getxattr(p, name, NULL, 0, 0, 0);
+    if (size < 0) { if (outErrno) *outErrno = errno; return nil; }
+    if (size == 0) { if (outErrno) *outErrno = 0; return @""; }
+    char *buf = calloc((size_t)size + 1, 1);
+    if (!buf) { if (outErrno) *outErrno = ENOMEM; return nil; }
+    ssize_t got = getxattr(p, name, buf, (size_t)size, 0, 0);
+    if (got < 0) {
+        int e = errno;
+        free(buf);
+        if (outErrno) *outErrno = e;
+        return nil;
+    }
+    buf[got] = '\0';
+    NSString *text = [[NSString alloc] initWithBytes:buf length:(NSUInteger)got encoding:NSUTF8StringEncoding];
+    if (!text) text = [[NSString alloc] initWithBytes:buf length:(NSUInteger)got encoding:NSISOLatin1StringEncoding];
+    free(buf);
+    if (outErrno) *outErrno = 0;
+    return text;
+}
+
+/// Reads the bundle id from xattrs (iOS 27.2+ identity text, older identifier), then the
+/// container metadata plist. The sandbox may deny direct reads; a Photos traversal grant
+/// can be held by the caller around this function.
+static NSString *HDReadContainerIdentifierDirect(NSString *path, NSString **outSource, NSString **outDetail) {
+    int identityErrno = 0, identifierErrno = 0;
+    NSString *rawIdentity = HDReadXattrText(path, "com.apple.containermanager.identity", &identityErrno);
+    if (rawIdentity.length) {
+        NSString *identifier = HDParseContainerIdentity(rawIdentity);
+        if (identifier.length) {
+            if (outSource) *outSource = @"identity-xattr";
+            if (outDetail) *outDetail = @"";
+            return identifier;
+        }
+    }
+    NSString *rawIdentifier = HDReadXattrText(path, "com.apple.containermanager.identifier", &identifierErrno);
+    if (rawIdentifier.length) {
+        NSString *identifier = HDTrimmedContainerValue(rawIdentifier);
+        if (identifier.length && [identifier rangeOfCharacterFromSet:[NSCharacterSet newlineCharacterSet]].location == NSNotFound) {
+            if (outSource) *outSource = @"identifier-xattr";
+            if (outDetail) *outDetail = @"";
+            return identifier;
+        }
+    }
+    int plistErrno = 0;
+    NSString *plistPath = [path stringByAppendingPathComponent:@".com.apple.mobile_container_manager.metadata.plist"];
+    errno = 0;
+    NSData *plistData = [NSData dataWithContentsOfFile:plistPath];
+    if (!plistData) plistErrno = errno;
+    if (plistData.length) {
+        NSError *plistError = nil;
+        id parsed = [NSPropertyListSerialization propertyListWithData:plistData
+                                                             options:NSPropertyListImmutable
+                                                              format:NULL
+                                                               error:&plistError];
+        if ([parsed isKindOfClass:[NSDictionary class]]) {
+            id value = ((NSDictionary *)parsed)[@"MCMMetadataIdentifier"];
+            if ([value isKindOfClass:[NSString class]]) {
+                NSString *identifier = HDTrimmedContainerValue((NSString *)value);
+                if (identifier.length) {
+                    if (outSource) *outSource = @"metadata-plist";
+                    if (outDetail) *outDetail = @"";
+                    return identifier;
+                }
+            }
+        } else if (plistError) {
+            plistErrno = (int)plistError.code;
+        }
+    }
+    if (outSource) *outSource = @"none";
+    if (outDetail) {
+        *outDetail = [NSString stringWithFormat:@"identity=%d identifier=%d plist=%d",
+                      identityErrno, identifierErrno, plistErrno];
+    }
+    return nil;
+}
+
+/// Holds a PhotosFileProvider traversal grant on one data container while its identity is read.
+static int64_t HDGrantDataContainer(NSString *path) {
+    if (!gProxy) return -1;
+    NSData *carrier = nil;
+    NSString *blob = nil, *domain = nil;
+    if (!FPCarrier(&carrier, &blob, &domain)) return -1;
+    NSString *uuid = path.lastPathComponent;
+    if (!uuid.length) return -1;
+    NSString *item = [NSString stringWithFormat:@"../../../../../Containers/Data/Application/%@", uuid];
+    NSDictionary *row = TraversalResolve(carrier, blob, item, path);
+    NSNumber *handleValue = row[@"handle"];
+    int64_t handle = handleValue ? handleValue.longLongValue : -1;
+    BOOL ok = [row[@"state"] isEqualToString:@"wrapper"] &&
+              [row[@"urlMatches"] boolValue] &&
+              [row[@"afterOpenError"] intValue] == 0 && handle >= 0;
+    if (!ok) {
+        if (handle >= 0) hd_release_grant(handle);
+        L(@"container identity: grant failed uuid=%@ state=%@ urlMatches=%@ afterOpenErr=%@",
+          uuid, row[@"state"] ?: @"?", row[@"urlMatches"] ?: @NO, row[@"afterOpenError"] ?: @(-1));
+        return -1;
+    }
+    return handle;
+}
+
+NSArray<NSDictionary *> *hd_container_identities(NSArray<NSString *> *hintPaths) {
+    NSString *root = @"/private/var/mobile/Containers/Data/Application";
+    NSMutableArray<NSString *> *paths = [NSMutableArray array];
+    NSMutableSet<NSString *> *seen = [NSMutableSet set];
+    BOOL listed = NO;
+    DIR *d = opendir(root.fileSystemRepresentation);
+    if (d) {
+        struct dirent *entry;
+        while ((entry = readdir(d))) {
+            if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, "..")) continue;
+            NSString *name = @(entry->d_name);
+            if (!name.length) continue;
+            NSString *path = [root stringByAppendingPathComponent:name];
+            if ([seen insert:path].inserted) [paths addObject:path];
+        }
+        closedir(d);
+        listed = YES;
+    }
+    for (NSString *raw in hintPaths ?: @[]) {
+        if (![raw isKindOfClass:[NSString class]]) continue;
+        NSString *path = NormalizedPrivatePath([raw stringByStandardizingPath]);
+        if (![path hasPrefix:[root stringByAppendingString:@"/"]]) continue;
+        NSString *rest = [path substringFromIndex:root.length + 1];
+        if (!rest.length || [rest rangeOfString:@"/"].location != NSNotFound) continue;
+        if ([seen insert:path].inserted) [paths addObject:path];
+    }
+
+    NSMutableArray<NSDictionary *> *out = [NSMutableArray arrayWithCapacity:paths.count];
+    NSUInteger directRead = 0, grantedRead = 0, failed = 0;
+    BOOL phoneFound = NO;
+    CFAbsoluteTime deadline = CFAbsoluteTimeGetCurrent() + 30.0;
+    for (NSString *path in paths) {
+        NSString *identifier = nil, *source = nil, *detail = nil;
+        identifier = HDReadContainerIdentifierDirect(path, &source, &detail);
+        BOOL viaGrant = NO;
+        if (identifier.length) {
+            directRead++;
+        } else if (!phoneFound && gProxy && CFAbsoluteTimeGetCurrent() < deadline) {
+            int64_t handle = HDGrantDataContainer(path);
+            if (handle >= 0) {
+                NSString *grantSource = nil, *grantDetail = nil;
+                identifier = HDReadContainerIdentifierDirect(path, &grantSource, &grantDetail);
+                if (identifier.length) {
+                    source = grantSource ?: @"grant";
+                    detail = grantDetail;
+                    viaGrant = YES;
+                    grantedRead++;
+                }
+                hd_release_grant(handle);
+            }
+        }
+        if (!identifier.length) failed++;
+        if ([identifier isEqualToString:@"com.apple.mobilephone"]) phoneFound = YES;
+        [out addObject:@{
+            @"path": path ?: @"",
+            @"uuid": path.lastPathComponent ?: @"",
+            @"identifier": identifier ?: @"",
+            @"source": source ?: (viaGrant ? @"grant" : @"none"),
+            @"detail": detail ?: @"",
+        }];
+    }
+    L(@"containers: enumeratedByDir=%@ total=%lu direct=%lu granted=%lu failed=%lu phoneFound=%@",
+      listed ? @"yes" : @"no", (unsigned long)paths.count, (unsigned long)directRead,
+      (unsigned long)grantedRead, (unsigned long)failed, phoneFound ? @"yes" : @"no");
+    return out;
 }
 
 NSDictionary *hd_photos_traversal(NSString *item, NSString *expectedPath) {

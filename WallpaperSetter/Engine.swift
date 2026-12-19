@@ -27,6 +27,15 @@ struct DirectoryInspection {
     var entryCount: Int { listOK ? entries.count : -1 }
 }
 
+/// Bundle id read from a data container (xattr or container metadata plist).
+struct ContainerIdentity {
+    var path: String
+    var uuid: String
+    var identifier: String
+    var source: String
+    var detail: String
+}
+
 /// Тонкая обёртка над C-шимом hotd0g (Hotd0gShim.m).
 enum Engine {
 
@@ -140,6 +149,21 @@ enum Engine {
     static func inodeSweep(maxInodes: UInt64 = 1_200_000, seconds: Double = 10) -> [[String: Any]] {
         let result = asDict(hd_inode_sweep(maxInodes, seconds))
         return result["paths"] as? [[String: Any]] ?? []
+    }
+
+    /// Reads bundle ids for data containers. Paths are hints from the inode sweep.
+    static func containerIdentities(paths: [String]) -> [ContainerIdentity] {
+        let raw = hd_container_identities(paths) as? [[AnyHashable: Any]] ?? []
+        return raw.map { row in
+            let d = asDict(row)
+            return ContainerIdentity(
+                path: d["path"] as? String ?? "",
+                uuid: d["uuid"] as? String ?? "",
+                identifier: d["identifier"] as? String ?? "",
+                source: d["source"] as? String ?? "none",
+                detail: d["detail"] as? String ?? ""
+            )
+        }
     }
 
     /// Performs only lstat/access/opendir/readdir operations; it never creates or changes files.
