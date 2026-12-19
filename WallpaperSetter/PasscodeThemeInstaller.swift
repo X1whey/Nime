@@ -319,6 +319,167 @@ final class PasscodeThemeInstaller {
 
     private static let phoneVersion = "10"
     private static let phoneSupportedVersions = ["10", "9", "8"]
+    private static let phoneKeySuffixes = [
+        "--white.png", "--mask.png", "--white-bold.png", "--mask-bold.png",
+        "-hi-white.png", "-hi-mask.png"
+    ]
+
+    /// Erosion/GestaltX key fragment for the Phone dial pad.
+    static func phoneKeyFragment(for digit: String) -> String? {
+        switch digit {
+        case "1": return "-1-"
+        case "2": return "-2-A B C"
+        case "3": return "-3-D E F"
+        case "4": return "-4-G H I"
+        case "5": return "-5-J K L"
+        case "6": return "-6-M N O"
+        case "7": return "-7-P Q R S"
+        case "8": return "-8-T U V"
+        case "9": return "-9-W X Y Z"
+        case "*": return "-*-"
+        case "0": return "-0-+"
+        case "#": return "-#-"
+        default: return nil
+        }
+    }
+
+    /// Six Phone cache files Erosion and GestaltX write for every key.
+    static func phoneTargetFileNames(prefix: String, digit: String) -> [String] {
+        guard let key = phoneKeyFragment(for: digit) else { return [] }
+        return phoneKeySuffixes.map { prefix + key + $0 }
+    }
+
+    /// Applies the Erosion/GestaltX write set to every available Phone version, creating missing files.
+    private func applyPhonePayload(_ payload: ThemePayload, to cache: URL, version: String) throws -> (installed: Int, skipped: Int) {
+        var directoryStat = stat()
+        guard lstat(cache.path, &directoryStat) == 0, (directoryStat.st_mode & S_IFMT) == S_IFDIR,
+              fileManager.isWritableFile(atPath: cache.path) else {
+            throw ThemeError.phoneAccessDenied("каталог TelephonyUI-\(version) не подтвердил право записи")
+        }
+
+        let backupRoot = phoneBackupDirectory(for: version)
+        try fileManager.createDirectory(at: backupRoot, withIntermediateDirectories: true)
+        let manifestURL = backupRoot.appendingPathComponent("manifest.json")
+        var manifest = BackupManifest(touchedNames: [], originalNames: [])
+        if fileManager.fileExists(atPath: manifestURL.path) {
+            guard let stored = try? readRegularFileIfPresent(at: manifestURL),
+                  let decoded = try? JSONDecoder().decode(BackupManifest.self, from: stored),
+                  Self.isValidPhoneManifest(decoded) else {
+                throw ThemeError.failed("не удалось проверить сохранённый manifest резервной копии Телефона TelephonyUI-\(version); установка остановлена без изменения системных файлов")
+            }
+            manifest = decoded
+        }
+
+        let allTargets = payload.files
+        let cacheEntries = Set(Engine.entries(at: cache.path))
+        let prefix = Self.phoneFilePrefix(in: cacheEntries.sorted())
+        Engine.diagnostic("phone operation=apply stage=cache-files version=TelephonyUI-\(version) entries=\(cacheEntries.count) prefix=\(prefix)")
+        var themeDigits: [String: Data] = [:]
+        for name in allTargets.keys.sorted() {
+            guard Self.isSafeTargetName(name) || Self.isSafePhoneTargetName(name) else {
+                throw ThemeError.failed("недопустимое имя файла темы: \(name)")
+            }
+            guard name.lowercased().range(of: "--white(?:-bold)?\\.png$", options: .regularExpression) != nil,
+                  let digit = Self.passcodeDigit(forArchiveImage: name),
+                  Self.phoneKeyFragment(for: digit) != nil,
+                  themeDigits[digit] == nil else { continue }
+            themeDigits[digit] = allTargets[name]
+        }
+        guard !themeDigits.isEmpty else {
+            throw ThemeError.failed("в теме нет ни одной клавиши для Телефона TelephonyUI-\(version)")
+        }
+
+        var targets: [String: Data] = [:]
+        for (digit, data) in themeDigits {
+            for name in Self.phoneTargetFileNames(prefix: prefix, digit: digit) {
+                guard Self.isSafePhoneTargetName(name) else {
+                    throw ThemeError.failed("недопустимое имя файла Телефона: \(name)")
+                }
+                targets[name] = data
+            }
+        }
+        Engine.diagnostic("phone operation=apply stage=targets version=TelephonyUI-\(version) prefix=\(prefix) digits=\(themeDigits.keys.sorted().joined(separator: ",")) files=\(targets.count)")
+
+        let newNames = Set(targets.keys)
+        let previouslyTouched = Set(manifest.touchedNames)
+        let affectedNames = previouslyTouched.union(newNames).sorted()
+        guard affectedNames.allSatisfy(Self.isSafePhoneTargetName),
+              manifest.originalNames.allSatisfy(Self.isSafePhoneTargetName) else {
+            throw ThemeError.failed("локальная запись резервной копии Телефона содержит небезопасное имя файла")
+        }
+        var preOperation: [String: Data] = [:]
+
+        for name in affectedNames {
+            let url = cache.appendingPathComponent(name, isDirectory: false)
+            preOperation[name] = try readRegularFileIfPresent(at: url)
+        }
+
+        var originalNames = Set(manifest.originalNames)
+        for name in newNames where !manifest.touchedNames.contains(name) {
+            let target = cache.appendingPathComponent(name, isDirectory: false)
+            if let original = try readRegularFileIfPresent(at: target) {
+                try original.write(to: backupRoot.appendingPathComponent(name), options: .atomic)
+                originalNames.insert(name)
+            } else {
+                Engine.diagnostic("phone operation=apply stage=created-file version=TelephonyUI-\(version) file=\(name)")
+            }
+        }
+
+        do {
+            for name in previouslyTouched.subtracting(newNames) {
+                let target = cache.appendingPathComponent(name, isDirectory: false)
+                if originalNames.contains(name) {
+                    let original = try Data(contentsOf: backupRoot.appendingPathComponent(name))
+                    try original.write(to: target, options: .atomic)
+                } else if fileManager.fileExists(atPath: target.path) {
+                    try fileManager.removeItem(at: target)
+                }
+            }
+
+            for name in targets.keys.sorted() {
+                let target = cache.appendingPathComponent(name, isDirectory: false)
+                try targets[name]!.write(to: target, options: .atomic)
+                guard try Data(contentsOf: target) == targets[name] else {
+                    Engine.diagnostic("phone operation=apply stage=write-verify version=TelephonyUI-\(version) file=\(name) result=mismatch")
+                    throw ThemeError.failed("проверка записи не прошла для \(name)")
+                }
+                Engine.diagnostic("phone operation=apply stage=write-verify version=TelephonyUI-\(version) file=\(name) bytes=\(targets[name]!.count) result=content-match")
+            }
+
+            let keptOriginals = originalNames.intersection(newNames)
+            manifest = BackupManifest(touchedNames: newNames.sorted(), originalNames: keptOriginals.sorted())
+            let encoded = try JSONEncoder().encode(manifest)
+            try encoded.write(to: manifestURL, options: .atomic)
+        } catch {
+            var rollbackFailures: [String] = []
+            Engine.diagnostic("phone operation=apply stage=rollback-start version=TelephonyUI-\(version) files=\(affectedNames.count)")
+            for name in affectedNames {
+                let target = cache.appendingPathComponent(name, isDirectory: false)
+                do {
+                    if let data = preOperation[name] {
+                        try data.write(to: target, options: .atomic)
+                        guard try Data(contentsOf: target) == data else {
+                            throw ThemeError.failed("rollback content mismatch")
+                        }
+                    } else if fileManager.fileExists(atPath: target.path) {
+                        try fileManager.removeItem(at: target)
+                        var rollbackStat = stat()
+                        guard lstat(target.path, &rollbackStat) != 0, errno == ENOENT else {
+                            throw ThemeError.failed("rollback removal was not verified")
+                        }
+                    }
+                } catch {
+                    rollbackFailures.append(name)
+                }
+            }
+            Engine.diagnostic("phone operation=apply stage=rollback-finish version=TelephonyUI-\(version) result=\(rollbackFailures.isEmpty ? "verified" : "failed") failedFiles=\(rollbackFailures.count)")
+            if rollbackFailures.isEmpty { throw error }
+            throw ThemeError.failed("\(error.localizedDescription). Откат не подтверждён для: \(rollbackFailures.joined(separator: ", ")). Сохранённые оригиналы не удалялись.")
+        }
+
+        Engine.diagnostic("phone operation=apply stage=verified version=TelephonyUI-\(version) prefix=\(prefix) path=\(cache.path) files=\(targets.count) skipped=0 result=all-content-match")
+        return (targets.count, 0)
+    }
 
     /// Applies the editor theme only to the Phone app cache:
     /// <com.apple.mobilephone data container>/Library/Caches/TelephonyUI-10.
@@ -354,148 +515,6 @@ final class PasscodeThemeInstaller {
                       installedFiles: installedTotal,
                       skippedFiles: skippedTotal,
                       detail: L("Доступ и запись проверены; оригиналы Телефона сохранены в NIME для восстановления.", "Access and writes are verified; Phone originals are saved in NIME for restoration."))
-    }
-
-    private func applyPhonePayload(_ payload: ThemePayload, to cache: URL, version: String) throws -> (installed: Int, skipped: Int) {
-        var directoryStat = stat()
-        guard lstat(cache.path, &directoryStat) == 0, (directoryStat.st_mode & S_IFMT) == S_IFDIR,
-              fileManager.isWritableFile(atPath: cache.path) else {
-            throw ThemeError.phoneAccessDenied("каталог TelephonyUI-\(version) не подтвердил право записи")
-        }
-
-        let backupRoot = phoneBackupDirectory(for: version)
-        try fileManager.createDirectory(at: backupRoot, withIntermediateDirectories: true)
-        let manifestURL = backupRoot.appendingPathComponent("manifest.json")
-        var manifest = BackupManifest(touchedNames: [], originalNames: [])
-        if fileManager.fileExists(atPath: manifestURL.path) {
-            guard let stored = try? readRegularFileIfPresent(at: manifestURL),
-                  let decoded = try? JSONDecoder().decode(BackupManifest.self, from: stored),
-                  Self.isValidManifest(decoded) else {
-                throw ThemeError.failed("не удалось проверить сохранённый manifest резервной копии Телефона TelephonyUI-\(version); установка остановлена без изменения системных файлов")
-            }
-            manifest = decoded
-        }
-
-        let allTargets = payload.files
-        let cacheEntries = Set(Engine.entries(at: cache.path))
-        Engine.diagnostic("phone operation=apply stage=cache-files version=TelephonyUI-\(version) entries=\(cacheEntries.count) names=\(cacheEntries.sorted().joined(separator: ","))")
-        var targets: [String: Data] = [:]
-        var themeDigits: [String: Data] = [:]
-        var themeMasks: [String: Data] = [:]
-        var usedThemeNames = Set<String>()
-        for name in allTargets.keys.sorted() {
-            guard Self.isSafeTargetName(name) else {
-                throw ThemeError.failed("недопустимое имя файла темы: \(name)")
-            }
-            if cacheEntries.contains(name) {
-                targets[name] = allTargets[name]!
-                usedThemeNames.insert(name)
-            }
-            if let digit = Self.passcodeDigit(forArchiveImage: name) {
-                if Self.isWhiteKeyImage(name) {
-                    if themeDigits[digit] == nil { themeDigits[digit] = allTargets[name]! }
-                } else if Self.isMaskKeyImage(name) {
-                    if themeMasks[digit] == nil { themeMasks[digit] = allTargets[name]! }
-                }
-            }
-        }
-        for cacheName in cacheEntries.sorted() where targets[cacheName] == nil {
-            guard Self.isSafeTargetName(cacheName),
-                  let digit = Self.passcodeDigit(forArchiveImage: cacheName),
-                  let data = Self.isMaskKeyImage(cacheName) ? themeMasks[digit] : themeDigits[digit] else {
-                Engine.diagnostic("phone operation=apply stage=skip-missing version=TelephonyUI-\(version) file=\(cacheName)")
-                continue
-            }
-            targets[cacheName] = data
-            if let matchedName = allTargets.keys.sorted().first(where: { Self.passcodeDigit(forArchiveImage: $0) == digit && allTargets[$0] == data }) {
-                usedThemeNames.insert(matchedName)
-            }
-            Engine.diagnostic("phone operation=apply stage=digit-map version=TelephonyUI-\(version) themeDigit=\(digit) cacheFile=\(cacheName)")
-        }
-        guard !targets.isEmpty else {
-            throw ThemeError.failed("в кэше Телефона TelephonyUI-\(version) нет ни одного файла из темы (в кэше: \(cacheEntries.sorted().joined(separator: ", ")))")
-        }
-        let newNames = Set(targets.keys)
-        let previouslyTouched = Set(manifest.touchedNames)
-        let affectedNames = previouslyTouched.union(newNames).sorted()
-        guard affectedNames.allSatisfy(Self.isSafeTargetName),
-              manifest.originalNames.allSatisfy(Self.isSafeTargetName) else {
-            throw ThemeError.failed("локальная запись резервной копии Телефона содержит небезопасное имя файла")
-        }
-        var preOperation: [String: Data] = [:]
-
-        for name in affectedNames {
-            let url = cache.appendingPathComponent(name, isDirectory: false)
-            let existing = try readRegularFileIfPresent(at: url)
-            if newNames.contains(name), existing == nil {
-                throw ThemeError.failed("целевая клавиша \(name) отсутствует в кэше Телефона TelephonyUI-\(version); NIME не создаёт системные файлы")
-            }
-            preOperation[name] = existing
-        }
-
-        var originalNames = Set(manifest.originalNames)
-        for name in newNames where !manifest.touchedNames.contains(name) {
-            let target = cache.appendingPathComponent(name, isDirectory: false)
-            if let original = try readRegularFileIfPresent(at: target) {
-                try original.write(to: backupRoot.appendingPathComponent(name), options: .atomic)
-                originalNames.insert(name)
-            }
-        }
-
-        do {
-            for name in previouslyTouched.subtracting(newNames) {
-                let target = cache.appendingPathComponent(name, isDirectory: false)
-                if originalNames.contains(name) {
-                    let original = try Data(contentsOf: backupRoot.appendingPathComponent(name))
-                    try original.write(to: target, options: .atomic)
-                } else if fileManager.fileExists(atPath: target.path) {
-                    try fileManager.removeItem(at: target)
-                }
-            }
-
-            for name in targets.keys.sorted() {
-                let target = cache.appendingPathComponent(name, isDirectory: false)
-                try targets[name]!.write(to: target, options: .atomic)
-                guard try Data(contentsOf: target) == targets[name] else {
-                    Engine.diagnostic("phone operation=apply stage=write-verify version=TelephonyUI-\(version) file=\(name) result=mismatch")
-                    throw ThemeError.failed("проверка записи не прошла для \(name)")
-                }
-                Engine.diagnostic("phone operation=apply stage=write-verify version=TelephonyUI-\(version) file=\(name) bytes=\(targets[name]!.count) result=content-match")
-            }
-
-            manifest = BackupManifest(touchedNames: newNames.sorted(), originalNames: originalNames.sorted())
-            let encoded = try JSONEncoder().encode(manifest)
-            try encoded.write(to: manifestURL, options: .atomic)
-        } catch {
-            var rollbackFailures: [String] = []
-            Engine.diagnostic("phone operation=apply stage=rollback-start version=TelephonyUI-\(version) files=\(affectedNames.count)")
-            for name in affectedNames {
-                let target = cache.appendingPathComponent(name, isDirectory: false)
-                do {
-                    if let data = preOperation[name] {
-                        try data.write(to: target, options: .atomic)
-                        guard try Data(contentsOf: target) == data else {
-                            throw ThemeError.failed("rollback content mismatch")
-                        }
-                    } else if fileManager.fileExists(atPath: target.path) {
-                        try fileManager.removeItem(at: target)
-                        var rollbackStat = stat()
-                        guard lstat(target.path, &rollbackStat) != 0, errno == ENOENT else {
-                            throw ThemeError.failed("rollback removal was not verified")
-                        }
-                    }
-                } catch {
-                    rollbackFailures.append(name)
-                }
-            }
-            Engine.diagnostic("phone operation=apply stage=rollback-finish version=TelephonyUI-\(version) result=\(rollbackFailures.isEmpty ? "verified" : "failed") failedFiles=\(rollbackFailures.count)")
-            if rollbackFailures.isEmpty { throw error }
-            throw ThemeError.failed("\(error.localizedDescription). Откат не подтверждён для: \(rollbackFailures.joined(separator: ", ")). Сохранённые оригиналы не удалялись.")
-        }
-
-        let skippedThemeFiles = max(0, allTargets.count - usedThemeNames.count)
-        Engine.diagnostic("phone operation=apply stage=verified version=TelephonyUI-\(version) path=\(cache.path) files=\(targets.count) skipped=\(skippedThemeFiles) result=all-content-match")
-        return (targets.count, skippedThemeFiles)
     }
 
     /// Clears only existing passcode-key cache files so TelephonyUI can regenerate stock assets.
@@ -938,7 +957,7 @@ final class PasscodeThemeInstaller {
             let manifestURL = backupRoot.appendingPathComponent("manifest.json")
             guard let data = try readRegularFileIfPresent(at: manifestURL) else { continue }
             guard let manifest = try? JSONDecoder().decode(BackupManifest.self, from: data),
-                  Self.isValidManifest(manifest), !manifest.touchedNames.isEmpty else {
+                  Self.isValidPhoneManifest(manifest), !manifest.touchedNames.isEmpty else {
                 throw ThemeError.failed("резервная копия клавиш Телефона TelephonyUI-\(version) повреждена или небезопасна; восстановление остановлено")
             }
             existing.append((version, backupRoot, manifest))
@@ -1009,6 +1028,10 @@ final class PasscodeThemeInstaller {
                     }
                 } else if before[name] != nil {
                     try fileManager.removeItem(at: target)
+                    var removedStat = stat()
+                    guard lstat(target.path, &removedStat) != 0, errno == ENOENT else {
+                        throw ThemeError.failed("не удалось подтвердить удаление созданного файла Телефона \(name)")
+                    }
                 }
             }
             try fileManager.removeItem(at: backupRoot)
@@ -1287,6 +1310,35 @@ final class PasscodeThemeInstaller {
             && originals.isSubset(of: touched)
             && manifest.touchedNames.allSatisfy(isSafeTargetName)
             && manifest.originalNames.allSatisfy(isSafeTargetName)
+    }
+
+    private static func isValidPhoneManifest(_ manifest: BackupManifest) -> Bool {
+        let touched = Set(manifest.touchedNames)
+        let originals = Set(manifest.originalNames)
+        return touched.count == manifest.touchedNames.count
+            && originals.count == manifest.originalNames.count
+            && originals.isSubset(of: touched)
+            && manifest.touchedNames.allSatisfy(isSafePhoneTargetName)
+            && manifest.originalNames.allSatisfy(isSafePhoneTargetName)
+    }
+
+    /// Erosion/GestaltX read the locale prefix from the first existing TelephonyUI cache file.
+    static func phoneFilePrefix(in entries: [String]) -> String {
+        for name in entries.sorted() where name.lowercased().hasSuffix(".png") {
+            let parts = name.split(separator: "-", omittingEmptySubsequences: false).map(String.init)
+            guard parts.count >= 2, let prefix = parts.first, !prefix.isEmpty else { continue }
+            let key = parts[1]
+            if key == "*" || key == "#" || (key.count == 1 && Int(key) != nil) {
+                return prefix
+            }
+        }
+        return "other"
+    }
+
+    /// Phone cache names include all six Erosion/GestaltX variants (`-hi-*` too).
+    static func isSafePhoneTargetName(_ name: String) -> Bool {
+        guard !name.contains("/"), !name.contains("\\"), !name.contains("..") else { return false }
+        return name.range(of: "^(?:[\\p{L}\\p{N}_]+)?-[0-9#*]-[\\p{L}\\p{N}\\p{M} _+()#*!-]*(?:--(?:white|mask)(?:-bold)?|-hi-(?:white|mask))\\.png$", options: .regularExpression) != nil
     }
 
     private static let archiveDirectoryVersions = [

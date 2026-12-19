@@ -85,6 +85,9 @@ default: return status
 private var applySuccessNotice: String {
 L("Тема успешно применена. Зажми кнопку громкости и кнопку включения, затем выйди из меню.", "Theme applied successfully. Hold the volume button and the power button, then exit the menu.")
 }
+private var applyPhoneSuccessNotice: String {
+L("Тема Телефона успешно применена. Открой «Телефон» и переключи светлую/тёмную тему, не закрывай «Телефон» принудительно. Если клавиши не появились — перезагрузи iPhone.", "Phone theme applied successfully. Open Phone and switch light/dark appearance; do not force-quit Phone. If the keys do not appear, restart the iPhone.")
+}
 private var importedURL: URL?
 private var didAutoConnectHotd0g = false
 private lazy var installer = Installer { [weak self] line in self?.append(line) }
@@ -476,7 +479,7 @@ DispatchQueue.main.async {
 self.busy = false
 self.engineConnected = Engine.connected
 self.refreshBackupAvailability()
-self.passcodeNotice = self.applySuccessNotice
+self.passcodeNotice = self.applyPhoneSuccessNotice
 self.passcodeSummary = L("Телефон: применено файлов: \(report.installedFiles) · пропущено: \(report.skippedFiles) · \(report.variant). \(report.detail)", "Phone: applied files: \(report.installedFiles) · skipped: \(report.skippedFiles) · \(report.variant). \(report.detail)")
 self.append("Тема применена в Телефон: \(report.variant), файлов \(report.installedFiles), пропущено \(report.skippedFiles)")
 }

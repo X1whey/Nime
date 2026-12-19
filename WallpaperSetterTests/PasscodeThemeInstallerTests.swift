@@ -366,3 +366,57 @@ final class PasscodeThemeNormalizerTests: XCTestCase {
         }
     }
 }
+
+final class PasscodePhoneKeyFileTests: XCTestCase {
+    private let digits = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "#"]
+
+    func testErosionKeyFragmentsCoverTwelveDialPadKeys() {
+        XCTAssertEqual(PasscodeThemeInstaller.phoneKeyFragment(for: "1"), "-1-")
+        XCTAssertEqual(PasscodeThemeInstaller.phoneKeyFragment(for: "2"), "-2-A B C")
+        XCTAssertEqual(PasscodeThemeInstaller.phoneKeyFragment(for: "9"), "-9-W X Y Z")
+        XCTAssertEqual(PasscodeThemeInstaller.phoneKeyFragment(for: "*"), "-*-")
+        XCTAssertEqual(PasscodeThemeInstaller.phoneKeyFragment(for: "0"), "-0-+")
+        XCTAssertEqual(PasscodeThemeInstaller.phoneKeyFragment(for: "#"), "-#-")
+        for digit in digits {
+            XCTAssertNotNil(PasscodeThemeInstaller.phoneKeyFragment(for: digit))
+        }
+        XCTAssertNil(PasscodeThemeInstaller.phoneKeyFragment(for: "x"))
+    }
+
+    func testEveryPhoneKeyWritesAllSixErosionVariants() {
+        let suffixes = ["--white.png", "--mask.png", "--white-bold.png", "--mask-bold.png", "-hi-white.png", "-hi-mask.png"]
+        XCTAssertEqual(PasscodeThemeInstaller.phoneTargetFileNames(prefix: "other", digit: "1"), [
+            "other-1---white.png", "other-1---mask.png", "other-1---white-bold.png",
+            "other-1---mask-bold.png", "other-1--hi-white.png", "other-1--hi-mask.png"
+        ])
+        for digit in digits {
+            let names = PasscodeThemeInstaller.phoneTargetFileNames(prefix: "ru", digit: digit)
+            XCTAssertEqual(names.count, 6, "digit \(digit)")
+            for suffix in suffixes {
+                XCTAssertTrue(names.contains { $0.hasSuffix(suffix) }, "digit \(digit) missing \(suffix)")
+            }
+            for name in names {
+                XCTAssertTrue(PasscodeThemeInstaller.isSafePhoneTargetName(name), name)
+            }
+        }
+        let allNames = digits.flatMap { PasscodeThemeInstaller.phoneTargetFileNames(prefix: "ru", digit: $0) }
+        XCTAssertEqual(allNames.count, 72)
+        XCTAssertEqual(Set(allNames).count, 72)
+    }
+
+    func testPhonePrefixUsesExistingCacheNameAndFallsBackToOther() {
+        XCTAssertEqual(PasscodeThemeInstaller.phoneFilePrefix(in: ["ru-2-A B C--white.png", "_big"]), "ru")
+        XCTAssertEqual(PasscodeThemeInstaller.phoneFilePrefix(in: ["other-0-+--white-bold.png"]), "other")
+        XCTAssertEqual(PasscodeThemeInstaller.phoneFilePrefix(in: ["_big", "ReadMe.txt"]), "other")
+    }
+
+    func testPhoneSafetyAcceptsErosionNamesAndRejectsTraversal() {
+        XCTAssertTrue(PasscodeThemeInstaller.isSafePhoneTargetName("ru-1---white.png"))
+        XCTAssertTrue(PasscodeThemeInstaller.isSafePhoneTargetName("other-2-A B C--mask-bold.png"))
+        XCTAssertTrue(PasscodeThemeInstaller.isSafePhoneTargetName("en-9-W X Y Z-hi-white.png"))
+        XCTAssertTrue(PasscodeThemeInstaller.isSafePhoneTargetName("-#---hi-mask.png"))
+        XCTAssertFalse(PasscodeThemeInstaller.isSafePhoneTargetName("../ru-1---white.png"))
+        XCTAssertFalse(PasscodeThemeInstaller.isSafePhoneTargetName("ru/1---white.png"))
+        XCTAssertFalse(PasscodeThemeInstaller.isSafePhoneTargetName("ru-1---white.png/evil"))
+    }
+}
