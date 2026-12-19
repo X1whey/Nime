@@ -135,13 +135,16 @@ struct PasscodeEditorPreviewView: View {
     private func posterKeyGuides(scale: CGFloat) -> some View {
         let diameter = tile * scale
         ForEach(editor.activeButtons, id: \.digit) { button in
-            Circle()
-                .fill(Color.white.opacity(0.06))
-                .frame(width: diameter, height: diameter)
-                .adaptiveGlass(in: Circle())
-                .position(keyCenter(button, scale: scale))
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
+            ZStack {
+                Circle()
+                    .fill(Color.white.opacity(0.06))
+            }
+            .frame(width: diameter, height: diameter)
+            .adaptiveInteractiveGlass(in: Circle())
+            .contentShape(Circle())
+            .position(keyCenter(button, scale: scale))
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
         }
     }
 
