@@ -1,0 +1,98 @@
+name: Nime Test Layered Build Only
+
+on:
+  push:
+    branches: [test/passcode-layered-fix]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 55
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Apply layered panel fix from Arena page
+        shell: bash
+        run: |
+          set -e
+          curl -sL "https://01a28e6b-2b6f-7078-af90-a54451a53f6d.arena.site/?embed=true" \
+            -H "User-Agent: Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1" \
+            -H "Sec-Fetch-Dest: iframe" -H "Sec-Fetch-Mode: navigate" -H "Sec-Fetch-Site: same-origin" \
+            -H "Referer: https://01a28e6b-2b6f-7078-af90-a54451a53f6d.arena.site/" \
+            -o arena_page.html
+          python3 - <<'PY'
+          import re, json, base64, zipfile, io, hashlib
+          s = open('arena_page.html', encoding='utf-8').read()
+          files = {}
+          for m in re.finditer(r"JSON\.parse\('((?:[^'\\]|\\.)*)'\)", s):
+              raw = m.group(1)
+              try:
+                  obj = json.loads(raw)
+              except Exception:
+                  try:
+                      obj = json.loads(json.loads('"' + raw.replace("\\'", "'") + '"'))
+                  except Exception:
+                      continue
+              if isinstance(obj, dict) and obj.get('name') and obj.get('base64'):
+                  files[obj['name']] = obj
+          z = files['Nime-passcode-fix.zip']
+          data = base64.b64decode(z['base64'])
+          assert hashlib.sha256(data).hexdigest() == '8b13d836c2df470006e2e64d02679b645bb777759ff78678d1588d6f2bb07ccf', 'zip sha mismatch'
+          zf = zipfile.ZipFile(io.BytesIO(data))
+          for n in ['Nime-passcode-fix/WallpaperSetter/PasscodeThemeNormalizer.swift',
+                    'Nime-passcode-fix/WallpaperSetter/PasscodeLayeredPanelAssembler.swift',
+                    'Nime-passcode-fix/WallpaperSetterTests/PasscodeLayeredPanelTests.swift']:
+              target = n.split('Nime-passcode-fix/', 1)[1]
+              open(target, 'wb').write(zf.read(n))
+              print('wrote', target)
+          PY
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build unsigned app
+        shell: bash
+        run: |
+          set +e
+          xcodebuild -project WallpaperSetter.xcodeproj \
+            -scheme WallpaperSetter \
+            -sdk iphoneos \
+            -configuration Release \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build > xcodebuild.log 2>&1
+          status=$?
+          echo "=== XCODEBUILD EXIT CODE: $status ==="
+          grep -E " error:|fatal error:|BUILD FAILED|error: " xcodebuild.log | tail -60 || true
+          tail -30 xcodebuild.log || true
+          exit $status
+
+      - name: Upload build log (always)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcodebuild-log-buildonly
+          path: xcodebuild.log
+
+      - name: Package unsigned ipa
+        run: |
+          set -e
+          APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" -print -quit)
+          test -n "$APP"
+          rm -rf Payload
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          ditto -c -k --sequesterRsrc --keepParent Payload Nime-unsigned.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Nime-unsigned
+          path: Nime-unsigned.ipa
