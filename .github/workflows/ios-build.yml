@@ -61,6 +61,7 @@ jobs:
             exit 1
           fi
           echo "=== TEST DESTINATION: iOS Simulator $DEVICE_ID ==="
+          echo "DEVICE_ID=$DEVICE_ID" >> "$GITHUB_ENV"
           xcodebuild -project WallpaperSetter.xcodeproj \
             -scheme WallpaperSetter \
             -configuration Debug \
@@ -76,6 +77,59 @@ jobs:
           tail -40 unit-tests.log || true
           exit $status
 
+      - name: Run UI tests (non-blocking)
+        id: ui-tests
+        continue-on-error: true
+        shell: bash
+        run: |
+          set +e
+          if [ -z "$DEVICE_ID" ]; then
+            echo "=== UI TESTS SKIPPED: no iOS Simulator device id from unit test step ==="
+            {
+              echo "### UI tests (non-blocking)"
+              echo ""
+              echo "- Status: **skipped** (no simulator device id)"
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "=== UI TEST DESTINATION: iOS Simulator $DEVICE_ID ==="
+          xcodebuild -project WallpaperSetter.xcodeproj \
+            -scheme WallpaperSetter \
+            -configuration Debug \
+            -derivedDataPath build-tests \
+            -destination "platform=iOS Simulator,id=$DEVICE_ID" \
+            -only-testing:WallpaperSetterUITests \
+            test > ui-tests.log 2>&1
+          status=$?
+          passed=$(grep -cE "Test Case .* passed" ui-tests.log 2>/dev/null || true)
+          failed=$(grep -cE "Test Case .* failed" ui-tests.log 2>/dev/null || true)
+          echo "=== UI TEST EXIT CODE: $status ==="
+          echo "=== UI TEST RESULTS: passed=$passed failed=$failed ==="
+          echo "=== UI TEST FAILURES AND ERRORS ==="
+          grep -E "Test Case .* failed| error:|fatal error:|XCTAssert|TEST FAILED|Executed [0-9]+ tests" ui-tests.log | tail -120 || true
+          echo "=== LAST 60 LINES OF UI TEST LOG ==="
+          tail -60 ui-tests.log || true
+          {
+            echo "### UI tests (non-blocking)"
+            echo ""
+            echo "- Simulator: \`$DEVICE_ID\`"
+            echo "- Exit code: \`$status\`"
+            echo "- Test cases passed: $passed"
+            echo "- Test cases failed: $failed"
+            if [ "$status" -eq 0 ]; then
+              echo "- Result: **passed**"
+            else
+              echo "- Result: **failed** (non-blocking; IPA packaging continues)"
+              echo ""
+              echo "Failure causes:"
+              echo '```text'
+              grep -E "Test Case .* failed| error:|fatal error:|XCTAssert|TEST FAILED|Executed [0-9]+ tests" ui-tests.log | tail -40 || true
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "UI tests are non-blocking: the workflow continues even when this step fails."
+          exit $status
+
       - name: Upload build log (always)
         if: always()
         uses: actions/upload-artifact@v4
@@ -84,6 +138,7 @@ jobs:
           path: |
             xcodebuild.log
             unit-tests.log
+            ui-tests.log
 
       - name: Package unsigned ipa
         run: |
