@@ -5,6 +5,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 jobs:
   sync:
@@ -33,11 +34,22 @@ jobs:
           rsync -a --delete --exclude '.git' /tmp/nime-final/ ./
           test ! -e .github/workflows/nime-sync.yml
           git status --short | head -20
-      - name: Commit and push
+      - name: Commit changes
         run: |
           set -euo pipefail
           git config user.name "X1whey"
           git config user.email "X1whey@users.noreply.github.com"
           git add -A
+          if git diff --cached --quiet; then
+            echo "::error::No changes to commit"
+            exit 1
+          fi
           git commit -m "Apply tested 915x1148 passcode fix, audit fixes and key guide circles"
-          git push origin HEAD:main
+      - name: Push main
+        run: |
+          set -euo pipefail
+          if ! git push origin HEAD:main > /tmp/push.log 2>&1; then
+            echo "::error::$(tr '\n' ' ' < /tmp/push.log | tail -c 800)"
+            cat /tmp/push.log
+            exit 1
+          fi
