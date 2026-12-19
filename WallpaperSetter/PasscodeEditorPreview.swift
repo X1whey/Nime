@@ -129,15 +129,16 @@ struct PasscodeEditorPreviewView: View {
                       y: (canvas.height / 2.0 + values.offset.y) * scale)
     }
 
-    /// Thin, non-interactive circles that show where the 10 standard keys sit in image mode.
+    /// Non-interactive empty key circles that show where the active keys sit in image mode.
     /// They exist only in the editor preview and are never rendered into exported or installed images.
     @ViewBuilder
     private func posterKeyGuides(scale: CGFloat) -> some View {
         let diameter = tile * scale
-        ForEach(PasscodeEditorLayout.buttons10, id: \.digit) { button in
+        ForEach(editor.activeButtons, id: \.digit) { button in
             Circle()
-                .stroke(Color.white.opacity(0.38), lineWidth: max(1.0, 1.4 * scale))
+                .fill(Color.white.opacity(0.06))
                 .frame(width: diameter, height: diameter)
+                .adaptiveGlass(in: Circle())
                 .position(keyCenter(button, scale: scale))
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
