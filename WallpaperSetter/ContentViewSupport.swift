@@ -59,6 +59,7 @@ final class AppModel: ObservableObject {
 @Published var summary = ""
 @Published var showRefreshHelp = false
 @Published var passcodeSummary = L("Поддерживаются архивы .passthm с проверенными PNG клавиш.","Supported: .passthm archives with validated key PNGs.")
+@Published var passcodeNotice: String?
 @Published var passcodeInspecting = false
 @Published var passcodePreview: PasscodeThemeInstaller.Preview?
 @Published var wallpaperExportItem: PasscodeExportItem?
@@ -80,6 +81,9 @@ case "галерея очищена": return L("галерея очищена", 
 case "все обои удалены": return L("все обои удалены", "all wallpapers deleted")
 default: return status
 }
+}
+private var applySuccessNotice: String {
+L("Тема успешно применена. Зажми кнопку громкости и кнопку включения, затем выйди из меню.", "Theme applied successfully. Hold the volume button and the power button, then exit the menu.")
 }
 private var importedURL: URL?
 private var didAutoConnectHotd0g = false
@@ -354,6 +358,7 @@ self.append(error.localizedDescription)
 func inspectPasscodeTheme(archive: URL, editor: PasscodeThemeEditorModel? = nil) {
 guard !passcodeInspecting else { return }
 passcodeInspecting = true
+passcodeNotice = nil
 passcodeSummary = L("Проверяю тему и собираю предпросмотр…","Inspecting theme and building preview…")
 editor?.errorMessage = nil
 DispatchQueue.global(qos: .userInitiated).async {
@@ -386,6 +391,7 @@ self.append("Тема код-пароля не прошла проверку: \(
 func applyLoadedPasscodeTheme() {
 guard !busy, let preview = passcodePreview else { return }
 busy = true
+passcodeNotice = nil
 passcodeSummary = L("Применяю тему и проверяю запись…","Applying theme and verifying writes…")
 DispatchQueue.global(qos: .userInitiated).async {
 do {
@@ -394,12 +400,14 @@ DispatchQueue.main.async {
 self.busy = false
 self.engineConnected = Engine.connected
 self.refreshBackupAvailability()
+self.passcodeNotice = self.applySuccessNotice
 self.passcodeSummary = L("Применено файлов: \(report.installedFiles) · пропущено: \(report.skippedFiles) · \(report.variant). \(report.detail)", "Applied files: \(report.installedFiles) · skipped: \(report.skippedFiles) · \(report.variant). \(report.detail)")
 self.append("Тема код-пароля применена: \(report.variant), файлов \(report.installedFiles), пропущено \(report.skippedFiles)")
 }
 } catch {
 DispatchQueue.main.async {
 self.busy = false
+self.passcodeNotice = nil
 self.passcodeSummary = error.localizedDescription
 self.append("Тема код-пароля не применена: \(error.localizedDescription)")
 }
@@ -408,6 +416,7 @@ self.append("Тема код-пароля не применена: \(error.local
 }
 func clearPasscodePreview() {
 passcodePreview = nil
+passcodeNotice = nil
 passcodeSummary = L("Тема выгружена. Выбери другой архив .passthm.", "Theme unloaded. Choose another .passthm archive.")
 }
 func applyCreatedPasscodeTheme(editor: PasscodeThemeEditorModel) {
@@ -421,6 +430,8 @@ let targetVersion = editor.targetVersion.code
 let language = editor.languageTarget
 let bold = editor.boldTarget
 busy = true
+passcodeNotice = nil
+editor.errorMessage = nil
 passcodeSummary = L("Устанавливаю тему из редактора и проверяю запись…", "Applying editor theme and verifying writes…")
 DispatchQueue.global(qos: .userInitiated).async {
 do {
@@ -429,14 +440,53 @@ DispatchQueue.main.async {
 self.busy = false
 self.engineConnected = Engine.connected
 self.refreshBackupAvailability()
+self.passcodeNotice = self.applySuccessNotice
 self.passcodeSummary = L("Применено файлов: \(report.installedFiles) · пропущено: \(report.skippedFiles) · \(report.variant). \(report.detail)", "Applied files: \(report.installedFiles) · skipped: \(report.skippedFiles) · \(report.variant). \(report.detail)")
 self.append("Тема из редактора применена: \(report.variant), файлов \(report.installedFiles), пропущено \(report.skippedFiles)")
 }
 } catch {
 DispatchQueue.main.async {
 self.busy = false
+self.passcodeNotice = nil
 self.passcodeSummary = error.localizedDescription
 self.append("Тема из редактора не применена: \(error.localizedDescription)")
+}
+}
+}
+}
+func applyCreatedPasscodeThemeToPhone(editor: PasscodeThemeEditorModel) {
+guard !busy else { return }
+let keys = editor.effectiveKeys
+guard !keys.isEmpty else {
+let error = L("Добавь хотя бы одну клавишу перед установкой.", "Add at least one key before applying.")
+passcodeSummary = error
+editor.errorMessage = error
+return
+}
+let language = editor.languageTarget
+let bold = editor.boldTarget
+busy = true
+passcodeNotice = nil
+editor.errorMessage = nil
+passcodeSummary = L("Устанавливаю тему в Телефон и проверяю запись…", "Applying theme to Phone and verifying writes…")
+DispatchQueue.global(qos: .userInitiated).async {
+do {
+let report = try self.passcodeThemeInstaller.applyToPhone(keys: keys, language: language, bold: bold)
+DispatchQueue.main.async {
+self.busy = false
+self.engineConnected = Engine.connected
+self.refreshBackupAvailability()
+self.passcodeNotice = self.applySuccessNotice
+self.passcodeSummary = L("Телефон: применено файлов: \(report.installedFiles) · пропущено: \(report.skippedFiles) · \(report.variant). \(report.detail)", "Phone: applied files: \(report.installedFiles) · skipped: \(report.skippedFiles) · \(report.variant). \(report.detail)")
+self.append("Тема применена в Телефон: \(report.variant), файлов \(report.installedFiles), пропущено \(report.skippedFiles)")
+}
+} catch {
+DispatchQueue.main.async {
+self.busy = false
+self.passcodeNotice = nil
+self.passcodeSummary = error.localizedDescription
+editor.errorMessage = error.localizedDescription
+self.append("Тема не применена в Телефон: \(error.localizedDescription)")
 }
 }
 }
@@ -444,6 +494,7 @@ self.append("Тема из редактора не применена: \(error.l
 func loadCurrentPasscodeIntoEditor(editor: PasscodeThemeEditorModel) {
 guard !busy else { return }
 busy = true
+passcodeNotice = nil
 passcodeSummary = L("Загружаю текущие клавиши из TelephonyUI…", "Loading current keys from TelephonyUI…")
 DispatchQueue.global(qos: .userInitiated).async {
 do {
@@ -467,6 +518,7 @@ self.append("Не удалось загрузить текущие клавиш�
 func restorePasscodeTheme() {
 guard !busy else { return }
 busy = true
+passcodeNotice = nil
 passcodeSummary = L("Сбрасываю кэш клавиш для темы Apple…","Resetting key cache for the Apple theme…")
 DispatchQueue.global(qos: .userInitiated).async {
 do {
@@ -490,6 +542,7 @@ self.append("Восстановление клавиш не выполнено: 
 func bookRestart() {
     guard !busy else { return }
     busy = true
+    passcodeNotice = nil
     passcodeSummary = L("Перезапускаю кэш клавиш (book restart)…","Restarting key cache (book restart)…")
     DispatchQueue.global(qos: .userInitiated).async {
         do {

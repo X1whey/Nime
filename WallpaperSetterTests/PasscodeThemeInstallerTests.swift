@@ -235,6 +235,9 @@ final class PasscodeContainerDiscoveryTests: XCTestCase {
         XCTAssertEqual(PasscodeThemeInstaller.mobilePhoneContainerPaths(in: sweep), [
             "/private/var/mobile/Containers/Data/Application/CCC/Library/Caches/com.apple.mobilephone"
         ])
+        XCTAssertEqual(PasscodeThemeInstaller.mobilePhoneDataContainers(in: sweep), [
+            "/private/var/mobile/Containers/Data/Application/CCC"
+        ])
     }
 
 }

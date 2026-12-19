@@ -778,29 +778,19 @@ struct PasscodeThemeEditorView: View {
                         }
                     }
                 }
-                resourceDivider
-                optionMenuRow(title: L("Версия TelephonyUI", "TelephonyUI version"),
-                              selection: editor.targetVersion.title,
-                              identifier: "passcode-editor-version-menu") {
-                    ForEach(PasscodeTelephonyTarget.allCases) { option in
-                        Button {
-                            editorHaptic()
-                            editor.targetVersion = option
-                        } label: {
-                            if option == editor.targetVersion {
-                                Label(option.title, systemImage: "checkmark")
-                            } else {
-                                Text(option.title)
-                            }
-                        }
-                    }
-                }
-
                 if let error = editor.errorMessage {
                     Text(error)
                         .nimeFont(size: 11, weight: .medium, design: .rounded)
                         .foregroundStyle(.red)
                         .fixedSize(horizontal: false, vertical: true)
+                }
+
+                if let notice = model.passcodeNotice {
+                    Text(notice)
+                        .nimeFont(size: 11, weight: .medium, design: .rounded)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("passcode-editor-apply-success")
                 }
 
                 GlassButton(prominent: true) {
@@ -817,6 +807,21 @@ struct PasscodeThemeEditorView: View {
                 }
                 .disabled(model.busy || editor.effectiveKeys.isEmpty)
                 .accessibilityIdentifier("passcode-editor-apply-button")
+
+                GlassButton {
+                    editorHaptic()
+                    model.applyCreatedPasscodeThemeToPhone(editor: editor)
+                } label: {
+                    HStack(spacing: 8) {
+                        if model.busy { ProgressView() }
+                        else { Image(systemName: "phone.fill") }
+                        Text(L("Применить в Телефон", "Apply to Phone"))
+                            .nimeFont(size: 13, weight: .semibold)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 42)
+                }
+                .disabled(model.busy || editor.effectiveKeys.isEmpty)
+                .accessibilityIdentifier("passcode-editor-apply-phone-button")
 
                 GlassButton {
                     editorHaptic()

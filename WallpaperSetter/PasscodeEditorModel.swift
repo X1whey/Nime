@@ -780,7 +780,7 @@ final class PasscodeThemeEditorModel: ObservableObject {
         circleCanvasSizes = [:]
         selectedLayerID = nil
         selectedDigit = nil
-        keypadLayout = .ten
+        keypadLayout = (normalized.keys["*"] != nil || normalized.keys["#"] != nil) ? .twelve : .ten
 
         if normalized.sliceMode == .posterSlice, let poster = normalized.poster {
             let layer = PasscodeEditorLayer(name: L("Постер 915×1148", "Poster 915×1148"), image: poster)
@@ -792,7 +792,7 @@ final class PasscodeThemeEditorModel: ObservableObject {
             selectedLayerID = layer.id
             selectedDigit = nil
         } else {
-            for button in PasscodeEditorLayout.buttons {
+            for button in activeButtons {
                 guard let image = normalized.keys[button.digit] else { continue }
                 let norm = PasscodeEditorImageEngine.normalizeAndDownsample(image, maxDimension: 1024)
                 let layer = PasscodeEditorLayer(name: "\(L("Кружок", "Circle")) \(button.digit)", image: norm)
