@@ -18,9 +18,6 @@ jobs:
       - name: Install XcodeGen
         run: brew install xcodegen
 
-      - name: Apply preview update
-        run: python3 Tools/apply_editor_update.py
-
       - name: Generate Xcode project
         run: xcodegen generate
 
@@ -45,12 +42,48 @@ jobs:
           tail -30 xcodebuild.log || true
           exit $status
 
+      - name: Run unit tests
+        shell: bash
+        run: |
+          set +e
+          DEVICE_ID=$(xcrun simctl list devices available | awk -F '[()]' '/iPhone/ {print $2; exit}')
+          if [ -z "$DEVICE_ID" ]; then
+            RUNTIME=$(xcrun simctl list runtimes available | awk '/iOS/ { sub(/^.* - /, ""); print; exit }')
+            DEVICE_TYPE=$(xcrun simctl list devicetypes | awk -F '[()]' '/iPhone/ {print $2; exit}')
+            if [ -n "$RUNTIME" ] && [ -n "$DEVICE_TYPE" ]; then
+              DEVICE_ID=$(xcrun simctl create NimeTests "$DEVICE_TYPE" "$RUNTIME")
+            fi
+          fi
+          if [ -z "$DEVICE_ID" ]; then
+            echo "=== NO iOS SIMULATOR AVAILABLE ==="
+            xcrun simctl list devices available
+            xcrun simctl list runtimes available
+            exit 1
+          fi
+          echo "=== TEST DESTINATION: iOS Simulator $DEVICE_ID ==="
+          xcodebuild -project WallpaperSetter.xcodeproj \
+            -scheme WallpaperSetter \
+            -configuration Debug \
+            -derivedDataPath build-tests \
+            -destination "platform=iOS Simulator,id=$DEVICE_ID" \
+            -only-testing:WallpaperSetterTests \
+            -skip-testing:WallpaperSetterUITests \
+            test > unit-tests.log 2>&1
+          status=$?
+          echo "=== UNIT TEST EXIT CODE: $status ==="
+          grep -E " error:|fatal error:|failed|passed|Executed|TEST FAILED|TEST SUCCEEDED" unit-tests.log | tail -80 || true
+          echo "=== LAST 40 LINES OF UNIT TEST LOG ==="
+          tail -40 unit-tests.log || true
+          exit $status
+
       - name: Upload build log (always)
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: xcodebuild-log
-          path: xcodebuild.log
+          path: |
+            xcodebuild.log
+            unit-tests.log
 
       - name: Package unsigned ipa
         run: |
