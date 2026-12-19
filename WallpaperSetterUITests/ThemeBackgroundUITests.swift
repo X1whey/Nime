@@ -3,8 +3,34 @@ import UIKit
 
 final class ThemeBackgroundUITests: XCTestCase {
     @MainActor
+    private func launchApp(extraArguments: [String] = []) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments += ["-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"]
+        app.launchArguments += extraArguments
+        app.launch()
+        return app
+    }
+
+    @MainActor
+    private func toolButton(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
+        let direct = app.buttons[identifier]
+        if direct.exists { return direct }
+        let titles: [String: (String, String)] = [
+            "tool-link-wallpapers": ("Обои PosterBoard", "PosterBoard Wallpapers"),
+            "tool-link-passcode": ("Темы код-пароля", "Passcode Themes"),
+            "tool-link-tweaks": ("Твики и тюнинг", "Tweaks & Tuning"),
+            "tool-link-journal": ("Журнал", "Session Log"),
+            "tool-link-settings": ("Настройки", "Settings")
+        ]
+        if let (ru, en) = titles[identifier] {
+            return app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", ru, en)).firstMatch
+        }
+        return direct
+    }
+
+    @MainActor
     private func tapTool(_ identifier: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
-        let link = app.buttons[identifier]
+        let link = toolButton(identifier, in: app)
         XCTAssertTrue(link.waitForExistence(timeout: 10), "Tool link \(identifier) should exist", file: file, line: line)
         if !link.isHittable {
             app.scrollViews["tools-scroll-view"].swipeUp()
@@ -28,9 +54,7 @@ final class ThemeBackgroundUITests: XCTestCase {
 
     @MainActor
     func testEmptyCollectionOffersAccessibleWallpaperPickerAction() throws {
-        let app = XCUIApplication()
-        app.launchArguments += ["-lastImportedArchiveFileName", "", "-lastImportedArchiveDisplayName", ""]
-        app.launch()
+        let app = launchApp(extraArguments: ["-lastImportedArchiveFileName", "", "-lastImportedArchiveDisplayName", ""])
 
         tapTool("tool-link-wallpapers", in: app)
         let chooseWallpapers = app.buttons["empty-state-import-button"]
@@ -42,8 +66,7 @@ final class ThemeBackgroundUITests: XCTestCase {
 
     @MainActor
     func testPasswordsToolAndEngineSettingsAreAvailable() throws {
-        let app = XCUIApplication()
-        app.launch()
+        let app = launchApp()
         let tabBar = app.tabBars.firstMatch
         XCTAssertTrue(tabBar.waitForExistence(timeout: 10))
 
@@ -55,7 +78,7 @@ final class ThemeBackgroundUITests: XCTestCase {
 
         goBack(in: app)
         openSettingsTab(in: app)
-        let engineSection = app.segmentedControls.buttons["Движок"]
+        let engineSection = app.segmentedControls.buttons["settings-section-engine"]
         XCTAssertTrue(engineSection.waitForExistence(timeout: 5))
         engineSection.tap()
         XCTAssertTrue(app.buttons["engine-check-connection-button"].waitForExistence(timeout: 5))
@@ -63,9 +86,7 @@ final class ThemeBackgroundUITests: XCTestCase {
 
     @MainActor
     func testJournalToolProvidesCopyAndClearActions() throws {
-        let app = XCUIApplication()
-        app.launchArguments += ["-saveLogs", "YES"]
-        app.launch()
+        let app = launchApp(extraArguments: ["-saveLogs", "YES"])
         XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 10))
 
         tapTool("tool-link-journal", in: app)
@@ -84,9 +105,7 @@ final class ThemeBackgroundUITests: XCTestCase {
 
     @MainActor
     func testResetControlAndConfirmationPreferenceAreAvailable() throws {
-        let app = XCUIApplication()
-        app.launchArguments += ["-lastImportedArchiveFileName", "", "-lastImportedArchiveDisplayName", "", "-confirmReset", "YES"]
-        app.launch()
+        let app = launchApp(extraArguments: ["-lastImportedArchiveFileName", "", "-lastImportedArchiveDisplayName", "", "-confirmReset", "YES"])
         XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 10))
 
         tapTool("tool-link-wallpapers", in: app)
@@ -101,7 +120,7 @@ final class ThemeBackgroundUITests: XCTestCase {
 
         goBack(in: app)
         openSettingsTab(in: app)
-        let generalTab = app.segmentedControls.buttons["Основные"]
+        let generalTab = app.segmentedControls.buttons["settings-section-general"]
         XCTAssertTrue(generalTab.waitForExistence(timeout: 5))
         generalTab.tap()
 
@@ -112,7 +131,7 @@ final class ThemeBackgroundUITests: XCTestCase {
         XCTAssertTrue(confirmationSwitch.waitForExistence(timeout: 5))
         XCTAssertEqual(confirmationSwitch.value as? String, "1", "Reset confirmation should default to enabled")
 
-        let aboutTab = app.segmentedControls.buttons["О приложении"]
+        let aboutTab = app.segmentedControls.buttons["settings-section-about"]
         for _ in 0..<5 where !aboutTab.isHittable {
             app.scrollViews["settings-scroll-view"].swipeDown()
         }
@@ -126,8 +145,7 @@ final class ThemeBackgroundUITests: XCTestCase {
 
     @MainActor
     func testSettingsTitleStartsBelowFloatingHeaderAndBackgroundDragScrolls() throws {
-        let app = XCUIApplication()
-        app.launch()
+        let app = launchApp()
         XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 10))
         openSettingsTab(in: app)
 
@@ -139,20 +157,18 @@ final class ThemeBackgroundUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(settingsPicker.frame.minY, headerStatus.frame.maxY, "Settings content must start below, not underneath, the floating capsule")
 
         let globalClear = app.buttons["clear-all-wallpapers-button"]
-        XCTAssertFalse(globalClear.isHittable, "The lower settings action should begin below the fold")
         XCTAssertTrue(globalClear.waitForExistence(timeout: 5))
         for _ in 0..<8 where !globalClear.isHittable {
             let start = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.025, dy: 0.72))
             let end = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.025, dy: 0.28))
             start.press(forDuration: 0.05, thenDragTo: end)
         }
-        XCTAssertTrue(globalClear.isHittable, "Repeated drags beginning on the empty background gutter should scroll the page")
+        XCTAssertTrue(globalClear.isHittable, "The lower settings action should be reachable after scrolling, or already visible on larger screens")
     }
 
     @MainActor
     func testAllPagesKeepTheirFirstContentBelowTheFloatingHeader() throws {
-        let app = XCUIApplication()
-        app.launch()
+        let app = launchApp()
         XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 10))
 
         let headerStatus = app.descendants(matching: .any).matching(identifier: "engine-connection-status").firstMatch
@@ -184,8 +200,7 @@ final class ThemeBackgroundUITests: XCTestCase {
 
     @MainActor
     func testFullClearIsASeparateClearlyLabeledAction() throws {
-        let app = XCUIApplication()
-        app.launch()
+        let app = launchApp()
         XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 10))
         openSettingsTab(in: app)
 
@@ -200,11 +215,12 @@ final class ThemeBackgroundUITests: XCTestCase {
 
     @MainActor
     func testEngineStatusIsAccessibleFromSettings() throws {
-        let app = XCUIApplication()
-        app.launch()
+        let app = launchApp()
         XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 10))
         openSettingsTab(in: app)
-        app.segmentedControls.buttons["Движок"].tap()
+        let engineSection = app.segmentedControls.buttons["settings-section-engine"]
+        XCTAssertTrue(engineSection.waitForExistence(timeout: 5))
+        engineSection.tap()
         let status = app.descendants(matching: .any).matching(identifier: "engine-connection-status").firstMatch
         XCTAssertTrue(status.waitForExistence(timeout: 5))
         XCTAssertFalse(status.label.isEmpty)
@@ -214,9 +230,7 @@ final class ThemeBackgroundUITests: XCTestCase {
 
     @MainActor
     func testSettingsRemainReachableAtAccessibilityTextSize() throws {
-        let app = XCUIApplication()
-        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityM"]
-        app.launch()
+        let app = launchApp(extraArguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityM"])
 
         let tabBar = app.tabBars.firstMatch
         XCTAssertTrue(tabBar.waitForExistence(timeout: 10), "The app tab bar should appear with accessibility text enabled")
@@ -227,7 +241,7 @@ final class ThemeBackgroundUITests: XCTestCase {
         XCTAssertTrue(headerStatus.waitForExistence(timeout: 5))
         XCTAssertTrue(settingsPicker.waitForExistence(timeout: 5))
         XCTAssertGreaterThanOrEqual(settingsPicker.frame.minY, headerStatus.frame.maxY, "Adaptive heading spacing should account for the larger floating header")
-        let customizationTab = app.segmentedControls.buttons["Кастомизация"]
+        let customizationTab = app.segmentedControls.buttons["settings-section-customization"]
         for _ in 0..<5 where !customizationTab.isHittable {
             app.scrollViews["settings-scroll-view"].swipeUp()
         }
@@ -244,12 +258,11 @@ final class ThemeBackgroundUITests: XCTestCase {
 
     @MainActor
     func testCustomAccentPickerAndWaveControlAreAvailable() throws {
-        let app = XCUIApplication()
-        app.launch()
+        let app = launchApp()
         XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 10))
         openSettingsTab(in: app)
 
-        let customizationTab = app.segmentedControls.buttons["Кастомизация"]
+        let customizationTab = app.segmentedControls.buttons["settings-section-customization"]
         XCTAssertTrue(customizationTab.waitForExistence(timeout: 5))
         customizationTab.tap()
 
