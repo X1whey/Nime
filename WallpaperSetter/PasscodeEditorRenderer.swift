@@ -105,34 +105,34 @@ enum PasscodeLayerRenderer {
         }
     }
 
-    static func renderKey(layers: [PasscodeEditorLayer], stretch: Bool, maskCircle: Bool) -> UIImage? {
-        guard !layers.isEmpty else { return nil }
+    static func renderKey(layers: [PasscodeEditorLayer], stretch: Bool, maskCircle: Bool, canvasSize: CGSize = keyTileSize) -> UIImage? {
+        guard !layers.isEmpty, canvasSize.width > 0, canvasSize.height > 0 else { return nil }
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1.0
         format.opaque = false
-        return UIGraphicsImageRenderer(size: keyTileSize, format: format).image { rendererContext in
+        return UIGraphicsImageRenderer(size: canvasSize, format: format).image { rendererContext in
             let context = rendererContext.cgContext
             if maskCircle {
-                let diameter = min(keyTileSize.width, keyTileSize.height) * (222.0 / 225.0)
-                let rect = CGRect(x: (keyTileSize.width - diameter) / 2.0,
-                                  y: (keyTileSize.height - diameter) / 2.0,
+                let diameter = min(canvasSize.width, canvasSize.height) * (222.0 / 225.0)
+                let rect = CGRect(x: (canvasSize.width - diameter) / 2.0,
+                                  y: (canvasSize.height - diameter) / 2.0,
                                   width: diameter, height: diameter)
                 context.saveGState()
                 context.addEllipse(in: rect)
                 context.clip()
                 for layer in layers {
-                    drawLayer(layer, in: context, canvas: keyTileSize, stretch: stretch)
+                    drawLayer(layer, in: context, canvas: canvasSize, stretch: stretch)
                 }
                 context.restoreGState()
             } else {
                 for layer in layers {
-                    drawLayer(layer, in: context, canvas: keyTileSize, stretch: stretch)
+                    drawLayer(layer, in: context, canvas: canvasSize, stretch: stretch)
                 }
             }
         }
     }
 
-    static func slicePoster(_ poster: UIImage, maskToCircles: Bool) -> [String: UIImage] {
+    static func slicePoster(_ poster: UIImage, maskToCircles: Bool, layout: PasscodeKeypadLayout = .ten) -> [String: UIImage] {
         let gridW = gridSize.width
         let gridH = gridSize.height
         let colW: CGFloat = 305.0
@@ -141,7 +141,7 @@ enum PasscodeLayerRenderer {
         format.scale = 1.0
         format.opaque = false
         var results: [String: UIImage] = [:]
-        for btn in PasscodeEditorLayout.buttons {
+        for btn in PasscodeEditorLayout.buttons(for: layout) {
             if maskToCircles {
                 let d: CGFloat = 225.0
                 let centerX = CGFloat(btn.col) * colW + colW / 2.0
@@ -155,7 +155,7 @@ enum PasscodeLayerRenderer {
                 }
                 results[btn.digit] = tile
             } else {
-                let isZero = btn.digit == "0"
+                let isZero = layout == .ten && btn.digit == "0"
                 let tileW: CGFloat = isZero ? gridW : colW
                 let tileH: CGFloat = rowH
                 let cellX: CGFloat = isZero ? 0.0 : CGFloat(btn.col) * colW
@@ -169,7 +169,7 @@ enum PasscodeLayerRenderer {
         return results
     }
 
-    static func composePosterFromKeys(_ keys: [String: UIImage]) -> UIImage? {
+    static func composePosterFromKeys(_ keys: [String: UIImage], layout: PasscodeKeypadLayout = .ten) -> UIImage? {
         guard !keys.isEmpty else { return nil }
         let colW: CGFloat = 305.0
         let rowH: CGFloat = 287.0
@@ -179,7 +179,7 @@ enum PasscodeLayerRenderer {
         return UIGraphicsImageRenderer(size: gridSize, format: format).image { rendererContext in
             let context = rendererContext.cgContext
             _ = context
-            for btn in PasscodeEditorLayout.buttons {
+            for btn in PasscodeEditorLayout.buttons(for: layout) {
                 guard let keyImage = keys[btn.digit] else { continue }
                 let d: CGFloat = 225.0
                 let centerX = CGFloat(btn.col) * colW + colW / 2.0
@@ -189,7 +189,7 @@ enum PasscodeLayerRenderer {
         }
     }
 
-    static func renderWallpaper(keys: [String: UIImage], width: Int, height: Int) -> UIImage? {
+    static func renderWallpaper(keys: [String: UIImage], width: Int, height: Int, layout: PasscodeKeypadLayout = .ten) -> UIImage? {
         guard !keys.isEmpty, width > 0, height > 0 else { return nil }
         let outputSize = CGSize(width: width, height: height)
         let format = UIGraphicsImageRendererFormat()
@@ -211,7 +211,7 @@ enum PasscodeLayerRenderer {
             let originY = (outputSize.height - drawH) / 2.0
             let colW: CGFloat = 305.0
             let rowH: CGFloat = 287.0
-            for btn in PasscodeEditorLayout.buttons {
+            for btn in PasscodeEditorLayout.buttons(for: layout) {
                 guard let keyImage = keys[btn.digit] else { continue }
                 let centerX = originX + (CGFloat(btn.col) * colW + colW / 2.0) * scale
                 let centerY = originY + (CGFloat(btn.row) * rowH + rowH / 2.0) * scale

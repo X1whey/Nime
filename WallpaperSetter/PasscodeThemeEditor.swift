@@ -124,6 +124,20 @@ enum PasscodeBoldTarget: String, CaseIterable, Identifiable {
     }
 }
 
+enum PasscodeKeypadLayout: String, CaseIterable, Identifiable {
+    case ten
+    case twelve
+
+    var id: String { rawValue }
+    var keyCount: Int { self == .ten ? 10 : 12 }
+    var title: String {
+        switch self {
+        case .ten: return L("10 · Пароль", "10 · Passcode")
+        case .twelve: return L("12 · Клавиатура", "12 · Phone keypad")
+        }
+    }
+}
+
 struct PasscodeEditorKey: Identifiable {
     let digit: String
     let letters: String
@@ -139,7 +153,7 @@ enum PasscodeEditorLayout {
     static let colWidth: CGFloat = 305.0 / 3.0
     static let rowHeight: CGFloat = 1148.0 / 12.0
 
-    static let buttons: [PasscodeEditorKey] = [
+    static let buttons10: [PasscodeEditorKey] = [
         PasscodeEditorKey(digit: "1", letters: "", row: 0, col: 0),
         PasscodeEditorKey(digit: "2", letters: "A B C", row: 0, col: 1),
         PasscodeEditorKey(digit: "3", letters: "D E F", row: 0, col: 2),
@@ -152,8 +166,29 @@ enum PasscodeEditorLayout {
         PasscodeEditorKey(digit: "0", letters: "+", row: 3, col: 1)
     ]
 
+    static let buttons12: [PasscodeEditorKey] = [
+        PasscodeEditorKey(digit: "1", letters: "", row: 0, col: 0),
+        PasscodeEditorKey(digit: "2", letters: "A B C", row: 0, col: 1),
+        PasscodeEditorKey(digit: "3", letters: "D E F", row: 0, col: 2),
+        PasscodeEditorKey(digit: "4", letters: "G H I", row: 1, col: 0),
+        PasscodeEditorKey(digit: "5", letters: "J K L", row: 1, col: 1),
+        PasscodeEditorKey(digit: "6", letters: "M N O", row: 1, col: 2),
+        PasscodeEditorKey(digit: "7", letters: "P Q R S", row: 2, col: 0),
+        PasscodeEditorKey(digit: "8", letters: "T U V", row: 2, col: 1),
+        PasscodeEditorKey(digit: "9", letters: "W X Y Z", row: 2, col: 2),
+        PasscodeEditorKey(digit: "*", letters: "", row: 3, col: 0),
+        PasscodeEditorKey(digit: "0", letters: "+", row: 3, col: 1),
+        PasscodeEditorKey(digit: "#", letters: "", row: 3, col: 2)
+    ]
+
+    static let buttons: [PasscodeEditorKey] = buttons10
+
+    static func buttons(for layout: PasscodeKeypadLayout) -> [PasscodeEditorKey] {
+        layout == .ten ? buttons10 : buttons12
+    }
+
     static let subtexts: [String: String] = [
-        "0": "+", "1": "", "2": "A B C", "3": "D E F",
+        "*": "", "#": "", "0": "+", "1": "", "2": "A B C", "3": "D E F",
         "4": "G H I", "5": "J K L", "6": "M N O",
         "7": "P Q R S", "8": "T U V", "9": "W X Y Z"
     ]

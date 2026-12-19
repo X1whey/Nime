@@ -19,8 +19,7 @@ Text(L("Удалённые обои возвращаются только есл
 .padding(.bottom, 10)
 GlassButton {
 haptic(.light)
-selectedTab = .tools
-openTool(.wallpapers)
+openToolFromAnotherTab(.wallpapers)
 } label: {
 Label(L("Открыть обои", "Open wallpapers"), systemImage: "arrow.right.circle")
 .nimeFont(size: 12, weight: .semibold, design: .rounded)
@@ -146,45 +145,6 @@ Text(L("Бэкапы хранятся внутри NIME и системных к
 .padding(.bottom, 24)
 }
 .accessibilityIdentifier("backups-scroll-view")
-.nimeTransparentScrollSurface()
-.safeAreaInset(edge: .bottom, spacing: 0) {
-Color.clear.frame(height: bottomScrollClearance).accessibilityHidden(true)
-}
-}
-var aboutScreen: some View {
-ScrollView(showsIndicators: false) {
-VStack(alignment: .leading, spacing: pageSectionSpacing) {
-pageTitle(L("О приложении", "About"), subtitle: L("NIME · кастомизация iPhone через Hotd0g", "NIME · iPhone customization with Hotd0g"))
-GlassCard {
-VStack(alignment: .leading, spacing: 11) {
-settingHeading(L("NIME", "NIME"), symbol: "sparkles")
-Text(L("Обои PosterBoard, темы код-пароля, карты Wallet, статус-бар и другие инструменты в одном приложении.", "PosterBoard wallpapers, passcode themes, Wallet cards, status bar and other tools in one app."))
-.nimeFont(size: 13, weight: .medium, design: .rounded)
-.foregroundStyle(.secondary)
-.lineSpacing(2)
-.fixedSize(horizontal: false, vertical: true)
-settingsDivider
-externalLinkRow(
-title: L("Telegram автора", "Author Telegram"),
-detail: "@clugg",
-icon: "paperplane.fill",
-url: URL(string: "https://t.me/clugg")!,
-accessibilityID: "about-telegram-link"
-)
-settingsDivider
-Text("NIME · iOS \(UIDevice.current.systemVersion) · BUILD \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—")")
-.nimeFont(size: 10, weight: .semibold, design: .rounded)
-.foregroundStyle(.secondary)
-}
-}
-}
-.frame(maxWidth: 720, alignment: .leading)
-.frame(maxWidth: .infinity, alignment: .center)
-.padding(.horizontal, 20)
-.padding(.top, floatingHeaderClearance)
-.padding(.bottom, 24)
-}
-.accessibilityIdentifier("about-scroll-view")
 .nimeTransparentScrollSurface()
 .safeAreaInset(edge: .bottom, spacing: 0) {
 Color.clear.frame(height: bottomScrollClearance).accessibilityHidden(true)

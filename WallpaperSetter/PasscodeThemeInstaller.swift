@@ -59,6 +59,13 @@ final class PasscodeThemeInstaller {
     struct ThemePayload {
         let version: String
         let files: [String: Data]
+        let hasBigMarker: Bool
+
+        init(version: String, files: [String: Data], hasBigMarker: Bool = false) {
+            self.version = version
+            self.files = files
+            self.hasBigMarker = hasBigMarker
+        }
     }
 
     struct Preview {
@@ -68,6 +75,7 @@ final class PasscodeThemeInstaller {
         let keys: [String: UIImage]
         let rawData: [String: Data]
         let payload: ThemePayload
+        let normalized: PasscodeNormalizedTheme
     }
 
     private let fileManager = FileManager.default
@@ -83,23 +91,52 @@ final class PasscodeThemeInstaller {
         var keys: [String: UIImage] = [:]
         var rawData: [String: Data] = [:]
         for name in payload.files.keys.sorted() {
-            guard let digit = Self.passcodeDigit(forArchiveImage: name), keys[digit] == nil,
+            guard Self.isWhiteKeyImage(name),
+                  let digit = Self.passcodeDigit(forArchiveImage: name), keys[digit] == nil,
                   let data = payload.files[name], let image = UIImage(data: data) else { continue }
             keys[digit] = image
             rawData[digit] = data
         }
+
+        let normalized = PasscodeThemeNormalizer.normalize(keys: keys, hasBigMarker: payload.hasBigMarker)
+        var finalPayload = payload
+        var finalKeys = keys
+        if normalized.format != .individualKeys, !normalized.keys.isEmpty {
+            // Re-encode the normalized 915x1148 tiles back into payload so BOTH
+            // direct applyLoadedPasscodeTheme() and editor applyCreatedPasscodeTheme()
+            // install identical seamless 305x287 / 915x287 PNGs.
+            var rebuiltFiles: [String: Data] = [:]
+            var pngByDigit: [String: Data] = [:]
+            for (digit, img) in normalized.keys {
+                if let png = img.pngData() {
+                    pngByDigit[digit] = png
+                }
+            }
+            for name in payload.files.keys.sorted() {
+                if let digit = Self.passcodeDigit(forArchiveImage: name), let png = pngByDigit[digit] {
+                    rebuiltFiles[name] = png
+                } else if let original = payload.files[name] {
+                    rebuiltFiles[name] = original
+                }
+            }
+            finalPayload = ThemePayload(version: payload.version, files: rebuiltFiles, hasBigMarker: true)
+            finalKeys = normalized.keys
+        }
+
         let preview = Preview(archiveName: archive.lastPathComponent,
-                              version: payload.version,
-                              fileCount: payload.files.count,
-                              keys: keys,
+                              version: finalPayload.version,
+                              fileCount: finalPayload.files.count,
+                              keys: finalKeys,
                               rawData: rawData,
-                              payload: payload)
-        Engine.diagnostic("passcode operation=inspect stage=parsed archive=\(archive.lastPathComponent) variant=TelephonyUI-\(payload.version) files=\(payload.files.count) digits=\(keys.keys.sorted().joined(separator: ","))")
+                              payload: finalPayload,
+                              normalized: normalized)
+        Engine.diagnostic("passcode operation=inspect stage=parsed archive=\(archive.lastPathComponent) variant=TelephonyUI-\(finalPayload.version) format=\(normalized.format.rawValue) files=\(finalPayload.files.count) digits=\(finalKeys.keys.sorted().joined(separator: ","))")
         return preview
     }
 
     func apply(archive: URL) throws -> Report {
-        try apply(payload: loadPayload(archive: archive))
+        let preview = try inspect(archive: archive)
+        return try apply(payload: preview.payload)
     }
 
     func apply(keys: [String: UIImage], telephonyVersion: String, language: PasscodeLanguageTarget, bold: PasscodeBoldTarget) throws -> Report {
@@ -150,6 +187,7 @@ final class PasscodeThemeInstaller {
         Engine.diagnostic("passcode operation=apply stage=cache-files entries=\(cacheEntries.count) names=\(cacheEntries.sorted().joined(separator: ","))")
         var targets: [String: Data] = [:]
         var themeDigits: [String: Data] = [:]
+        var themeMasks: [String: Data] = [:]
         var usedThemeNames = Set<String>()
         for name in allTargets.keys.sorted() {
             guard Self.isSafeTargetName(name) else {
@@ -159,14 +197,18 @@ final class PasscodeThemeInstaller {
                 targets[name] = allTargets[name]!
                 usedThemeNames.insert(name)
             }
-            if let digit = Self.passcodeDigit(forArchiveImage: name), themeDigits[digit] == nil {
-                themeDigits[digit] = allTargets[name]!
+            if let digit = Self.passcodeDigit(forArchiveImage: name) {
+                if Self.isWhiteKeyImage(name) {
+                    if themeDigits[digit] == nil { themeDigits[digit] = allTargets[name]! }
+                } else if Self.isMaskKeyImage(name) {
+                    if themeMasks[digit] == nil { themeMasks[digit] = allTargets[name]! }
+                }
             }
         }
         for cacheName in cacheEntries.sorted() where targets[cacheName] == nil {
             guard Self.isSafeTargetName(cacheName),
                   let digit = Self.passcodeDigit(forArchiveImage: cacheName),
-                  let data = themeDigits[digit] else {
+                  let data = Self.isMaskKeyImage(cacheName) ? themeMasks[digit] : themeDigits[digit] else {
                 Engine.diagnostic("passcode operation=apply stage=skip-missing file=\(cacheName)")
                 continue
             }
@@ -266,7 +308,7 @@ final class PasscodeThemeInstaller {
         return Report(variant: cache.lastPathComponent,
                       installedFiles: targets.count,
                       skippedFiles: skippedThemeFiles,
-                      detail: "Доступ и запись проверены; оригиналы сохранены в NIME для восстановления. Подсказка: перезагрузи iPhone (громкость + включение, выйти из меню) или нажми «Перезапустить рабочий стол».")
+                      detail: L("Доступ и запись проверены; оригиналы сохранены в NIME для восстановления. Подсказка: перезагрузи iPhone (громкость + включение, выйти из меню) или нажми «Перезапустить рабочий стол».", "Access and writes are verified; originals are saved in NIME for restoration. Tip: restart the iPhone (volume up + power, then exit the menu) or tap Restart Home Screen."))
     }
 
     /// Clears only existing passcode-key cache files so TelephonyUI can regenerate stock assets.
@@ -299,9 +341,9 @@ final class PasscodeThemeInstaller {
             if sawCache { throw ThemeError.noKeyFiles }
             throw ThemeError.noCompatibleCache
         }
-        let suffix = accessErrors.isEmpty ? "" : " Часть каталогов недоступна: " + accessErrors.joined(separator: "; ")
+        let suffix = accessErrors.isEmpty ? "" : L(" Часть каталогов недоступна: ", " Some folders are unavailable: ") + accessErrors.joined(separator: "; ")
         return Report(variant: "Apple cache reset", installedFiles: removedTotal,
-                      detail: "Удалены только существовавшие файлы клавиш в TelephonyUI-\(resetVersions.joined(separator: ", ")). После открытия клавиатуры iOS должна заново создать системные изображения.\(suffix)")
+                      detail: L("Удалены только существовавшие файлы клавиш в TelephonyUI-\(resetVersions.joined(separator: ", ")). После открытия клавиатуры iOS должна заново создать системные изображения.\(suffix)", "Only existing key files in TelephonyUI-\(resetVersions.joined(separator: ", ")) were removed. After the keypad opens, iOS should recreate the system images.\(suffix)"))
     }
 
     private func clearPasscodeKeyCache(version: String) throws -> Int? {
@@ -359,7 +401,7 @@ final class PasscodeThemeInstaller {
         let cacheVersion = String(cache.lastPathComponent.dropFirst("TelephonyUI-".count))
         var keys: [String: UIImage] = [:]
         for name in Engine.entries(at: cache.path).sorted() where Self.isSafeTargetName(name) {
-            guard let digit = Self.passcodeDigit(forArchiveImage: name), keys[digit] == nil else { continue }
+            guard Self.isWhiteKeyImage(name), let digit = Self.passcodeDigit(forArchiveImage: name), keys[digit] == nil else { continue }
             let url = cache.appendingPathComponent(name, isDirectory: false)
             guard let data = try readRegularFileIfPresent(at: url), let image = UIImage(data: data) else { continue }
             keys[digit] = image
@@ -389,7 +431,7 @@ final class PasscodeThemeInstaller {
         }
 
         return Report(variant: "TelephonyUI", installedFiles: existingBackups.reduce(0) { $0 + $1.2.touchedNames.count },
-                      detail: "Сохранённые оригиналы восстановлены; созданные NIME файлы удалены.")
+                      detail: L("Сохранённые оригиналы восстановлены; созданные NIME файлы удалены.", "Saved originals were restored; files created by NIME were removed."))
     }
 
     private func restore(version: String, backupRoot: URL, manifest: BackupManifest) throws {
@@ -534,92 +576,67 @@ final class PasscodeThemeInstaller {
                 return false
             }
 
-            // 1. Walk parents and grant Caches through its own inode.
-            do {
-                let grant = Engine.grantByInode(path: "/private/var/mobile/Library/Caches")
-                let inspection = Engine.inspectDirectory(at: candidate.path)
-                if attempt("fid-caches", inodeSource: "parent-walk", grant: grant, inspection: inspection) { selectedGrant = grant }
-                else { Engine.releaseGrant(handle: grant.handle) }
-            }
-            if selectedGrant == nil {
-                // 2a. Grant the Library parent directly.
-                let grant = Engine.grantByInode(path: "/private/var/mobile/Library")
-                let inspection = Engine.inspectDirectory(at: candidate.path)
-                if attempt("fid-library", inodeSource: "parent-walk", grant: grant, inspection: inspection) { selectedGrant = grant }
-                else { Engine.releaseGrant(handle: grant.handle) }
-            }
-            if selectedGrant == nil {
-                // 2b. Grant the mobile root directly.
-                let grant = Engine.grantByInode(path: "/private/var/mobile")
-                let inspection = Engine.inspectDirectory(at: candidate.path)
-                if attempt("fid-mobile", inodeSource: "parent-walk", grant: grant, inspection: inspection) { selectedGrant = grant }
-                else { Engine.releaseGrant(handle: grant.handle) }
-            }
-            if selectedGrant == nil {
-                // 2c. Direct fid on TelephonyUI itself.
-                let grant = Engine.grantByInode(path: candidate.path)
-                let inspection = Engine.inspectDirectory(at: candidate.path)
-                if attempt("fid-telephonyui-direct", inodeSource: "parent-walk", grant: grant, inspection: inspection) { selectedGrant = grant }
-                else { Engine.releaseGrant(handle: grant.handle) }
-            }
-
-            // 3. PhotosFileProvider traversal variants.
-            if selectedGrant == nil {
-                let photosItems: [(String, String)] = [
-                    ("photos-5dot", String(repeating: "../", count: 5) + "Library/Caches/TelephonyUI-\(candidateVersion)"),
-                    ("photos-4dot", String(repeating: "../", count: 4) + "Library/Caches/TelephonyUI-\(candidateVersion)"),
-                    ("photos-6dot", String(repeating: "../", count: 6) + "Library/Caches/TelephonyUI-\(candidateVersion)"),
-                ]
-                for (name, item) in photosItems {
-                    if selectedGrant != nil { break }
-                    let grant = Engine.grantPhotosTraversal(item: item, expectedPath: candidate.path)
-                    let inspection = Engine.inspectDirectory(at: candidate.path)
-                    if attempt(name, inodeSource: "photos-provider", grant: grant, inspection: inspection) { selectedGrant = grant }
-                    else { Engine.releaseGrant(handle: grant.handle) }
+            let routeNames = [
+                "fid-caches", "fid-library", "fid-mobile", "fid-telephonyui-direct",
+                "photos-5dot", "photos-4dot", "photos-6dot",
+                "symlink-bookmark", "mobile-documents-library-route",
+                "direct-bookmark-fallback", "bookmark-caches-fallback", "bookmark-library-fallback"
+            ]
+            for routeName in Hotd0gRouteMemory.ordered(routeNames, preferred: Hotd0gRouteMemory.passcodeRoute) {
+                if selectedGrant != nil { break }
+                let grant: GrantOutcome
+                let inodeSource: String
+                var requiredResolvedPath: String? = nil
+                switch routeName {
+                case "fid-caches":
+                    inodeSource = "parent-walk"
+                    grant = Engine.grantByInode(path: "/private/var/mobile/Library/Caches")
+                case "fid-library":
+                    inodeSource = "parent-walk"
+                    grant = Engine.grantByInode(path: "/private/var/mobile/Library")
+                case "fid-mobile":
+                    inodeSource = "parent-walk"
+                    grant = Engine.grantByInode(path: "/private/var/mobile")
+                case "fid-telephonyui-direct":
+                    inodeSource = "parent-walk"
+                    grant = Engine.grantByInode(path: candidate.path)
+                case "photos-5dot", "photos-4dot", "photos-6dot":
+                    inodeSource = "photos-provider"
+                    let dots = routeName == "photos-5dot" ? 5 : (routeName == "photos-4dot" ? 4 : 6)
+                    let item = String(repeating: "../", count: dots) + "Library/Caches/TelephonyUI-\(candidateVersion)"
+                    grant = Engine.grantPhotosTraversal(item: item, expectedPath: candidate.path)
+                case "symlink-bookmark":
+                    inodeSource = "bookmark"
+                    let docs = fileManager.urls(for: .documentDirectory, in: .userDomainMask)[0]
+                    let linkDir = docs.appendingPathComponent("mounted/PasscodeKeys", isDirectory: true)
+                    try? fileManager.createDirectory(at: linkDir, withIntermediateDirectories: true)
+                    let link = linkDir.appendingPathComponent("Caches")
+                    try? fileManager.removeItem(at: link)
+                    try? fileManager.createSymbolicLink(at: link, withDestinationURL: candidate)
+                    Engine.diagnostic("passcode operation=access stage=symlink-created link=\(link.path) target=\(candidate.path)")
+                    grant = Engine.grant(path: link.path)
+                    requiredResolvedPath = candidate.path
+                case "mobile-documents-library-route":
+                    inodeSource = "library-route"
+                    grant = Engine.grantLibraryRoute(path: candidate.path)
+                case "direct-bookmark-fallback":
+                    inodeSource = "bookmark"
+                    grant = Engine.grant(path: candidate.path)
+                case "bookmark-caches-fallback":
+                    inodeSource = "bookmark"
+                    grant = Engine.grant(path: "/private/var/mobile/Library/Caches")
+                case "bookmark-library-fallback":
+                    inodeSource = "bookmark"
+                    grant = Engine.grant(path: "/private/var/mobile/Library")
+                default:
+                    continue
                 }
-            }
-
-            // 4. Symlink in the app container, then a normal bookmark grant.
-            if selectedGrant == nil {
-                let docs = fileManager.urls(for: .documentDirectory, in: .userDomainMask)[0]
-                let linkDir = docs.appendingPathComponent("mounted/PasscodeKeys", isDirectory: true)
-                try? fileManager.createDirectory(at: linkDir, withIntermediateDirectories: true)
-                let link = linkDir.appendingPathComponent("Caches")
-                try? fileManager.removeItem(at: link)
-                try? fileManager.createSymbolicLink(at: link, withDestinationURL: candidate)
-                Engine.diagnostic("passcode operation=access stage=symlink-created link=\(link.path) target=\(candidate.path)")
-                let grant = Engine.grant(path: link.path)
                 let inspection = Engine.inspectDirectory(at: candidate.path)
-                if attempt("symlink-bookmark", inodeSource: "bookmark", grant: grant, inspection: inspection, requiredResolvedPath: candidate.path) { selectedGrant = grant }
-                else { Engine.releaseGrant(handle: grant.handle) }
-            }
-
-            // 5. Mobile Documents grant kept alive, then Library, then target.
-            if selectedGrant == nil {
-                let grant = Engine.grantLibraryRoute(path: candidate.path)
-                let inspection = Engine.inspectDirectory(at: candidate.path)
-                if attempt("mobile-documents-library-route", inodeSource: "library-route", grant: grant, inspection: inspection) { selectedGrant = grant }
-                else { Engine.releaseGrant(handle: grant.handle) }
-            }
-
-            // 6. Hidden fallback bookmarks after the primary routes fail.
-            if selectedGrant == nil {
-                let grant = Engine.grant(path: candidate.path)
-                let inspection = Engine.inspectDirectory(at: candidate.path)
-                if attempt("direct-bookmark-fallback", inodeSource: "bookmark", grant: grant, inspection: inspection) { selectedGrant = grant }
-                else { Engine.releaseGrant(handle: grant.handle) }
-            }
-            if selectedGrant == nil {
-                let grant = Engine.grant(path: "/private/var/mobile/Library/Caches")
-                let inspection = Engine.inspectDirectory(at: candidate.path)
-                if attempt("bookmark-caches-fallback", inodeSource: "bookmark", grant: grant, inspection: inspection) { selectedGrant = grant }
-                else { Engine.releaseGrant(handle: grant.handle) }
-            }
-            if selectedGrant == nil {
-                let grant = Engine.grant(path: "/private/var/mobile/Library")
-                let inspection = Engine.inspectDirectory(at: candidate.path)
-                if attempt("bookmark-library-fallback", inodeSource: "bookmark", grant: grant, inspection: inspection) { selectedGrant = grant }
-                else { Engine.releaseGrant(handle: grant.handle) }
+                if attempt(routeName, inodeSource: inodeSource, grant: grant, inspection: inspection, requiredResolvedPath: requiredResolvedPath) {
+                    selectedGrant = grant
+                } else {
+                    Engine.releaseGrant(handle: grant.handle)
+                }
             }
 
             if let grant = selectedGrant {
@@ -627,6 +644,7 @@ final class PasscodeThemeInstaller {
                 let found = Self.telephonyUICacheFolders(in: cachesInspection.entries)
                 Engine.diagnostic("passcode operation=access stage=cache-discovery path=\(root.path) found=\(found.joined(separator: ",")) chosen=TelephonyUI-\(candidateVersion)")
                 Engine.diagnostic("passcode operation=access stage=variant-selection result=granted variant=\(selectedName) version=\(candidateVersion) inode=\(grant.inode) resolved=\(grant.resolvedPath) tokenClass=\(grant.tokenClass)")
+                Hotd0gRouteMemory.rememberPasscode(selectedName)
                 return (candidate, grant)
             }
         }
@@ -671,19 +689,23 @@ final class PasscodeThemeInstaller {
         guard result.extractedCount > 0 else { throw ThemeError.invalidArchive("«\(archiveName)»: архив пуст") }
 
         var payloads: [String: [String: Data]] = [:]
+        var bigMarkers: [String: Bool] = [:]
         for relative in result.entryNames {
             let name = relative.replacingOccurrences(of: "\\", with: "/")
             if name.isEmpty || name.hasSuffix("/") || name.hasPrefix("__MACOSX/") { continue }
+            let leafName = (name as NSString).lastPathComponent.lowercased()
+            if leafName == ".ds_store" || leafName == "thumbs.db" || leafName == "desktop.ini" || leafName.hasPrefix("._") { continue }
             guard let location = Self.archiveLocation(forRelativePath: name) else {
                 throw ThemeError.invalidArchive("«\(archiveName)» → запись «\(name)»: ожидались только файлы TelephonyUI-8, -9 или -10 (в корне архива или в папке CustomPasscodeTheme/)")
             }
             let version = location.version
             let leaf = location.leaf
-            if leaf == "_big" {
+            if leaf == "_big" || leaf == "_small" {
                 let markerURL = tempRoot.appendingPathComponent(name)
                 guard ((try? Data(contentsOf: markerURL)) ?? Data()).isEmpty else {
-                    throw ThemeError.invalidArchive("«\(archiveName)» → запись «\(name)»: маркер _big должен быть пустым")
+                    throw ThemeError.invalidArchive("«\(archiveName)» → запись «\(name)»: маркер \(leaf) должен быть пустым")
                 }
+                if leaf == "_big" { bigMarkers[version] = true }
                 continue
             }
             guard let targetName = Self.targetFileName(forArchiveImage: leaf) else {
@@ -705,7 +727,7 @@ final class PasscodeThemeInstaller {
         if viable.count > 1 {
             Engine.diagnostic("passcode operation=load stage=multi-version versions=\(viable.map { $0.key }.joined(separator: ",")) selected=\(version)")
         }
-        return ThemePayload(version: version, files: files)
+        return ThemePayload(version: version, files: files, hasBigMarker: bigMarkers[version] ?? false)
     }
 
     private func readRegularFileIfPresent(at url: URL) throws -> Data? {
@@ -776,7 +798,7 @@ final class PasscodeThemeInstaller {
 
     // Unicode letters, digits and combining marks (for example Cyrillic), plus spaces and a few
     // safe ASCII symbols. Slashes, extra dots and emoji are rejected.
-    private static let imageBasePattern = #"[\p{L}\p{N}\p{M} _+()-]+"#
+    private static let imageBasePattern = #"[\p{L}\p{N}\p{M} _+()#*!-]+"#
 
     /// Real TelephonyUI cache files have no "PasscodeKey-" prefix: they are named
     /// exactly like the archive leaf, e.g. "en-0---white-bold.png" or
@@ -787,6 +809,7 @@ final class PasscodeThemeInstaller {
         let parts = stem.components(separatedBy: "-")
         for part in parts where part.count == 1 {
             if let value = Int(part), (0...9).contains(value) { return String(value) }
+            if part == "*" || part == "#" { return part }
         }
         return nil
     }
@@ -800,9 +823,17 @@ final class PasscodeThemeInstaller {
     }
 
     static func isPasscodeKeyCacheFile(_ name: String) -> Bool {
-        // Accept both the real unprefixed cache name and a legacy prefixed one,
-        // but only for PNG names that look like keypad key images (--white[-bold]).
-        name.range(of: "^(?:PasscodeKey-)?[\\p{L}\\p{N}]+-[0-9]-[\\p{L}\\p{N}\\p{M} _+()-]*--white(?:-bold)?\\.png$", options: .regularExpression) != nil
+        // Accept both the real unprefixed cache name and a legacy prefixed one.
+        // Real themes also ship mask layers and unicode/symbol keys such as # and *.
+        name.range(of: "^(?:PasscodeKey-)?[\\p{L}\\p{N}]+-[0-9#*]-[\\p{L}\\p{N}\\p{M} _+()#*!-]*--(?:white|mask)(?:-bold)?\\.png$", options: .regularExpression) != nil
+    }
+
+    static func isWhiteKeyImage(_ name: String) -> Bool {
+        isPasscodeKeyCacheFile(name) && name.lowercased().range(of: "--white(?:-bold)?\\.png$", options: .regularExpression) != nil
+    }
+
+    static func isMaskKeyImage(_ name: String) -> Bool {
+        isPasscodeKeyCacheFile(name) && name.lowercased().range(of: "--mask(?:-bold)?\\.png$", options: .regularExpression) != nil
     }
 
     private static func isSafeTargetName(_ name: String) -> Bool {

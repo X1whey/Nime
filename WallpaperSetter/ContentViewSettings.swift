@@ -76,7 +76,7 @@ PasscodeThemeEditorView(
             }
         },
         onOpenArchive: { url in
-            model.inspectPasscodeTheme(archive: url)
+            model.inspectPasscodeTheme(archive: url, editor: passcodeEditor)
         }
     )
     .frame(maxWidth: .infinity)
@@ -87,6 +87,78 @@ PasscodeThemeEditorView(
 .padding(.top, floatingHeaderClearance)
 }
 .accessibilityIdentifier("passwords-scroll-view")
+.nimeTransparentScrollSurface()
+.safeAreaInset(edge: .bottom, spacing: 0) {
+Color.clear.frame(height: bottomScrollClearance).accessibilityHidden(true)
+}
+}
+var logScreen: some View {
+ScrollView(showsIndicators: false) {
+VStack(alignment: .leading, spacing: pageSectionSpacing) {
+pageTitle(L("Журнал", "Session Log"), subtitle: L("История операций и диагностика Hotd0g", "Operation history and Hotd0g diagnostics"))
+GlassCard {
+VStack(alignment: .leading, spacing: 12) {
+settingHeading(L("ДИАГНОСТИКА", "DIAGNOSTICS"), symbol: "doc.text.fill")
+if model.logText.isEmpty {
+VStack(alignment: .leading, spacing: 6) {
+Text(L("Журнал пока пуст", "The log is empty yet"))
+.nimeFont(size: 14, weight: .semibold, design: .rounded)
+.foregroundStyle(.primary)
+Text(L("Операции и диагностика Hotd0g появятся здесь после запуска.", "Operations and Hotd0g diagnostics will appear here after start."))
+.nimeFont(size: 11, weight: .medium, design: .rounded)
+.foregroundStyle(.secondary)
+.fixedSize(horizontal: false, vertical: true)
+}
+.frame(maxWidth: .infinity, alignment: .leading)
+.padding(.vertical, 12)
+.accessibilityIdentifier("log-empty-state")
+} else {
+ScrollView {
+Text(model.logText)
+.font(.system(size: 11, weight: .regular, design: .monospaced))
+.foregroundStyle(.primary)
+.frame(maxWidth: .infinity, alignment: .leading)
+.textSelection(.enabled)
+.padding(12)
+}
+.frame(maxHeight: 320)
+.background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+.accessibilityIdentifier("log-text-view")
+}
+HStack(spacing: 10) {
+GlassButton {
+haptic(.light)
+UIPasteboard.general.string = model.logText
+model.append(L("журнал скопирован в буфер обмена", "log copied to clipboard"))
+} label: {
+Label(L("Скопировать", "Copy"), systemImage: "doc.on.doc.fill")
+.nimeFont(size: 12, weight: .semibold, design: .rounded)
+.frame(maxWidth: .infinity, minHeight: 44)
+}
+.disabled(model.logText.isEmpty)
+.accessibilityIdentifier("copy-log-button")
+GlassButton {
+haptic(.light)
+model.clearLogs()
+} label: {
+Label(L("Очистить", "Clear"), systemImage: "trash.slash.fill")
+.nimeFont(size: 12, weight: .semibold, design: .rounded)
+.foregroundStyle(Color(red: 1, green: 0.48, blue: 0.50))
+.frame(maxWidth: .infinity, minHeight: 44)
+}
+.disabled(model.logText.isEmpty)
+.accessibilityIdentifier("clear-log-button")
+}
+}
+}
+}
+.frame(maxWidth: 720, alignment: .leading)
+.frame(maxWidth: .infinity, alignment: .center)
+.padding(.horizontal, 20)
+.padding(.top, floatingHeaderClearance)
+.padding(.bottom, 24)
+}
+.accessibilityIdentifier("journal-scroll-view")
 .nimeTransparentScrollSurface()
 .safeAreaInset(edge: .bottom, spacing: 0) {
 Color.clear.frame(height: bottomScrollClearance).accessibilityHidden(true)
@@ -321,7 +393,7 @@ Text(subtitle)
 Slider(value: value, in: range)
 .tint(accentColor)
 .accessibilityLabel(Text(title))
-.accessibilityValue(Text("\(Int(value.wrappedValue * 100)) процентов"))
+.accessibilityValue(Text(L("\(Int(value.wrappedValue * 100)) процентов", "\(Int(value.wrappedValue * 100)) percent")))
 .accessibilityHint(Text(subtitle))
 .accessibilityIdentifier(identifier)
 }

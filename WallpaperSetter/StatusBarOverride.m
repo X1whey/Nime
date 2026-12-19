@@ -109,6 +109,7 @@ struct NIMEStatusBarOverrideData {
 // StatusBarItem indexes used by SpringBoard's itemIsEnabled array.
 static const int NIMEItemQuietMode = 2;
 static const int NIMEItemCellularSignal = 4;
+static const int NIMEItemWiFi = 8;
 static const int NIMEItemCellularDataNetwork = 9;
 static const int NIMEItemBattery = 12;
 static const int NIMEItemBluetooth = 16;
@@ -142,7 +143,7 @@ NSData *NIMEStatusBarOverridesData(NSData * _Nullable baseline,
         data.overrideDisplayRawGSMSignal = 1;
         data.values.displayRawGSMSignal = 1;
     }
-    if (config.hideWiFi) { NIMESetHidden(&data, NIMEItemCellularDataNetwork, 1); }
+    if (config.hideWiFi) { NIMESetHidden(&data, NIMEItemWiFi, 1); }
     if (config.hideBattery) { NIMESetHidden(&data, NIMEItemBattery, 1); }
     if (config.hideBluetooth) { NIMESetHidden(&data, NIMEItemBluetooth, 1); }
     if (config.hideSignal) { NIMESetHidden(&data, NIMEItemCellularSignal, 1); }

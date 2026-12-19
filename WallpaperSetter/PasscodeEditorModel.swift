@@ -16,10 +16,22 @@ struct PasscodeFlatLayer: Identifiable {
 final class PasscodeThemeEditorModel: ObservableObject {
     static let baseResolutionWidth = 1170
     static let baseResolutionHeight = 2532
+    static let magnetThreshold: CGFloat = 2
+    let previewLive = PasscodePreviewLiveState()
+
+    static func snapNearZero(_ point: CGPoint) -> CGPoint {
+        var result = point
+        if abs(result.x) <= magnetThreshold { result.x = 0 }
+        if abs(result.y) <= magnetThreshold { result.y = 0 }
+        return result
+    }
 
     @Published var sliceMode: PasscodeSliceMode = .posterSlice
+    @Published var keypadLayout: PasscodeKeypadLayout = .ten
     @Published var imageLayers: [PasscodeEditorLayer] = []
     @Published var circleLayers: [String: [PasscodeEditorLayer]] = [:]
+    @Published var circleCanvasSizes: [String: CGSize] = [:]
+    @Published var showCropPrompt = false
     @Published var selectedLayerID: UUID?
     @Published var selectedDigit: String?
     @Published var maskToCircles: Bool = true
@@ -44,15 +56,16 @@ final class PasscodeThemeEditorModel: ObservableObject {
     @Published var canRedo = false
     @Published var busyRemovingBackground = false
     @Published var editAllLayers = false
-    @Published var passthmSmallFormat = false
     @Published var makeCirclesEnabled = true
 
     private struct Snapshot {
         var imageLayers: [PasscodeEditorLayer]
         var circleLayers: [String: [PasscodeEditorLayer]]
+        var circleCanvasSizes: [String: CGSize]
         var selectedLayerID: UUID?
         var selectedDigit: String?
         var sliceMode: PasscodeSliceMode
+        var keypadLayout: PasscodeKeypadLayout
         var maskToCircles: Bool
         var stretchImage: Bool
         var useCustomResolution: Bool
@@ -65,9 +78,18 @@ final class PasscodeThemeEditorModel: ObservableObject {
 
     private var undoStack: [Snapshot] = []
     private var redoStack: [Snapshot] = []
+    private var isTransformInProgress = false
+
+    var activeButtons: [PasscodeEditorKey] {
+        PasscodeEditorLayout.buttons(for: keypadLayout)
+    }
+
+    var keyCount: Int { activeButtons.count }
 
     var effectiveKeys: [String: UIImage] {
-        sliceMode == .posterSlice ? slicedKeys : customKeys
+        let source = sliceMode == .posterSlice ? slicedKeys : customKeys
+        let allowed = Set(activeButtons.map(\.digit))
+        return source.filter { allowed.contains($0.key) }
     }
 
     var flatLayers: [PasscodeFlatLayer] {
@@ -75,7 +97,7 @@ final class PasscodeThemeEditorModel: ObservableObject {
             return imageLayers.map { PasscodeFlatLayer(id: $0.id, digit: nil, layer: $0) }
         }
         var result: [PasscodeFlatLayer] = []
-        for button in PasscodeEditorLayout.buttons {
+        for button in activeButtons {
             guard let layers = circleLayers[button.digit] else { continue }
             for layer in layers {
                 result.append(PasscodeFlatLayer(id: layer.id, digit: button.digit, layer: layer))
@@ -150,9 +172,11 @@ final class PasscodeThemeEditorModel: ObservableObject {
     private var currentSnapshot: Snapshot {
         Snapshot(imageLayers: imageLayers,
                  circleLayers: circleLayers,
+                 circleCanvasSizes: circleCanvasSizes,
                  selectedLayerID: selectedLayerID,
                  selectedDigit: selectedDigit,
                  sliceMode: sliceMode,
+                 keypadLayout: keypadLayout,
                  maskToCircles: maskToCircles,
                  stretchImage: stretchImage,
                  useCustomResolution: useCustomResolution,
@@ -171,9 +195,11 @@ final class PasscodeThemeEditorModel: ObservableObject {
     private func apply(_ snapshot: Snapshot) {
         imageLayers = snapshot.imageLayers
         circleLayers = snapshot.circleLayers
+        circleCanvasSizes = snapshot.circleCanvasSizes
         selectedLayerID = snapshot.selectedLayerID
         selectedDigit = snapshot.selectedDigit
         sliceMode = snapshot.sliceMode
+        keypadLayout = snapshot.keypadLayout
         maskToCircles = snapshot.maskToCircles
         stretchImage = snapshot.stretchImage
         useCustomResolution = snapshot.useCustomResolution
@@ -226,21 +252,19 @@ final class PasscodeThemeEditorModel: ObservableObject {
                 return
             }
             posterPreview = poster
-            let raw = PasscodeLayerRenderer.slicePoster(poster, maskToCircles: maskToCircles)
-            slicedKeys = scaleKeys(raw)
+            let raw = PasscodeLayerRenderer.slicePoster(poster, maskToCircles: maskToCircles, layout: keypadLayout)
+            var rendered = scaleKeys(raw)
+            slicedKeys = rendered
             customKeys = [:]
         } else {
             posterPreview = nil
             slicedKeys = [:]
             var rendered: [String: UIImage] = [:]
             for digit in circleLayers.keys.sorted() {
+                let canvas = circleCanvasSizes[digit] ?? PasscodeLayerRenderer.keyTileSize
                 guard let layers = circleLayers[digit], !layers.isEmpty,
-                      let key = PasscodeLayerRenderer.renderKey(layers: layers, stretch: stretchImage, maskCircle: maskToCircles) else { continue }
-                var scaled = scaleForResolution(key)
-                if passthmSmallFormat {
-                    scaled = PasscodeEditorImageEngine.scaled(scaled, scaleX: 0.65, scaleY: 0.65)
-                }
-                rendered[digit] = scaled
+                      let key = PasscodeLayerRenderer.renderKey(layers: layers, stretch: stretchImage, maskCircle: maskToCircles, canvasSize: canvas) else { continue }
+                rendered[digit] = scaleForResolution(key)
             }
             customKeys = rendered
         }
@@ -256,6 +280,9 @@ final class PasscodeThemeEditorModel: ObservableObject {
         let normalized = PasscodeEditorImageEngine.normalizeAndDownsample(image, maxDimension: 2048)
         var layer = PasscodeEditorLayer(name: "", image: normalized)
         if let digit {
+            if circleCanvasSizes[digit] == nil {
+                circleCanvasSizes[digit] = PasscodeLayerRenderer.keyTileSize
+            }
             let next = (circleLayers[digit]?.count ?? 0) + 1
             layer.name = "\(L("Кружок", "Circle")) \(digit)\(next > 1 ? " · \(next)" : "")"
             circleLayers[digit, default: []].append(layer)
@@ -281,6 +308,7 @@ final class PasscodeThemeEditorModel: ObservableObject {
         recordUndo()
         let normalized = PasscodeEditorImageEngine.normalizeAndDownsample(image, maxDimension: 1024)
         let layer = PasscodeEditorLayer(name: "\(L("Кружок", "Circle")) \(digit)", image: normalized)
+        circleCanvasSizes[digit] = normalized.size
         circleLayers[digit] = [layer]
         sliceMode = .individualKeys
         selectedDigit = digit
@@ -292,10 +320,24 @@ final class PasscodeThemeEditorModel: ObservableObject {
     func clearIndividualKey(digit: String) {
         recordUndo()
         circleLayers.removeValue(forKey: digit)
+        circleCanvasSizes.removeValue(forKey: digit)
         if selectedLayerDigit == digit || selectedLayerID == nil {
             selectedLayerID = nil
             selectedDigit = nil
         }
+        refreshRendering()
+    }
+
+    func setKeypadLayout(_ layout: PasscodeKeypadLayout) {
+        guard keypadLayout != layout else { return }
+        recordUndo()
+        keypadLayout = layout
+        let allowed = Set(activeButtons.map(\.digit))
+        if let digit = selectedDigit, !allowed.contains(digit) {
+            selectedDigit = nil
+            selectedLayerID = nil
+        }
+        errorMessage = nil
         refreshRendering()
     }
 
@@ -305,19 +347,23 @@ final class PasscodeThemeEditorModel: ObservableObject {
             return
         }
         guard let poster = PasscodeLayerRenderer.renderPoster(layers: imageLayers, stretch: stretchImage) else { return }
-        let tiles = PasscodeLayerRenderer.slicePoster(poster, maskToCircles: true)
+        let tiles = PasscodeLayerRenderer.slicePoster(poster, maskToCircles: true, layout: keypadLayout)
         guard !tiles.isEmpty else { return }
         recordUndo()
         var newLayers: [String: [PasscodeEditorLayer]] = [:]
+        var newCanvases: [String: CGSize] = [:]
         var firstID: UUID?
         var firstDigit: String?
-        for button in PasscodeEditorLayout.buttons {
+        for button in activeButtons {
             guard let tile = tiles[button.digit] else { continue }
             let layer = PasscodeEditorLayer(name: "\(L("Кружок", "Circle")) \(button.digit)", image: tile)
             newLayers[button.digit] = [layer]
+            newCanvases[button.digit] = tile.size
             if firstID == nil { firstID = layer.id; firstDigit = button.digit }
         }
         circleLayers = newLayers
+        circleCanvasSizes = newCanvases
+        showCropPrompt = false
         sliceMode = .individualKeys
         selectedLayerID = firstID
         selectedDigit = firstDigit
@@ -327,32 +373,19 @@ final class PasscodeThemeEditorModel: ObservableObject {
 
     func convertToImage() {
         if sliceMode == .individualKeys {
-            // Try circle layer images first if in circle mode
-            if sliceMode == .individualKeys && !circleLayers.isEmpty {
-                let firstLayer = circleLayers.first?.value.first
-                if let layerImage = firstLayer?.image, let poster = PasscodeLayerRenderer.composePosterFromKeys(["0": layerImage]) {
-                    recordUndo()
-                    let layer = PasscodeEditorLayer(name: L("Изображение", "Image"), image: poster)
-                    imageLayers = [layer]
-                    sliceMode = .posterSlice
-                    selectedLayerID = layer.id
-                    selectedDigit = nil
-                    errorMessage = nil
-                    refreshRendering()
-                    return
-                }
-            }
             let keys = customKeys
-            guard !keys.isEmpty, let poster = PasscodeLayerRenderer.composePosterFromKeys(keys) else {
-                errorMessage = L("Сначала добавь картинки на кружки.", "Add images to the circles first.")
-                return
-            }
             recordUndo()
-            let layer = PasscodeEditorLayer(name: L("Изображение", "Image"), image: poster)
-            imageLayers = [layer]
-            sliceMode = .posterSlice
-            selectedLayerID = layer.id
+            if let poster = PasscodeLayerRenderer.composePosterFromKeys(keys, layout: keypadLayout) {
+                let layer = PasscodeEditorLayer(name: L("Изображение", "Image"), image: poster)
+                imageLayers = [layer]
+                selectedLayerID = layer.id
+            } else {
+                selectedLayerID = imageLayers.first?.id
+            }
             selectedDigit = nil
+            circleCanvasSizes = [:]
+            showCropPrompt = false
+            sliceMode = .posterSlice
             errorMessage = nil
             refreshRendering()
         } else {
@@ -376,7 +409,6 @@ final class PasscodeThemeEditorModel: ObservableObject {
             return
         }
         if mode == .posterSlice, imageLayers.isEmpty, !circleLayers.isEmpty {
-            sliceMode = .posterSlice
             convertToImage()
             return
         }
@@ -398,24 +430,50 @@ final class PasscodeThemeEditorModel: ObservableObject {
                 circleLayers[digit] = layers
             }
             for i in imageLayers.indices { body(&imageLayers[i]) }
-            refreshRendering()
+            if !isTransformInProgress { refreshRendering() }
             return
         }
         for digit in Array(circleLayers.keys) {
             guard var layers = circleLayers[digit], let index = layers.firstIndex(where: { $0.id == selectedLayerID }) else { continue }
             body(&layers[index])
             circleLayers[digit] = layers
-            refreshRendering()
+            if !isTransformInProgress { refreshRendering() }
             return
         }
         if let index = imageLayers.firstIndex(where: { $0.id == selectedLayerID }) {
             body(&imageLayers[index])
-            refreshRendering()
+            if !isTransformInProgress { refreshRendering() }
         }
     }
 
     func beginTransformGesture() {
         recordUndo()
+        isTransformInProgress = true
+    }
+
+    func endTransformGesture() {
+        guard isTransformInProgress else { return }
+        isTransformInProgress = false
+        refreshRendering()
+    }
+
+    func commitSelectedTransform(offset: CGPoint, scale: CGFloat, rotation: CGFloat) {
+        let clamped = max(0.2, min(8.0, scale))
+        if isTransformInProgress {
+            mutateSelected { layer in
+                layer.offset = offset
+                layer.scale = clamped
+                layer.rotation = rotation
+            }
+            isTransformInProgress = false
+            refreshRendering()
+        } else {
+            mutateSelected { layer in
+                layer.offset = offset
+                layer.scale = clamped
+                layer.rotation = rotation
+            }
+        }
     }
 
     func setSelectedOffset(_ offset: CGPoint) {
@@ -472,6 +530,34 @@ final class PasscodeThemeEditorModel: ObservableObject {
         }
     }
 
+    func resetSelectedTransform() {
+        guard selectedLayerID != nil else { return }
+        recordUndo()
+        if editAllLayers {
+            for digit in Array(circleLayers.keys) {
+                guard var layers = circleLayers[digit] else { continue }
+                for i in layers.indices {
+                    layers[i].offset = .zero
+                    layers[i].scale = 1.0
+                    layers[i].rotation = 0.0
+                }
+                circleLayers[digit] = layers
+            }
+            for i in imageLayers.indices {
+                imageLayers[i].offset = .zero
+                imageLayers[i].scale = 1.0
+                imageLayers[i].rotation = 0.0
+            }
+            refreshRendering()
+            return
+        }
+        mutateSelected { layer in
+            layer.offset = .zero
+            layer.scale = 1.0
+            layer.rotation = 0.0
+        }
+    }
+
     func resetSelectedCalibration() {
         recordUndo()
         if editAllLayers {
@@ -521,7 +607,10 @@ final class PasscodeThemeEditorModel: ObservableObject {
         recordUndo()
         if let digit, var layers = circleLayers[digit] {
             layers.removeAll { $0.id == id }
-            if layers.isEmpty { circleLayers.removeValue(forKey: digit) } else { circleLayers[digit] = layers }
+            if layers.isEmpty {
+                circleLayers.removeValue(forKey: digit)
+                circleCanvasSizes.removeValue(forKey: digit)
+            } else { circleLayers[digit] = layers }
         } else {
             imageLayers.removeAll { $0.id == id }
         }
@@ -679,35 +768,62 @@ final class PasscodeThemeEditorModel: ObservableObject {
         refreshRendering()
     }
 
-    func setPassthmSmallFormat(_ value: Bool) {
-        passthmSmallFormat = value
-        if value { makeCirclesEnabled = true }
-        refreshRendering()
+    func resolveCropPrompt(disableCrop: Bool) {
+        showCropPrompt = false
+        setMaskToCircles(!disableCrop)
     }
 
-    func adopt(keys: [String: UIImage]) {
+    func adopt(normalized: PasscodeNormalizedTheme) {
         recordUndo()
         imageLayers = []
         circleLayers = [:]
+        circleCanvasSizes = [:]
         selectedLayerID = nil
         selectedDigit = nil
-        for button in PasscodeEditorLayout.buttons {
-            guard let image = keys[button.digit] else { continue }
-            let normalized = PasscodeEditorImageEngine.normalizeAndDownsample(image, maxDimension: 1024)
-            let layer = PasscodeEditorLayer(name: "\(L("Кружок", "Circle")) \(button.digit)", image: normalized)
-            circleLayers[button.digit] = [layer]
-            if selectedLayerID == nil { selectedLayerID = layer.id; selectedDigit = button.digit }
+        keypadLayout = .ten
+
+        if normalized.sliceMode == .posterSlice, let poster = normalized.poster {
+            let layer = PasscodeEditorLayer(name: L("Постер 915×1148", "Poster 915×1148"), image: poster)
+            imageLayers = [layer]
+            sliceMode = .posterSlice
+            maskToCircles = false
+            makeCirclesEnabled = false
+            showCropPrompt = false
+            selectedLayerID = layer.id
+            selectedDigit = nil
+        } else {
+            for button in PasscodeEditorLayout.buttons {
+                guard let image = normalized.keys[button.digit] else { continue }
+                let norm = PasscodeEditorImageEngine.normalizeAndDownsample(image, maxDimension: 1024)
+                let layer = PasscodeEditorLayer(name: "\(L("Кружок", "Circle")) \(button.digit)", image: norm)
+                circleLayers[button.digit] = [layer]
+                circleCanvasSizes[button.digit] = norm.size
+                if selectedLayerID == nil {
+                    selectedLayerID = layer.id
+                    selectedDigit = button.digit
+                }
+            }
+            sliceMode = .individualKeys
+            maskToCircles = true
+            makeCirclesEnabled = true
+            showCropPrompt = !circleLayers.isEmpty
         }
-        sliceMode = .individualKeys
-        maskToCircles = true
+
         errorMessage = nil
         refreshRendering()
+    }
+
+    func adopt(keys: [String: UIImage], hasBigMarker: Bool = false) {
+        let normalized = PasscodeThemeNormalizer.normalize(keys: keys, hasBigMarker: hasBigMarker)
+        adopt(normalized: normalized)
     }
 
     func clearAll() {
         recordUndo()
         imageLayers = []
         circleLayers = [:]
+        circleCanvasSizes = [:]
+        showCropPrompt = false
         selectedLayerID = nil
         selectedDigit = nil
         stretchImage = false
@@ -751,25 +867,9 @@ final class PasscodeThemeEditorModel: ObservableObject {
         }
     }
 
-    private func buildWallpaperURL() -> URL? {
-        let keys = effectiveKeys
-        guard !keys.isEmpty,
-              let image = PasscodeLayerRenderer.renderWallpaper(keys: keys, width: targetResolutionWidth, height: targetResolutionHeight),
-              let data = image.pngData() else { return nil }
-        let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("Nime-Wallpaper-\(Int(Date().timeIntervalSince1970)).png")
-        do {
-            try data.write(to: url, options: .atomic)
-            return url
-        } catch {
-            return nil
-        }
-    }
-
     func exportPassthm() -> [URL]? {
         guard let passthm = buildPassthmURL() else { return nil }
-        var urls = [passthm]
-        if let wallpaper = buildWallpaperURL() { urls.append(wallpaper) }
+        let urls = [passthm]
         exportItem = PasscodeExportItem(urls: urls)
         return urls
     }

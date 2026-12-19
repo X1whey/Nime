@@ -39,7 +39,7 @@ static func clear(from defaults: UserDefaults = .standard) {
 defaults.removeObject(forKey: fileNameKey)
 defaults.removeObject(forKey: displayNameKey)
 }
-private static func isSafeLeaf(_ name: String) -> Bool {
+static func isSafeLeaf(_ name: String) -> Bool {
 !name.isEmpty && name != "." && name != ".." && !name.contains("/") && !name.contains("\\")
 }
 }
@@ -49,13 +49,17 @@ final class AppModel: ObservableObject {
 @Published var engineConnected = Engine.connected
 @Published var status = "Hotd0g не подключён"
 @Published var connectionDetail = "Запусти проверку подключения, чтобы увидеть причину и доступный маршрут."
+@Published var hotd0gErrorDetail = ""
+@Published var showHotd0gErrorAlert = false
 @Published var importedName: String?
+@Published var importedPreview: UIImage?
 @Published var currentArchiveInstalled = false
 @Published var hasWallpaperBackup = false
 @Published var hasPasscodeBackup = false
 @Published var summary = ""
 @Published var showRefreshHelp = false
 @Published var passcodeSummary = L("Поддерживаются архивы .passthm с проверенными PNG клавиш.","Supported: .passthm archives with validated key PNGs.")
+@Published var passcodeInspecting = false
 @Published var passcodePreview: PasscodeThemeInstaller.Preview?
 @Published var wallpaperExportItem: PasscodeExportItem?
 var statusIsError: Bool {
@@ -78,6 +82,7 @@ default: return status
 }
 }
 private var importedURL: URL?
+private var didAutoConnectHotd0g = false
 private lazy var installer = Installer { [weak self] line in self?.append(line) }
 private lazy var passcodeThemeInstaller = PasscodeThemeInstaller()
 func refreshBackupAvailability() {
@@ -103,6 +108,14 @@ logText = UserDefaults.standard.string(forKey: "savedLogs") ?? ""
 }
 append("Nime build \(build)")
 refreshBackupAvailability()
+if let restoredURL = importedURL {
+    DispatchQueue.global(qos: .utility).async {
+        let preview = WallpaperPreviewExtractor.previewImage(archive: restoredURL)
+        DispatchQueue.main.async {
+            if self.importedURL == restoredURL { self.importedPreview = preview }
+        }
+    }
+}
 }
 func append(_ line: String) {
 guard !line.isEmpty else { return }
@@ -127,7 +140,8 @@ return
 }
 let fm = FileManager.default
 let temp = fm.temporaryDirectory
-let safeName = importedName.isEmpty ? "Nime-wallpapers.tendies" : importedName
+let leafName = importedName.isEmpty ? "" : URL(fileURLWithPath: importedName).lastPathComponent
+let safeName = ImportedArchivePersistence.isSafeLeaf(leafName) ? leafName : "Nime-wallpapers.tendies"
 let destination = temp.appendingPathComponent(safeName)
 do {
     if fm.fileExists(atPath: destination.path) { try fm.removeItem(at: destination) }
@@ -149,8 +163,44 @@ self.busy = false
 self.engineConnected = result.ok
 self.status = result.ok ? "Hotd0g подключён" : "Hotd0g недоступен"
 self.connectionDetail = result.detail
+if !result.ok {
+self.hotd0gErrorDetail = result.detail
+self.showHotd0gErrorAlert = true
+}
 self.append(result.detail)
 }
+}
+}
+func autoConnectHotd0g(force: Bool = false) {
+if force {
+    guard !busy else { return }
+} else {
+    guard !didAutoConnectHotd0g, !busy else { return }
+}
+didAutoConnectHotd0g = true
+busy = true
+status = "подключаюсь…"
+DispatchQueue.global(qos: .userInitiated).async {
+    var result = (ok: false, detail: "Hotd0g не ответил")
+    for attempt in 1...3 {
+        result = Engine.connect()
+        if result.ok { break }
+        if attempt < 3 { Thread.sleep(forTimeInterval: 0.35) }
+    }
+    DispatchQueue.main.async {
+        self.busy = false
+        self.engineConnected = result.ok
+        self.connectionDetail = result.detail
+        if result.ok {
+            self.status = "Hotd0g подключён"
+            self.append("Hotd0g автозапуск: \(result.detail)")
+        } else {
+            self.status = "Hotd0g недоступен"
+            self.hotd0gErrorDetail = result.detail
+            self.showHotd0gErrorAlert = true
+            self.append("Hotd0g автозапуск не удался после 3 попыток: \(result.detail)")
+        }
+    }
 }
 }
 func take(file url: URL) {
@@ -183,11 +233,13 @@ if let copyError { throw copyError }
 guard fm.fileExists(atPath: staging.path) else { throw CocoaError(.fileReadUnknown) }
 if fm.fileExists(atPath: destination.path) { try fm.removeItem(at: destination) }
 try fm.moveItem(at: staging, to: destination)
+let preview = WallpaperPreviewExtractor.previewImage(archive: destination)
 DispatchQueue.main.async {
 self.busy = false
 self.status = "файл выбран"
 self.importedURL = destination
 self.importedName = url.lastPathComponent
+self.importedPreview = preview
 self.currentArchiveInstalled = false
 ImportedArchivePersistence.remember(destination, displayName: url.lastPathComponent)
 self.summary = ""
@@ -204,10 +256,10 @@ DispatchQueue.main.async {
 self.busy = false
 self.status = "файл не поддерживается"
 let importError = error is ZipExtractor.ZipError
-? "Формат не подходит. Нужен архив .tendies с дескрипторами обоев."
-: "Не удалось прочитать файл: \(error.localizedDescription)"
+? L("Формат не подходит. Нужен архив .tendies с дескрипторами обоев.", "Unsupported format. A .tendies archive with wallpaper descriptors is required.")
+: L("Не удалось прочитать файл: \(error.localizedDescription)", "Could not read the file: \(error.localizedDescription)")
 if let previousName = self.importedName {
-self.summary = "\(importError) Предыдущий выбор сохранён: \(previousName)."
+self.summary = L("\(importError) Предыдущий выбор сохранён: \(previousName).", "\(importError) The previous selection is kept: \(previousName).")
 } else {
 self.summary = importError
 }
@@ -220,7 +272,7 @@ func install(openPosterBoardAfterward: Bool, engine: InstallEngine) {
 guard !busy, let archive = importedURL else { return }
 busy = true
 status = "устанавливаю…"
-summary = "Проверяю архив и хранилище PosterBoard…"
+summary = L("Проверяю архив и хранилище PosterBoard…", "Checking the archive and PosterBoard storage…")
 DispatchQueue.global(qos: .userInitiated).async {
 do {
 let report = try self.installer.install(archive: archive, engine: engine)
@@ -230,7 +282,7 @@ self.engineConnected = Engine.connected
 self.currentArchiveInstalled = true
 self.refreshBackupAvailability()
 self.status = "готово"
-self.summary = "Установлено: \(report.installed) · В хранилище: \(report.descriptorsTotal)"
+self.summary = L("Установлено: \(report.installed) · В хранилище: \(report.descriptorsTotal)", "Installed: \(report.installed) · In storage: \(report.descriptorsTotal)")
 self.showRefreshHelp = openPosterBoardAfterward
 if !report.warnings.isEmpty {
 self.append("внимание: " + report.warnings.joined(separator: "; "))
@@ -260,8 +312,8 @@ self.currentArchiveInstalled = false
 self.refreshBackupAvailability()
 self.status = "галерея очищена"
 self.summary = removed > 0
-? "Удалено дескрипторов, установленных этим приложением: \(removed). Чужие и системные обои не затронуты. Открой PosterBoard заново."
-: "Нет записанных этим приложением дескрипторов для удаления. Чужие и системные обои не затронуты."
+? L("Удалено дескрипторов, установленных этим приложением: \(removed). Чужие и системные обои не затронуты. Открой PosterBoard заново.", "Removed descriptors installed by this app: \(removed). Other apps' and system wallpapers were not touched. Open PosterBoard again.")
+: L("Нет записанных этим приложением дескрипторов для удаления. Чужие и системные обои не затронуты.", "There are no descriptors recorded by this app to remove. Other apps' and system wallpapers were not touched.")
 }
 } catch {
 DispatchQueue.main.async {
@@ -286,7 +338,7 @@ self.engineConnected = Engine.connected
 self.currentArchiveInstalled = false
 self.refreshBackupAvailability()
 self.status = "все обои удалены"
-self.summary = "Удалено дескрипторов во всех провайдерах PosterBoard: \(removed), включая системные и сторонние записи. Если системная галерея окажется пустой, потребуется восстановление/обновление iOS."
+self.summary = L("Удалено дескрипторов во всех провайдерах PosterBoard: \(removed), включая системные и сторонние записи. Если системная галерея окажется пустой, потребуется восстановление/обновление iOS.", "Removed descriptors across all PosterBoard providers: \(removed), including system and third-party records. If the system gallery is empty, an iOS restore or update may be required.")
 self.append(self.summary)
 }
 } catch {
@@ -299,24 +351,33 @@ self.append(error.localizedDescription)
 }
 }
 }
-func inspectPasscodeTheme(archive: URL) {
-guard !busy else { return }
-busy = true
+func inspectPasscodeTheme(archive: URL, editor: PasscodeThemeEditorModel? = nil) {
+guard !passcodeInspecting else { return }
+passcodeInspecting = true
 passcodeSummary = L("Проверяю тему и собираю предпросмотр…","Inspecting theme and building preview…")
+editor?.errorMessage = nil
 DispatchQueue.global(qos: .userInitiated).async {
 do {
 let preview = try self.passcodeThemeInstaller.inspect(archive: archive)
 DispatchQueue.main.async {
-self.busy = false
+self.passcodeInspecting = false
 self.passcodePreview = preview
-self.passcodeSummary = "Тема загружена: \(preview.archiveName) · TelephonyUI-\(preview.version) · файлов \(preview.fileCount) · клавиш \(preview.keys.count)"
+if let editor {
+if preview.keys.isEmpty {
+editor.errorMessage = L("В теме не найдено клавиш код-пароля.", "No passcode keys were found in this theme.")
+} else {
+editor.adopt(normalized: preview.normalized)
+}
+}
+self.passcodeSummary = L("Тема загружена: \(preview.archiveName) · TelephonyUI-\(preview.version) · формат: \(preview.normalized.format.rawValue) · клавиш \(preview.keys.count)", "Theme loaded: \(preview.archiveName) · TelephonyUI-\(preview.version) · format: \(preview.normalized.format.rawValue) · keys \(preview.keys.count)")
 self.append("Тема код-пароля проверена: \(preview.archiveName), TelephonyUI-\(preview.version), файлов \(preview.fileCount), клавиш \(preview.keys.count)")
 }
 } catch {
 DispatchQueue.main.async {
-self.busy = false
+self.passcodeInspecting = false
 self.passcodePreview = nil
 self.passcodeSummary = error.localizedDescription
+editor?.errorMessage = error.localizedDescription
 self.append("Тема код-пароля не прошла проверку: \(error.localizedDescription)")
 }
 }
@@ -333,7 +394,7 @@ DispatchQueue.main.async {
 self.busy = false
 self.engineConnected = Engine.connected
 self.refreshBackupAvailability()
-self.passcodeSummary = "Применено файлов: \(report.installedFiles) · пропущено: \(report.skippedFiles) · \(report.variant). \(report.detail)"
+self.passcodeSummary = L("Применено файлов: \(report.installedFiles) · пропущено: \(report.skippedFiles) · \(report.variant). \(report.detail)", "Applied files: \(report.installedFiles) · skipped: \(report.skippedFiles) · \(report.variant). \(report.detail)")
 self.append("Тема код-пароля применена: \(report.variant), файлов \(report.installedFiles), пропущено \(report.skippedFiles)")
 }
 } catch {
@@ -368,7 +429,7 @@ DispatchQueue.main.async {
 self.busy = false
 self.engineConnected = Engine.connected
 self.refreshBackupAvailability()
-self.passcodeSummary = "Применено файлов: \(report.installedFiles) · пропущено: \(report.skippedFiles) · \(report.variant). \(report.detail)"
+self.passcodeSummary = L("Применено файлов: \(report.installedFiles) · пропущено: \(report.skippedFiles) · \(report.variant). \(report.detail)", "Applied files: \(report.installedFiles) · skipped: \(report.skippedFiles) · \(report.variant). \(report.detail)")
 self.append("Тема из редактора применена: \(report.variant), файлов \(report.installedFiles), пропущено \(report.skippedFiles)")
 }
 } catch {
@@ -391,7 +452,7 @@ DispatchQueue.main.async {
 self.busy = false
 self.engineConnected = Engine.connected
 editor.adopt(keys: result.keys)
-self.passcodeSummary = "Загружено клавиш: \(result.keys.count) из TelephonyUI-\(result.version)."
+self.passcodeSummary = L("Загружено клавиш: \(result.keys.count) из TelephonyUI-\(result.version).", "Loaded keys: \(result.keys.count) from TelephonyUI-\(result.version).")
 self.append("Текущие клавиши код-пароля загружены из TelephonyUI-\(result.version): \(result.keys.count)")
 }
 } catch {
@@ -454,7 +515,7 @@ func bookRestart() {
 enum MainTab: Hashable {
 case tools
 case backups
-case about
+case settings
 }
 enum ToolPage: String, Identifiable {
 case wallpapers
@@ -473,122 +534,6 @@ case .settings: return L("Настройки", "Settings")
 }
 }
 }
-final class NIMESwipeBackHostView: UIView {
-var onMoveToWindow: ((UIWindow?) -> Void)?
-override func didMoveToWindow() {
-super.didMoveToWindow()
-onMoveToWindow?(window)
-}
-}
-
-/// Native UIKit interactive right-swipe back over the left half of the screen.
-/// Uses UIPanGestureRecognizer so the page follows the finger while the system drives the animation.
-struct NIMEEdgeSwipeBack: UIViewRepresentable {
-let onChanged: (CGFloat) -> Void
-let onEnded: (CGFloat, CGFloat) -> Void
-let onCancelled: () -> Void
-func makeCoordinator() -> Coordinator { Coordinator(onChanged: onChanged, onEnded: onEnded, onCancelled: onCancelled) }
-func makeUIView(context: Context) -> NIMESwipeBackHostView {
-let view = NIMESwipeBackHostView()
-view.backgroundColor = .clear
-view.isUserInteractionEnabled = false
-let coordinator = context.coordinator
-view.onMoveToWindow = { [weak coordinator] window in
-coordinator?.attach(to: window)
-}
-coordinator.attach(to: view.window)
-return view
-}
-func updateUIView(_ uiView: NIMESwipeBackHostView, context: Context) {
-context.coordinator.onChanged = onChanged
-context.coordinator.onEnded = onEnded
-context.coordinator.onCancelled = onCancelled
-let coordinator = context.coordinator
-uiView.onMoveToWindow = { [weak coordinator] window in
-coordinator?.attach(to: window)
-}
-coordinator.attach(to: uiView.window)
-}
-static func dismantleUIView(_ uiView: NIMESwipeBackHostView, coordinator: Coordinator) {
-uiView.onMoveToWindow = nil
-coordinator.detach()
-}
-final class Coordinator: NSObject, UIGestureRecognizerDelegate {
-var onChanged: (CGFloat) -> Void
-var onEnded: (CGFloat, CGFloat) -> Void
-var onCancelled: () -> Void
-private weak var attachedWindow: UIWindow?
-private var recognizer: UIPanGestureRecognizer?
-init(onChanged: @escaping (CGFloat) -> Void, onEnded: @escaping (CGFloat, CGFloat) -> Void, onCancelled: @escaping () -> Void) {
-self.onChanged = onChanged
-self.onEnded = onEnded
-self.onCancelled = onCancelled
-}
-func attach(to window: UIWindow?) {
-guard let window else { detach(); return }
-if attachedWindow === window && recognizer != nil { return }
-detach()
-let pan = UIPanGestureRecognizer(target: self, action: #selector(handle(_:)))
-pan.minimumNumberOfTouches = 1
-pan.maximumNumberOfTouches = 1
-pan.cancelsTouchesInView = false
-pan.delaysTouchesBegan = false
-pan.delegate = self
-window.addGestureRecognizer(pan)
-attachedWindow = window
-recognizer = pan
-}
-func detach() {
-if let recognizer, let attachedWindow {
-attachedWindow.removeGestureRecognizer(recognizer)
-}
-recognizer = nil
-attachedWindow = nil
-}
-@objc private func handle(_ gesture: UIPanGestureRecognizer) {
-guard let view = gesture.view else { return }
-let width = max(view.bounds.width, 1)
-switch gesture.state {
-case .began:
-onChanged(0)
-case .changed:
-let progress = max(0, min(1, gesture.translation(in: view).x / width))
-onChanged(progress)
-case .ended:
-let progress = max(0, min(1, gesture.translation(in: view).x / width))
-let velocity = gesture.velocity(in: view).x
-onEnded(progress, velocity)
-case .cancelled, .failed:
-onCancelled()
-default:
-break
-}
-}
-func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-guard gestureRecognizer === recognizer, let view = gestureRecognizer.view else { return false }
-// Never start a back swipe from a slider, switch, stepper, button or text field.
-var candidate = touch.view
-while let current = candidate {
-if current is UIControl { return false }
-let name = String(describing: type(of: current)).lowercased()
-if name.contains("slider") || name.contains("stepper") || name.contains("switch") || name.contains("textfield") {
-return false
-}
-candidate = current.superview
-}
-return touch.location(in: view).x <= view.bounds.width / 2
-}
-func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-guard let pan = gestureRecognizer as? UIPanGestureRecognizer, let view = pan.view else { return false }
-let velocity = pan.velocity(in: view)
-return velocity.x > 0 && abs(velocity.x) > abs(velocity.y)
-}
-func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
-true
-}
-}
-}
-
 enum NIMEHapticEvent: Equatable {
 case light
 case medium

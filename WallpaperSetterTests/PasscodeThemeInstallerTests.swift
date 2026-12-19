@@ -1,5 +1,6 @@
 import XCTest
 import Darwin
+import UIKit
 @testable import WallpaperSetter
 
 final class PasscodeThemeInstallerTests: XCTestCase {
@@ -237,4 +238,91 @@ final class PasscodeContainerDiscoveryTests: XCTestCase {
         ])
     }
 
+}
+
+final class PasscodeThemeNormalizerTests: XCTestCase {
+    func testNormalizerDetectsPosterGridWithWideZeroAndProduces915x1148Tiles() {
+        var keys: [String: UIImage] = [:]
+        for d in 1...9 {
+            keys[String(d)] = solidImage(width: 305, height: 287, color: .systemBlue)
+        }
+        keys["0"] = solidImage(width: 915, height: 287, color: .systemBlue)
+
+        let result = PasscodeThemeNormalizer.normalize(keys: keys, hasBigMarker: false)
+        XCTAssertEqual(result.format, .posterGrid)
+        XCTAssertEqual(result.sliceMode, .posterSlice)
+        XCTAssertFalse(result.maskToCircles)
+        XCTAssertEqual(result.poster?.size, CGSize(width: 915, height: 1148))
+        XCTAssertEqual(result.keys["1"]?.size, CGSize(width: 305, height: 287))
+        XCTAssertEqual(result.keys["0"]?.size, CGSize(width: 915, height: 287))
+    }
+
+    func testNormalizerDetectsOversizedAsymmetricCompositeFrameAndStitchesWithoutGaps() {
+        var keys: [String: UIImage] = [:]
+        let layout: [(String, CGRect)] = [
+            ("1", CGRect(x: 10, y: 10, width: 100, height: 100)),
+            ("2", CGRect(x: 15, y: 12, width: 120, height: 110)),
+            ("3", CGRect(x: 20, y: 14, width: 140, height: 90)),
+            ("4", CGRect(x: 12, y: 18, width: 110, height: 130)),
+            ("5", CGRect(x: 16, y: 22, width: 130, height: 120)),
+            ("6", CGRect(x: 18, y: 26, width: 150, height: 100)),
+            ("7", CGRect(x: 10, y: 30, width: 120, height: 140)),
+            ("8", CGRect(x: 14, y: 34, width: 140, height: 125)),
+            ("9", CGRect(x: 20, y: 38, width: 160, height: 110)),
+            ("0", CGRect(x: 30, y: 40, width: 130, height: 130))
+        ]
+        for (digit, rect) in layout {
+            keys[digit] = drawRectImage(size: CGSize(width: 700, height: 700), rect: rect, color: .darkGray)
+        }
+
+        let result = PasscodeThemeNormalizer.normalize(keys: keys, hasBigMarker: false)
+        XCTAssertEqual(result.format, .compositeFrame)
+        XCTAssertEqual(result.sliceMode, .posterSlice)
+        XCTAssertFalse(result.maskToCircles)
+        XCTAssertEqual(result.poster?.size, CGSize(width: 915, height: 1148))
+        XCTAssertEqual(result.keys["0"]?.size, CGSize(width: 915, height: 287))
+    }
+
+    func testNormalizerKeepsStandardCircularThemesAsIndividualKeys() {
+        var keys: [String: UIImage] = [:]
+        for d in 0...9 {
+            keys[String(d)] = circleImage(size: CGSize(width: 225, height: 225), color: .systemPurple)
+        }
+
+        let result = PasscodeThemeNormalizer.normalize(keys: keys, hasBigMarker: true)
+        XCTAssertEqual(result.format, .individualKeys)
+        XCTAssertEqual(result.sliceMode, .individualKeys)
+        XCTAssertTrue(result.maskToCircles)
+        XCTAssertNil(result.poster)
+    }
+
+    private func solidImage(width: Int, height: Int, color: UIColor) -> UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1.0
+        format.opaque = true
+        return UIGraphicsImageRenderer(size: CGSize(width: width, height: height), format: format).image { context in
+            color.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        }
+    }
+
+    private func drawRectImage(size: CGSize, rect: CGRect, color: UIColor) -> UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1.0
+        format.opaque = false
+        return UIGraphicsImageRenderer(size: size, format: format).image { context in
+            color.setFill()
+            context.fill(rect)
+        }
+    }
+
+    private func circleImage(size: CGSize, color: UIColor) -> UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1.0
+        format.opaque = false
+        return UIGraphicsImageRenderer(size: size, format: format).image { context in
+            color.setFill()
+            context.cgContext.fillEllipse(in: CGRect(origin: .zero, size: size))
+        }
+    }
 }

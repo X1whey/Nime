@@ -63,9 +63,9 @@ xcodegen generate
 open WallpaperSetter.xcodeproj
 ```
 
-Select the `WallpaperSetter` scheme in Xcode and configure signing for device installation. The project also has a GitHub Actions workflow that builds an unsigned IPA and runs unit and UI tests. An unsigned IPA is not ready to install on a device until it has been signed.
+Select the `WallpaperSetter` scheme in Xcode and configure signing for device installation. The project also has a GitHub Actions workflow that builds an unsigned IPA and runs the `WallpaperSetterTests` unit tests on an iOS Simulator. The UI test target is kept compiling and current but is not run in CI. An unsigned IPA is not ready to install on a device until it has been signed.
 
-Выберите в Xcode схему `WallpaperSetter` и настройте подпись для установки на устройство. GitHub Actions также собирает неподписанный IPA и запускает unit- и UI-тесты. Неподписанный IPA нельзя установить на устройство без подписи.
+Выберите в Xcode схему `WallpaperSetter` и настройте подпись для установки на устройство. GitHub Actions также собирает неподписанный IPA и запускает unit-тесты `WallpaperSetterTests` на симуляторе iOS. Цель UI-тестов поддерживается в актуальном и компилируемом состоянии, но в CI не запускается. Неподписанный IPA нельзя установить на устройство без подписи.
 
 The application bundle identifier is `com.zaka.wallpapersetter`; the on-device app name is **NIME**. Technical target and scheme names are retained for compatibility with existing project tooling.
 

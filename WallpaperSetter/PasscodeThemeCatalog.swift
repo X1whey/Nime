@@ -9,15 +9,18 @@ struct PasscodeCatalogTheme: Identifiable, Decodable {
     let preview: String?
     let version: String?
     let contact: [String: String]?
+    let authors: String?
 
     var id: String { url }
 
     var authorLine: String {
-        guard let contact, !contact.isEmpty else { return "" }
-        return contact
-            .sorted { $0.key < $1.key }
-            .map { "\($0.key): \($0.value)" }
-            .joined(separator: " · ")
+        if let contact, !contact.isEmpty {
+            return contact
+                .sorted { $0.key < $1.key }
+                .map { "\($0.key): \($0.value)" }
+                .joined(separator: " · ")
+        }
+        return authors?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     }
 }
 
@@ -38,17 +41,49 @@ final class PasscodeCatalogModel: ObservableObject {
     @Published var errorMessage: String?
     @Published var downloadingID: String?
 
-    private let repositoryURL = URL(string: "https://raw.githubusercontent.com/neonmodder123/theme-repo/refs/heads/main/passcode-themes.json")!
+    private struct CatalogSource {
+        let url: URL
+        let fallbackName: String
+        let fallbackAuthor: String
+    }
+
+    private let sources: [CatalogSource] = [
+        CatalogSource(
+            url: URL(string: "https://raw.githubusercontent.com/neonmodder123/theme-repo/refs/heads/main/passcode-themes.json")!,
+            fallbackName: "Cowabunga",
+            fallbackAuthor: "leminlimez"
+        ),
+        CatalogSource(
+            url: URL(string: "https://raw.githubusercontent.com/sourcelocation/Cowabunga-theme-repo/main/passcode-themes.json")!,
+            fallbackName: "Cowabunga theme repo",
+            fallbackAuthor: "sourcelocation"
+        ),
+        CatalogSource(
+            url: URL(string: "https://raw.githubusercontent.com/leminlimez/Cowabunga-explore-repo/main/passcode-themes.json")!,
+            fallbackName: "Cowabunga explore repo",
+            fallbackAuthor: "leminlimez"
+        ),
+        CatalogSource(
+            url: URL(string: "https://raw.githubusercontent.com/SerStars/Nugget-Wallpapers/main/wallpapers-passthemes.json")!,
+            fallbackName: "Nugget Wallpapers",
+            fallbackAuthor: "SerStars"
+        )
+    ]
+    private var activeBaseURL = URL(string: "https://raw.githubusercontent.com/neonmodder123/theme-repo/refs/heads/main/")!
     private var hasLoaded = false
 
-    var baseURL: URL {
-        repositoryURL.deletingLastPathComponent()
-    }
+    var baseURL: URL { activeBaseURL }
 
     func absoluteURL(_ path: String?) -> URL? {
         guard let path, !path.isEmpty else { return nil }
-        if let direct = URL(string: path), direct.scheme != nil { return direct }
-        return URL(string: path, relativeTo: baseURL)?.absoluteURL
+        let candidate: URL?
+        if let direct = URL(string: path), direct.scheme != nil {
+            candidate = direct
+        } else {
+            candidate = URL(string: path, relativeTo: activeBaseURL)?.absoluteURL
+        }
+        guard let url = candidate, url.scheme?.lowercased() == "https" else { return nil }
+        return url
     }
 
     func loadIfNeeded() {
@@ -61,44 +96,81 @@ final class PasscodeCatalogModel: ObservableObject {
         isLoading = true
         errorMessage = nil
         Task {
-            do {
-                var request = URLRequest(url: repositoryURL)
-                request.timeoutInterval = 20
-                request.cachePolicy = .reloadIgnoringLocalCacheData
-                let (data, response) = try await URLSession.shared.data(for: request)
-                guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
-                    throw URLError(.badServerResponse)
+            for source in sources {
+                do {
+                    var request = URLRequest(url: source.url)
+                    request.timeoutInterval = 20
+                    request.cachePolicy = .reloadIgnoringLocalCacheData
+                    let (data, response) = try await URLSession.shared.data(for: request)
+                    guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+                        throw URLError(.badServerResponse)
+                    }
+                    let decoded = try Self.decode(data, source: source)
+                    repositoryName = decoded.repoName ?? source.fallbackName
+                    repositoryAuthor = decoded.repoAuthor ?? source.fallbackAuthor
+                    repositoryIcon = decoded.repoIcon
+                    activeBaseURL = source.url.deletingLastPathComponent()
+                    themes = decoded.themes
+                    hasLoaded = true
+                    errorMessage = nil
+                    isLoading = false
+                    return
+                } catch {
+                    continue
                 }
-                let decoded = try JSONDecoder().decode(PasscodeCatalogRepository.self, from: data)
-                repositoryName = decoded.repo_name ?? "Cowabunga"
-                repositoryAuthor = decoded.repo_author ?? "leminlimez"
-                repositoryIcon = decoded.repo_icon
-                themes = decoded.themes
-                hasLoaded = true
-                errorMessage = nil
-            } catch {
-                errorMessage = L("Не удалось загрузить каталог тем. Проверь интернет и попробуй ещё раз.", "Could not load the theme catalog. Check your connection and try again.")
             }
+            errorMessage = L("Не удалось загрузить каталог тем. Проверь интернет и попробуй ещё раз.", "Could not load the theme catalog. Check your connection and try again.")
             isLoading = false
         }
     }
 
+    private static func decode(_ data: Data, source: CatalogSource) throws -> (repoName: String?, repoAuthor: String?, repoIcon: String?, themes: [PasscodeCatalogTheme]) {
+        if let repository = try? JSONDecoder().decode(PasscodeCatalogRepository.self, from: data) {
+            return (repository.repo_name, repository.repo_author, repository.repo_icon, repository.themes)
+        }
+        let themes = try JSONDecoder().decode([PasscodeCatalogTheme].self, from: data)
+        return (source.fallbackName, source.fallbackAuthor, nil, themes)
+    }
+
+    private var downloadTask: Task<URL, Error>?
+    private var downloadGeneration = 0
+
     func download(_ theme: PasscodeCatalogTheme) async throws -> URL {
+        downloadTask?.cancel()
+        downloadGeneration &+= 1
+        let generation = downloadGeneration
+        downloadingID = theme.id
+        let task = Task<URL, Error> { [weak self] in
+            guard let self else { throw CancellationError() }
+            return try await self.performDownload(theme)
+        }
+        downloadTask = task
+        defer {
+            if generation == downloadGeneration {
+                downloadingID = nil
+                downloadTask = nil
+            }
+        }
+        return try await task.value
+    }
+
+    private func performDownload(_ theme: PasscodeCatalogTheme) async throws -> URL {
         guard let remoteURL = absoluteURL(theme.url) else {
             throw PasscodeThemeEditorError(message: L("Некорректная ссылка темы в каталоге.", "The catalog theme has an invalid link."))
         }
-        downloadingID = theme.id
-        defer { downloadingID = nil }
         var request = URLRequest(url: remoteURL)
         request.timeoutInterval = 45
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode), !data.isEmpty else {
             throw URLError(.badServerResponse)
         }
-        let safeName = theme.name
+        let cleanedName = theme.name
             .replacingOccurrences(of: "/", with: "-")
+            .replacingOccurrences(of: "\\", with: "-")
             .replacingOccurrences(of: ":", with: "-")
+            .components(separatedBy: .controlCharacters).joined()
             .trimmingCharacters(in: .whitespacesAndNewlines)
+        let safeName = (cleanedName == "." || cleanedName == "..") ? "" : cleanedName
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("NimePasscodeCatalog", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let destination = directory.appendingPathComponent((safeName.isEmpty ? "CatalogTheme" : safeName) + ".passthm")
@@ -329,6 +401,8 @@ struct PasscodeCatalogView: View {
                                 let url = try await catalog.download(theme)
                                 onPickArchive(url)
                                 dismiss()
+                            } catch is CancellationError {
+                                // A newer download request replaced this one.
                             } catch {
                                 catalog.errorMessage = L("Не удалось скачать тему: \(error.localizedDescription)", "Could not download the theme: \(error.localizedDescription)")
                             }

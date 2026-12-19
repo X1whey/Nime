@@ -45,6 +45,11 @@ struct PasscodeThemeEditorView: View {
     @State private var showFilters = false
     @StateObject private var dragState = PasscodeLayerDragState()
 
+    private var keypadLayoutBinding: Binding<PasscodeKeypadLayout> {
+        Binding(get: { editor.keypadLayout },
+                set: { editorHaptic(); editor.setKeypadLayout($0) })
+    }
+
     private var customResolutionBinding: Binding<Bool> {
         Binding(get: { editor.useCustomResolution },
                 set: { editorHaptic(); editor.setCustomResolutionEnabled($0) })
@@ -79,6 +84,16 @@ struct PasscodeThemeEditorView: View {
             PasscodeCatalogView(accentColor: accentColor, onPickArchive: { url in
                 onOpenArchive(url)
             })
+        }
+        .alert(L("Выключить обрезку?", "Disable cropping?"), isPresented: Binding(
+            get: { editor.showCropPrompt },
+            set: { editor.showCropPrompt = $0 }
+        )) {
+            Button(L("Оставить", "Keep")) { editor.resolveCropPrompt(disableCrop: false) }
+            Button(L("Выключить", "Disable")) { editor.resolveCropPrompt(disableCrop: true) }
+        } message: {
+            Text(L("В темах вроде Among Us картинка выходит за границы кружков. Выключить обрезку для этой темы?",
+                   "In themes like Among Us the picture goes outside the circles. Disable cropping for this theme?"))
         }
     }
 
@@ -126,7 +141,7 @@ struct PasscodeThemeEditorView: View {
                 if !editor.imageLayers.isEmpty {
                     resourceDivider
                     resourceRow(symbol: "circle.grid.3x3.fill", tint: Color(red: 0.20, green: 0.52, blue: 1.0),
-                                title: L("Заполнить 10 кружков", "Fill 10 circles"),
+                                title: L("Заполнить \(editor.keyCount) кружков", "Fill \(editor.keyCount) circles"),
                                 detail: L("Нарезать изображение на круглые клавиши", "Slice the image into circular keys")) {
                         editorHaptic()
                         editor.fillTenCirclesFromPoster()
@@ -152,6 +167,8 @@ struct PasscodeThemeEditorView: View {
                 .accessibilityIdentifier("passcode-editor-circle-mode-row")
             }
         }
+        .padding(14)
+        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 
     private func resourceRow(symbol: String, tint: Color, title: String, detail: String, action: @escaping () -> Void) -> some View {
@@ -216,7 +233,7 @@ struct PasscodeThemeEditorView: View {
                             .nimeFont(size: 14, weight: .semibold, design: .rounded)
                             .foregroundStyle(.primary)
                         Spacer()
-                        Text("\(editor.layerCount)/10")
+                        Text("\(editor.layerCount)/\(editor.keyCount)")
                             .nimeFont(size: 11, weight: .bold, design: .monospaced)
                             .foregroundStyle(.primary)
                             .padding(.horizontal, 9)
@@ -252,6 +269,8 @@ struct PasscodeThemeEditorView: View {
                 }
             }
         }
+        .padding(14)
+        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 
     @ViewBuilder
@@ -334,6 +353,14 @@ struct PasscodeThemeEditorView: View {
                         .background(Color.primary.opacity(0.09), in: Capsule())
                 }
 
+                Picker("", selection: keypadLayoutBinding) {
+                    ForEach(PasscodeKeypadLayout.allCases) { layout in
+                        Text(layout.title).tag(layout)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("passcode-editor-keypad-layout")
+
                 VStack(alignment: .leading, spacing: 10) {
                     toggleRow(title: L("Кастомное разрешение (res)", "Custom resolution (res)"),
                               subtitle: L("Размер, под который собирается тема", "Output size for generated theme images"),
@@ -407,12 +434,6 @@ struct PasscodeThemeEditorView: View {
                                   subtitle: L("Растягивать картинку на весь кружок", "Stretch the image to fill the circle"),
                                   isOn: stretchBinding,
                                   identifier: "passcode-editor-stretch-toggle")
-                        toggleRow(title: L("Формат small", "Small format"),
-                                  subtitle: L("Уменьшить клавиши на 0.65 для passthm малого формата", "Scale keys by 0.65 for small passthm format"),
-                                  isOn: Binding(
-                                    get: { editor.passthmSmallFormat },
-                                    set: { editorHaptic(); editor.setPassthmSmallFormat($0) }),
-                                  identifier: "passcode-editor-small-format-toggle")
                     }
                 }
                 .padding(12)
@@ -421,23 +442,34 @@ struct PasscodeThemeEditorView: View {
                 GlassButton(prominent: true) {
                     editorHaptic()
                     if editor.sliceMode == .posterSlice {
-                        editor.convertToImage()
-                    } else {
                         editor.fillTenCirclesFromPoster()
+                    } else {
+                        editor.convertToImage()
                     }
                 } label: {
                     Label(editor.sliceMode == .posterSlice
-                          ? L("Превратить в изображение", "Convert to image")
-                          : L("Нарезать на кружочки", "Slice into circles"),
-                          systemImage: editor.sliceMode == .posterSlice ? "photo.fill" : "circle.grid.3x3.fill")
+                          ? L("Нарезать на кружочки", "Slice into circles")
+                          : L("Превратить в изображение", "Convert to image"),
+                          systemImage: editor.sliceMode == .posterSlice ? "circle.grid.3x3.fill" : "photo.fill")
                         .nimeFont(size: 13, weight: .semibold)
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .accessibilityIdentifier("passcode-editor-convert-button")
 
-                PasscodeEditorPreviewView(editor: editor, onAddImage: { digit in
+                PasscodeEditorPreviewView(editor: editor, live: editor.previewLive, onAddImage: { digit in
                     openPhotoPicker(digit: digit)
                 })
+
+                if model.passcodeInspecting {
+                    HStack(spacing: 7) {
+                        ProgressView()
+                        Text(L("Загружаю тему…", "Loading theme…"))
+                            .nimeFont(size: 11, weight: .medium, design: .rounded)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .accessibilityIdentifier("passcode-editor-loading")
+                }
 
                 if let error = editor.errorMessage {
                     Text(error)
@@ -541,24 +573,7 @@ struct PasscodeThemeEditorView: View {
                             .background(Color.primary.opacity(0.08), in: Capsule())
                     }
 
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(Color(red: 0.09, green: 0.10, blue: 0.13))
-                        Image(uiImage: layer.image)
-                            .resizable()
-                            .scaledToFit()
-                            .padding(8)
-                    }
-                    .frame(height: 118)
-                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(accentColor.opacity(0.75), lineWidth: 1.5))
-
-                    MovePadView { dx, dy in
-                        editorHaptic()
-                        if let layer = editor.selectedLayer {
-                            editor.recordUndo()
-                            editor.setSelectedOffset(CGPoint(x: layer.offset.x + dx, y: layer.offset.y + dy))
-                        }
-                    }
+                    PasscodeControlPadView(editor: editor, live: editor.previewLive, accentColor: accentColor)
 
                     HStack(spacing: 10) {
                         editUndoButton(title: L("Отменить", "Undo"), icon: "arrow.uturn.backward", enabled: editor.canUndo) { editor.undo() }
@@ -684,51 +699,6 @@ struct PasscodeThemeEditorView: View {
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
-    }
-
-    private struct MovePadView: View {
-        let onMove: (CGFloat, CGFloat) -> Void
-        @State private var isPressed = false
-
-        var body: some View {
-            GeometryReader { geo in
-                let size = min(geo.size.width, geo.size.height)
-                ZStack {
-                    // Crosshair
-                    Rectangle().fill(Color.primary.opacity(0.06))
-                        .frame(width: size * 0.55, height: size * 0.55)
-                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    Rectangle().fill(Color.primary.opacity(0.10)).frame(width: 1, height: size * 0.55)
-                    Rectangle().fill(Color.primary.opacity(0.10)).frame(width: size * 0.55, height: 1)
-
-                    // Directional buttons
-                    HStack(spacing: size * 0.12) {
-                        Button { isPressed = true; onMove(0, -size * 0.08) } label: { Image(systemName: "chevron.up").font(.system(size: size * 0.14, weight: .bold)).foregroundStyle(.primary) }
-                        Spacer()
-                        Button { isPressed = true; onMove(-size * 0.08, 0) } label: { Image(systemName: "chevron.left").font(.system(size: size * 0.14, weight: .bold)).foregroundStyle(.primary) }
-                        Button { isPressed = true; onMove(size * 0.08, 0) } label: { Image(systemName: "chevron.right").font(.system(size: size * 0.14, weight: .bold)).foregroundStyle(.primary) }
-                        Spacer()
-                        Button { isPressed = true; onMove(0, size * 0.08) } label: { Image(systemName: "chevron.down").font(.system(size: size * 0.14, weight: .bold)).foregroundStyle(.primary) }
-                    }
-                    .padding(size * 0.1)
-                }
-                .frame(width: size, height: size)
-                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .scaleEffect(isPressed ? 0.97 : 1.0)
-                .animation(.easeOut(duration: 0.08), value: isPressed)
-                .onTapGesture { isPressed = false }
-                .highPriorityGesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { value in
-                            let dx = value.translation.width / size
-                            let dy = value.translation.height / size
-                            onMove(dx * size * 0.15, dy * size * 0.15)
-                        }
-                        .onEnded { _ in isPressed = false }
-                )
-            }
-            .frame(height: 120)
-        }
     }
 
     private func resolutionInputField(title: String, value: Binding<Int>, range: ClosedRange<Int>) -> some View {
@@ -857,7 +827,7 @@ struct PasscodeThemeEditorView: View {
                         model.append(L("Экспорт не удался: \(error)", "Export failed: \(error)"))
                     }
                 } label: {
-                    Label(L("Экспорт .passthm и обоев", "Export .passthm and wallpaper"), systemImage: "square.and.arrow.up")
+                    Label(L("Экспорт .passthm", "Export .passthm"), systemImage: "square.and.arrow.up")
                         .nimeFont(size: 12, weight: .semibold)
                         .frame(maxWidth: .infinity, minHeight: 42)
                 }
@@ -876,11 +846,13 @@ struct PasscodeThemeEditorView: View {
                 .disabled(model.busy)
                 .accessibilityIdentifier("passcode-editor-restore-button")
 
-                Text(L("Клавиш в теме: \(editor.effectiveKeys.count) из 10", "Keys in theme: \(editor.effectiveKeys.count) of 10"))
+                Text(L("Клавиш в теме: \(editor.effectiveKeys.count) из \(editor.keyCount)", "Keys in theme: \(editor.effectiveKeys.count) of \(editor.keyCount)"))
                     .nimeFont(size: 10, weight: .medium, design: .rounded)
                     .foregroundStyle(.secondary)
             }
         }
+        .padding(14)
+        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 
     private func optionMenuRow<Content: View>(title: String, selection: String, identifier: String, @ViewBuilder content: () -> Content) -> some View {
@@ -924,5 +896,165 @@ struct PasscodeThemeEditorView: View {
                 .nimeFont(size: 11, weight: .bold, design: .rounded)
                 .foregroundStyle(.secondary)
         }
+    }
+}
+
+
+private struct PasscodeControlPadView: View {
+    @ObservedObject var editor: PasscodeThemeEditorModel
+    @ObservedObject var live: PasscodePreviewLiveState
+    let accentColor: Color
+
+    @State private var padPressed = false
+    @State private var padDrag: CGSize = .zero
+    @State private var padStartOffset: CGPoint?
+    @State private var padStartScale: CGFloat?
+    @State private var padStartRotation: CGFloat?
+    @State private var padTouchStart: Date?
+    @State private var padLastTap: Date?
+
+    var body: some View {
+        let normX = CGFloat(tanh(Double(padDrag.width / 80.0)))
+        let normY = CGFloat(tanh(Double(padDrag.height / 60.0)))
+        let dragMagnitude = min(1.0, hypot(normX, normY))
+        let basePressScale: CGFloat = padPressed ? (1.018 + dragMagnitude * 0.024) : 1.0
+        let stretchX: CGFloat = padPressed ? (basePressScale + abs(normX) * 0.042) : 1.0
+        let stretchY: CGFloat = padPressed ? (basePressScale + abs(normY) * 0.052) : 1.0
+        let layer = editor.selectedLayer
+        let values = layer.map { live.values(for: $0) }
+
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Text(L("Панель управления", "Control pad"))
+                    .nimeFont(size: 12, weight: .semibold, design: .rounded)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                if let values {
+                    Text("X: \(Int(values.offset.x.rounded())) Y: \(Int(values.offset.y.rounded())) · \(String(format: "%.2fx", values.scale)) · \(Int(values.rotation.rounded()))°")
+                        .nimeFont(size: 10, weight: .bold, design: .monospaced)
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(Color.primary.opacity(0.08), in: Capsule())
+                }
+            }
+            ZStack {
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(padPressed ? Color.primary.opacity(0.14) : Color.primary.opacity(0.07))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .strokeBorder(padPressed ? accentColor.opacity(0.65) : Color.primary.opacity(0.10),
+                                          lineWidth: padPressed ? 1.4 : 1.0)
+                    )
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 6)
+                    .scaleEffect(x: stretchX, y: stretchY,
+                                 anchor: UnitPoint(x: 0.5 - Double(normX) * 0.24,
+                                                   y: 0.5 - Double(normY) * 0.24))
+                    .offset(x: normX * 5.0, y: normY * 4.5)
+                    .animation(.spring(response: 0.32, dampingFraction: 0.72), value: padPressed)
+            }
+            .frame(height: 132)
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+            .opacity(layer == nil ? 0.45 : 1.0)
+            .highPriorityGesture(padMoveGesture)
+            .simultaneousGesture(padZoomGesture)
+            .simultaneousGesture(padRotateGesture)
+        }
+    }
+
+    private func beginPadGesture() {
+        guard !padPressed, let layer = editor.selectedLayer else { return }
+        padPressed = true
+        padStartOffset = layer.offset
+        padStartScale = layer.scale
+        padStartRotation = layer.rotation
+        editor.beginTransformGesture()
+        live.begin(layer)
+    }
+
+    private func finishPadGesture() {
+        if padPressed {
+            editor.commitSelectedTransform(offset: live.offset, scale: live.scale, rotation: live.rotation)
+            live.end()
+        }
+        padPressed = false
+        padDrag = .zero
+        padStartOffset = nil
+        padStartScale = nil
+        padStartRotation = nil
+        padTouchStart = nil
+    }
+
+    private func resetSelectedLayerTransform() {
+        guard editor.selectedLayer != nil else { return }
+        editorHaptic()
+        editor.resetSelectedTransform()
+    }
+
+    private var padMoveGesture: some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { value in
+                guard let layer = editor.selectedLayer else { return }
+                if padTouchStart == nil { padTouchStart = Date() }
+                let elapsed = Date().timeIntervalSince(padTouchStart ?? Date())
+                if !padPressed {
+                    let moved = hypot(value.translation.width, value.translation.height)
+                    guard moved >= 4 || elapsed >= 0.12 else { return }
+                    beginPadGesture()
+                }
+                padDrag = value.translation
+                let start = padStartOffset ?? layer.offset
+                let factor: CGFloat = editor.sliceMode == .posterSlice ? 2.5 : 0.3
+                let raw = CGPoint(x: start.x + value.translation.width * factor,
+                                  y: start.y + value.translation.height * factor)
+                live.offset = PasscodeThemeEditorModel.snapNearZero(raw)
+            }
+            .onEnded { value in
+                let moved = hypot(value.translation.width, value.translation.height)
+                let elapsed = padTouchStart.map { Date().timeIntervalSince($0) } ?? 0
+                if padPressed {
+                    finishPadGesture()
+                    padLastTap = nil
+                    return
+                }
+                finishPadGesture()
+                guard moved < 6, elapsed < 0.35 else {
+                    padLastTap = nil
+                    return
+                }
+                if let last = padLastTap, Date().timeIntervalSince(last) < 0.35 {
+                    padLastTap = nil
+                    resetSelectedLayerTransform()
+                } else {
+                    padLastTap = Date()
+                }
+            }
+    }
+
+    private var padZoomGesture: some Gesture {
+        MagnificationGesture()
+            .onChanged { value in
+                guard let layer = editor.selectedLayer else { return }
+                if !padPressed { beginPadGesture() }
+                let start = padStartScale ?? layer.scale
+                live.scale = max(0.2, min(8.0, start * value))
+            }
+            .onEnded { _ in finishPadGesture() }
+    }
+
+    private var padRotateGesture: some Gesture {
+        RotationGesture()
+            .onChanged { value in
+                guard let layer = editor.selectedLayer else { return }
+                if !padPressed { beginPadGesture() }
+                let start = padStartRotation ?? layer.rotation
+                live.rotation = start + CGFloat(value.degrees)
+            }
+            .onEnded { _ in finishPadGesture() }
     }
 }

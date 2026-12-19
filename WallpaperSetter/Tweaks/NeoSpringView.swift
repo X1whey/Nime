@@ -16,10 +16,10 @@ struct NeoSpringOverlayView: View {
                 .accessibilityHidden(true)
             VStack(spacing: 18) {
                 ProgressView().tint(.white).controlSize(.large)
-                Text("Обновляю рабочий стол…")
+                Text(L("Обновляю рабочий стол…", "Restarting the home screen…"))
                     .font(.headline)
                     .foregroundStyle(.white)
-                Text("Экран может мигнуть.")
+                Text(L("Экран может мигнуть.", "The screen may flash."))
                     .font(.subheadline)
                     .foregroundStyle(.white.opacity(0.65))
             }

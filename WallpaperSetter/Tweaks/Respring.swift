@@ -98,21 +98,21 @@ enum RespringService {
     private static func attemptFBS() -> RespringAttempt {
         guard let msgSendPtr = Self.objcMsgSendPtr else {
             return RespringAttempt(method: .fbsSystemService, ok: false,
-                                  detail: "objc_msgSend недоступен")
+                                  detail: L("objc_msgSend недоступен", "objc_msgSend is unavailable"))
         }
         _ = dlopen("/System/Library/PrivateFrameworks/FrontBoardServices.framework/FrontBoardServices", RTLD_NOW)
         _ = dlopen("/System/Library/PrivateFrameworks/SpringBoardServices.framework/SpringBoardServices", RTLD_NOW)
         guard let fbsClass = NSClassFromString("FBSSystemService"),
               let sbsClass = NSClassFromString("SBSRelaunchAction") else {
             return RespringAttempt(method: .fbsSystemService, ok: false,
-                                  detail: "FBSSystemService или SBSRelaunchAction недоступны")
+                                  detail: L("FBSSystemService или SBSRelaunchAction недоступны", "FBSSystemService or SBSRelaunchAction is unavailable"))
         }
         let sharedSel = NSSelectorFromString("sharedService")
         let shared = unsafeBitCast(msgSendPtr,
             to: (@convention(c)(AnyClass, Selector) -> AnyObject?).self)(fbsClass, sharedSel)
         guard let shared else {
             return RespringAttempt(method: .fbsSystemService, ok: false,
-                                  detail: "FBSSystemService.sharedService недоступен")
+                                  detail: L("FBSSystemService.sharedService недоступен", "FBSSystemService.sharedService is unavailable"))
         }
         let actionSel = NSSelectorFromString("actionWithReason:options:targetURL:")
         let action = unsafeBitCast(msgSendPtr,
@@ -120,14 +120,14 @@ enum RespringService {
                 sbsClass, actionSel, "RestartRenderServer" as NSString, 4, nil)
         guard let action else {
             return RespringAttempt(method: .fbsSystemService, ok: false,
-                                  detail: "SBSRelaunchAction не создался")
+                                  detail: L("SBSRelaunchAction не создался", "SBSRelaunchAction was not created"))
         }
         let sendSel = NSSelectorFromString("sendActions:withResult:")
         _ = unsafeBitCast(msgSendPtr,
             to: (@convention(c)(AnyObject, Selector, NSSet, UnsafeMutableRawPointer?) -> Void).self)(
                 shared, sendSel, NSSet(object: action), nil)
         return RespringAttempt(method: .fbsSystemService, ok: true,
-                              detail: "FBSSystemService sendActions:withResult: вызван (без подтверждения)")
+                              detail: L("FBSSystemService sendActions:withResult: вызван (без подтверждения)", "FBSSystemService sendActions:withResult: called (unconfirmed)"))
     }
 
     private static func attemptNotify() -> RespringAttempt {
@@ -137,7 +137,7 @@ enum RespringService {
             symbol = dlsym(Self.rtldDefault, "notify_post")
         }
         guard let symbol else {
-            return RespringAttempt(method: .notify, ok: false, detail: "notify_post недоступен")
+            return RespringAttempt(method: .notify, ok: false, detail: L("notify_post недоступен", "notify_post is unavailable"))
         }
         let post = unsafeBitCast(symbol, to: (@convention(c)(UnsafePointer<CChar>) -> Int32).self)
         let names = ["com.apple.uikit.respring",
@@ -157,21 +157,23 @@ enum RespringService {
     }
 
     private static func attemptNeoSpring() -> RespringAttempt {
+        guard !Thread.isMainThread else {
+            return RespringAttempt(method: .neoSpring, ok: false,
+                                  detail: L("NeoSpring нельзя запускать на главном потоке", "NeoSpring cannot run on the main thread"))
+        }
         let semaphore = DispatchSemaphore(value: 0)
         var ok = false
         var detail = "нет ответа"
         let runner = NeoSpringRunner()
-        NeoSpringRunner.current = runner
         runner.run { success, message in
             ok = success
             detail = message
             semaphore.signal()
         }
         let waitResult = semaphore.wait(timeout: .now() + 25)
-        NeoSpringRunner.current = nil
         if waitResult == .timedOut {
             return RespringAttempt(method: .neoSpring, ok: false,
-                                  detail: "NeoSpring не ответил за 25 с")
+                                  detail: L("NeoSpring не ответил за 25 с", "NeoSpring did not reply within 25 s"))
         }
         return RespringAttempt(method: .neoSpring, ok: ok,
                                detail: detail.isEmpty ? "нет ответа" : detail)
@@ -189,8 +191,6 @@ enum RespringService {
 }
 
 final class NeoSpringRunner {
-    static var current: NeoSpringRunner?
-
     private var overlay: UIWindow?
     private var finished = false
     private var timeoutWork: DispatchWorkItem?

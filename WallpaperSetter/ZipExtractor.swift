@@ -180,9 +180,11 @@ enum ZipExtractor {
 
     private static func lastEOCD(in data: Data) -> Int? {
         let signature: UInt32 = 0x0605_4b50
-        guard data.count >= 4 else { return nil }
-        let lowerBound = max(0, data.count - 66_000)
-        var index = data.count - 4
+        let eocdSize = 22
+        let maximumCommentLength = 65_535
+        guard data.count >= eocdSize else { return nil }
+        let lowerBound = max(0, data.count - eocdSize - maximumCommentLength)
+        var index = data.count - eocdSize
         while index >= lowerBound {
             if u32(data, index) == signature { return index }
             index -= 1
@@ -211,11 +213,10 @@ enum ZipExtractor {
         guard expected >= 0, expected <= maximumExpandedBytes else {
             throw ZipError.unsupported("размер распакованного файла превышает лимит")
         }
-        guard !input.isEmpty else {
-            guard expected == 0 else { throw ZipError.broken("пустые сжатые данные") }
-            return Data()
-        }
-        guard expected > 0 else { throw ZipError.broken("размер распакованных данных не совпадает") }
+        // Real themes store empty marker files (_small, _big) as an empty deflate stream:
+        // compressedSize is 2 bytes while uncompressedSize is 0.
+        if expected == 0 { return Data() }
+        guard !input.isEmpty else { throw ZipError.broken("пустые сжатые данные") }
         var output = Data(count: expected)
         let written = output.withUnsafeMutableBytes { dst -> Int in
             guard let dstPtr = dst.bindMemory(to: UInt8.self).baseAddress else { return 0 }

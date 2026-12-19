@@ -521,6 +521,13 @@ NSDictionary *hd_grant_library_route(NSString *path) {
         L(@"library-route stage=mobile-documents reused handle=%lld", gMobileDocumentsGrant);
     }
 
+    if (mobileGrant) {
+        NSNumber *mobileHandle = mobileGrant[@"handle"];
+        if (![mobileGrant[@"ok"] boolValue] && mobileHandle && mobileHandle.longLongValue >= 0) {
+            hd_release_grant(mobileHandle.longLongValue);
+        }
+    }
+
     // Step 2: grant the Library parent, exactly like SwissKnife does after Mobile Documents.
     NSDictionary *libraryGrant = hd_grant(library);
     L(@"library-route stage=library %@", RouteSummary(libraryGrant));
@@ -549,6 +556,16 @@ NSDictionary *hd_grant_library_route(NSString *path) {
     NSNumber *targetHandle = targetGrant[@"handle"];
     if (targetGranted && targetHandle && targetHandle.longLongValue >= 0)
         handle = targetHandle.longLongValue;
+    if (!targetGranted && targetHandle && targetHandle.longLongValue >= 0) {
+        hd_release_grant(targetHandle.longLongValue);
+        handle = -1;
+    }
+
+    // The Library parent grant has done its job for this call; release it on every exit path.
+    NSNumber *libraryHandle = libraryGrant[@"handle"];
+    if (libraryHandle && libraryHandle.longLongValue >= 0) {
+        hd_release_grant(libraryHandle.longLongValue);
+    }
 
     NSString *detail = [NSString stringWithFormat:@"mobile-documents=%@; library=%@; target=%@; after readable=%@ writable=%@",
                         mobileGrant ? RouteSummary(mobileGrant) : @"reused",
@@ -1196,7 +1213,7 @@ static BOOL FPCarrier(NSData **outBM, NSString **outBlob, NSString **outDomain) 
                 b = cand[@"bookmark"];
             } else {
                 NSString *path = cand[@"path"];
-                if (![source isEqualToString:@"own-documents"]) {
+                if (![source hasPrefix:@"own-documents"]) {
                     carrierGrant = hd_grant(path);
                 }
                 b = BookmarkFor(path, &e);
@@ -1754,11 +1771,13 @@ NSDictionary *hd_photos_grant(NSString *path) {
         if (canonical.length > mediaRoot.length)
             item = [item stringByAppendingString:[canonical substringFromIndex:mediaRoot.length]];
     } else if ([canonical isEqualToString:libraryRoot] || [canonical hasPrefix:[libraryRoot stringByAppendingString:@"/"]]) {
-        item = @"../../../../..";
+        item = @"../../../../../Library";
         if (canonical.length > libraryRoot.length)
             item = [item stringByAppendingString:[canonical substringFromIndex:libraryRoot.length]];
-    } else if ([canonical hasPrefix:[containersRoot stringByAppendingString:@"/"]]) {
-        item = [@"../../../../" stringByAppendingString:[canonical substringFromIndex:containersRoot.length + 1]];
+    } else if ([canonical isEqualToString:containersRoot] || [canonical hasPrefix:[containersRoot stringByAppendingString:@"/"]]) {
+        item = @"../../../../../Containers";
+        if (canonical.length > containersRoot.length)
+            item = [item stringByAppendingString:[canonical substringFromIndex:containersRoot.length]];
     } else if ([canonical isEqualToString:mobileRoot] || [canonical hasPrefix:[mobileRoot stringByAppendingString:@"/"]]) {
         item = @"../../../../..";
         if (canonical.length > mobileRoot.length)

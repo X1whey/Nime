@@ -8,7 +8,6 @@ struct GlassNavigation: View {
     var onBack: (() -> Void)? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
-    private let shape = Capsule()
 
     var body: some View {
         HStack(spacing: 11) {
@@ -18,10 +17,11 @@ struct GlassNavigation: View {
                         .font(.system(size: 14, weight: .bold))
                         .foregroundStyle(.primary)
                         .frame(width: 34, height: 34)
-                        .adaptiveInteractiveGlass(in: Circle())
+                        .contentShape(Circle())
+                        .adaptiveGlass(in: Circle())
                 }
                 .buttonStyle(NIMEPressButtonStyle(scale: 0.92))
-                .transition(.scale(scale: 0.86).combined(with: .opacity))
+                .contentShape(Circle())
                 .accessibilityLabel(L("Назад", "Back"))
                 .accessibilityIdentifier("navigation-back-button")
             }
@@ -29,15 +29,7 @@ struct GlassNavigation: View {
             statusText
         }
         .animation(NIMEAnimation.navigation(reduceMotion: reduceMotion), value: onBack != nil)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 9)
-        .background {
-            if #available(iOS 26.0, *) {
-                shape.fill(.clear).glassEffect(.regular.tint(tint.opacity(0.10)), in: shape)
-            } else {
-                shape.fill(.ultraThinMaterial)
-            }
-        }
+        .padding(.vertical, 4)
     }
 
     private var statusText: some View {
@@ -52,5 +44,6 @@ struct GlassNavigation: View {
             .minimumScaleFactor(0.75)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(isBusy ? "Выполняется операция" : (isReady ? "Hotd0g подключён" : "Hotd0g не подключён"))
+            .accessibilityIdentifier("engine-connection-status")
     }
 }

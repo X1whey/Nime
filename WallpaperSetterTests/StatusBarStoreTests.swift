@@ -54,7 +54,7 @@ final class StatusBarStoreTests: XCTestCase {
         XCTAssertEqual(info["overrideNumericSignal"] as? Int, 1)
         XCTAssertEqual(info["numericSignal"] as? Int, 1)
         let hidden = Set((info["hiddenItems"] as? [Int]) ?? [])
-        XCTAssertEqual(hidden, Set([2, 4, 9, 12, 16]))
+        XCTAssertEqual(hidden, Set([2, 4, 8, 12, 16]))
     }
 
     func testClassicBuildKeepsBaselineOverridesFromOtherTools() throws {
@@ -167,7 +167,7 @@ final class StatusBarStoreTests: XCTestCase {
         settings.hideWiFi = true
         _ = try store.apply(settings)
         let bothData = try Data(contentsOf: overrideFile)
-        XCTAssertEqual(Set((StatusBarClassicCodec.describe(bothData)["hiddenItems"] as? [Int]) ?? []), Set([9]))
+        XCTAssertEqual(Set((StatusBarClassicCodec.describe(bothData)["hiddenItems"] as? [Int]) ?? []), Set([8]))
         XCTAssertEqual(StatusBarClassicCodec.describe(bothData)["carrier"] as? String, "NIME")
 
         // Revert only the Wi-Fi item; carrier stays.

@@ -65,6 +65,19 @@ final class Installer {
 
     private let log: (String) -> Void
     private let fm = FileManager.default
+    private var retainedGrants: [Int64] = []
+
+    private func retainGrant(_ handle: Int64) {
+        guard handle >= 0 else { return }
+        retainedGrants.append(handle)
+    }
+
+    private func releaseRetainedGrants() {
+        let handles = retainedGrants
+        retainedGrants.removeAll()
+        for handle in handles { Engine.releaseGrant(handle: handle) }
+    }
+
     private var managedManifestURL: URL {
         fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("PosterBoardManagedDescriptors.plist")
@@ -99,22 +112,27 @@ final class Installer {
             let direct = Engine.grant(path: candidate)
             // Наличие пути само по себе не означает, что выдача прав прошла успешно.
             if direct.ok {
+                retainGrant(direct.handle)
                 log("доступ выдан: \(candidate) [\(direct.tokenClass)]")
                 return direct.resolvedPath
             }
+            Engine.releaseGrant(handle: direct.handle)
             lastDetail = "\(candidate): \(direct.detail)"
 
             let byInode = Engine.grantByInode(path: candidate)
             if byInode.ok {
+                retainGrant(byInode.handle)
                 let resolved = byInode.resolvedPath.isEmpty ? candidate : byInode.resolvedPath
                 log("доступ выдан по inode: \(candidate) [\(byInode.tokenClass)]")
                 return resolved
             }
+            Engine.releaseGrant(handle: byInode.handle)
             if !byInode.detail.isEmpty {
                 lastDetail = "\(candidate): \(byInode.detail)"
             }
             let libraryRoute = Engine.grantLibraryRoute(path: candidate)
             if libraryRoute.ok {
+                retainGrant(libraryRoute.handle)
                 let resolved = libraryRoute.resolvedPath.isEmpty ? candidate : libraryRoute.resolvedPath
                 log("доступ выдан через Library-маршрут: \(candidate) [\(libraryRoute.tokenClass)]")
                 return resolved
@@ -135,6 +153,7 @@ final class Installer {
         }
         log("движок установки: \(engine.title)")
         var report = Report()
+        defer { releaseRetainedGrants() }
         let workRoot = fm.temporaryDirectory.appendingPathComponent("tendie-\(UUID().uuidString)")
         try fm.createDirectory(at: workRoot, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: workRoot) }
@@ -155,9 +174,6 @@ final class Installer {
         log("архив распакован")
 
         let sources = descriptorSources(in: workRoot)
-        if sources.contains(where: { $0.lastPathComponent.lowercased() == "container" }) {
-            throw InstallError.containerDump
-        }
         guard !sources.isEmpty else {
             let preview = archivePreview(workRoot)
             if containsConfigurations(in: workRoot) { throw InstallError.configurationsOnly }
@@ -185,6 +201,7 @@ final class Installer {
         let oldManifest = try loadManagedDescriptors()
         let existingDescriptors = Posterboard.descriptorCount(version: version)
         var planned: [(source: URL, record: ManagedDescriptorRecord, destinationRoot: String)] = []
+        let supportsModernProviders = ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 18
         for (source, descriptor) in descriptors {
             let provider = providerID(for: source.path)
             let folderName = UUID().uuidString.uppercased()
@@ -195,6 +212,13 @@ final class Installer {
                 throw InstallError.failed("создан небезопасный идентификатор дескриптора")
             }
             planned.append((descriptor, record, Posterboard.descriptorsRoot(version: version, provider: provider)))
+            if supportsModernProviders, let modern = Posterboard.modernProvider(for: provider) {
+                let mirror = ManagedDescriptorRecord(version: version, provider: modern, folderName: folderName)
+                guard Self.managedDestination(for: mirror, storeRoot: Posterboard.activeStoreRoot) != nil else {
+                    throw InstallError.failed("создан небезопасный идентификатор современного провайдера")
+                }
+                planned.append((descriptor, mirror, Posterboard.descriptorsRoot(version: version, provider: modern)))
+            }
         }
         let newRecords = planned.map(\.record)
         guard Set(oldManifest).count == oldManifest.count,
@@ -236,10 +260,10 @@ final class Installer {
                     let destinationChildren = (try? fm.contentsOfDirectory(atPath: destinationURL.path))?.joined(separator: ", ") ?? "не удалось перечислить"
                     throw InstallError.failed("дескриптор скопирован неполностью: отсутствует \(missing); источник=[\(sourceChildren)]; назначение=[\(destinationChildren)]")
                 }
-                report.installed += 1
                 if !report.providers.contains(item.record.provider) { report.providers.append(item.record.provider) }
                 log("дескриптор установлен с новым согласованным ID: \(destinationURL.path)")
             }
+            report.installed = descriptors.count
 
             report.descriptorsTotal = Posterboard.descriptorCount(version: version)
             guard report.descriptorsTotal >= existingDescriptors + planned.count else {
@@ -276,7 +300,22 @@ final class Installer {
             let prefs = prefsDir + "/com.apple.PosterBoard.unprotectedUserDefaults.plist"
             var values = (NSDictionary(contentsOfFile: prefs) as? [String: Any]) ?? [:]
             values["PBF_RESET_FILE_PROTECTIONS"] = true
-            values["PBF_LOCALE_DID_CHANGE"] = false
+            values["PBF_LOCALE_DID_CHANGE"] = true
+            values["PersistedPosterContainerBundleIdentifiers"] = [
+                "com.apple.Posters.CollectionsPosterApp",
+                "com.apple.WallpaperKit.CollectionsPoster",
+                "com.apple.MercuryPoster",
+                "com.apple.Posters.MercuryPosterApp",
+                "com.apple.PhotosUIPrivate.PhotosPosterProvider"
+            ]
+            values["CompletedPosterBundleIdentifierMigrations"] = [
+                "com.apple.Posters.UnityPosterApp.ExtragalacticPoster",
+                "com.apple.Posters.WeatherPosterApp.WeatherPoster",
+                "com.apple.Posters.UnityPosterApp.Unity2025Poster",
+                "com.apple.Posters.UnityPosterApp.UnityPosterExtension",
+                "com.apple.Posters.UnityPosterApp.RhizomePoster",
+                "com.apple.Posters.KaleidoscopePosterApp.KaleidoscopePoster"
+            ]
             let data = try PropertyListSerialization.data(fromPropertyList: values, format: .binary, options: 0)
             try data.write(to: URL(fileURLWithPath: prefs), options: .atomic)
             log("PosterBoard refresh prefs updated: \(prefs)")
@@ -298,6 +337,7 @@ final class Installer {
             return 0
         }
         log("движок очистки: \(engine.title)")
+        defer { releaseRetainedGrants() }
         let foundLiveStore = selectPosterBoardStoreRoot(engine: engine)
         defer { restorePosterboardStoreRoot() }
         if !foundLiveStore && requiresLiveStoreDiscovery {
@@ -343,6 +383,7 @@ final class Installer {
             throw InstallError.failed("Очистка обоев PosterBoard доступна только на iOS 16 и новее.")
         }
         log("движок полной очистки: \(engine.title)")
+        defer { releaseRetainedGrants() }
         let foundLiveStore = selectPosterBoardStoreRoot(engine: engine)
         defer { restorePosterboardStoreRoot() }
         if !foundLiveStore && requiresLiveStoreDiscovery {
@@ -447,7 +488,13 @@ final class Installer {
     @discardableResult
     private func selectPosterBoardStoreRoot(engine: InstallEngine) -> Bool {
         log("выбран движок \(engine.title): поиск активного хранилища PosterBoard через Hotd0g")
-        if selectHotd0gLiveStoreRoot() { return true }
+        if let preferred = Hotd0gRouteMemory.wallpaperRoute, preferred == "bookmark" || preferred == "library" {
+            if selectFallbackLiveStoreRoot(preferredRoute: preferred) { return true }
+        }
+        if selectHotd0gLiveStoreRoot() {
+            Hotd0gRouteMemory.rememberWallpaper("inode")
+            return true
+        }
         if selectFallbackLiveStoreRoot() { return true }
         Posterboard.selectStoreRoot(Posterboard.storeRoot)
         if requiresLiveStoreDiscovery {
@@ -460,7 +507,7 @@ final class Installer {
 
     /// Hidden secondary discovery for wallpapers: if the primary inode route fails,
     /// try direct bookmarks and the Library route before giving up.
-    private func selectFallbackLiveStoreRoot() -> Bool {
+    private func selectFallbackLiveStoreRoot(preferredRoute: String? = nil) -> Bool {
         guard Engine.connected || Engine.connect().ok else {
             log("Hotd0g fallback: системный канал недоступен")
             return false
@@ -472,10 +519,14 @@ final class Installer {
         let knownProviders = Set(Posterboard.providers.map { $0.id })
 
         for candidate in candidates.prefix(500) {
-            let attempts: [(String, () -> GrantOutcome)] = [
+            var attempts: [(String, () -> GrantOutcome)] = [
                 ("bookmark", { Engine.grant(path: candidate) }),
                 ("library", { Engine.grantLibraryRoute(path: candidate) })
             ]
+            if let preferredRoute, let index = attempts.firstIndex(where: { $0.0 == preferredRoute }), index > 0 {
+                let preferred = attempts.remove(at: index)
+                attempts.insert(preferred, at: 0)
+            }
             for (name, makeGrant) in attempts {
                 let grant = makeGrant()
                 guard grant.ok else {
@@ -501,15 +552,18 @@ final class Installer {
                     { Engine.grantByInode(path: container) }
                 ]
                 var accessibleContainer: String?
-                for (index, makeContainerGrant) in containerAttempts.enumerated() {
+                for (_, makeContainerGrant) in containerAttempts.enumerated() {
                     let containerGrant = makeContainerGrant()
                     if containerGrant.ok {
+                        retainGrant(containerGrant.handle)
                         accessibleContainer = containerGrant.resolvedPath.isEmpty ? container : containerGrant.resolvedPath
                         break
                     }
-                    if index < containerAttempts.count - 1 { Engine.releaseGrant(handle: containerGrant.handle) }
+                    Engine.releaseGrant(handle: containerGrant.handle)
                 }
+                retainGrant(grant.handle)
                 Posterboard.selectStoreRoot(store, containerAccessRoot: accessibleContainer)
+                Hotd0gRouteMemory.rememberWallpaper(name)
                 log("Hotd0g fallback (\(name)): найдено активное хранилище PosterBoard \(store), структура \(version)")
                 return true
             }
@@ -558,19 +612,38 @@ final class Installer {
         let marker = "/Library/Application Support/PRBPosterExtensionDataStore"
         for candidate in candidates.prefix(500) {
             let grant = Engine.grantByInode(path: candidate)
-            guard grant.ok else { continue }
+            guard grant.ok else {
+                Engine.releaseGrant(handle: grant.handle)
+                continue
+            }
             let store = grant.resolvedPath.isEmpty ? candidate : grant.resolvedPath
             let versions = Engine.entries(at: store).filter { !$0.isEmpty && $0.allSatisfy(\.isNumber) }
-            guard let version = versions.max(by: { (Int($0) ?? 0) < (Int($1) ?? 0) }) else { continue }
+            guard let version = versions.max(by: { (Int($0) ?? 0) < (Int($1) ?? 0) }) else {
+                Engine.releaseGrant(handle: grant.handle)
+                continue
+            }
             let providers = Engine.entries(at: "\(store)/\(version)/Extensions")
-            guard providers.contains(Posterboard.providers[0].id) else { continue }
+            let knownProviders = Set(Posterboard.providers.map { $0.id })
+            guard providers.contains(where: { knownProviders.contains($0) }) else {
+                Engine.releaseGrant(handle: grant.handle)
+                continue
+            }
 
-            guard let markerRange = candidate.range(of: marker) else { continue }
+            guard let markerRange = candidate.range(of: marker) else {
+                Engine.releaseGrant(handle: grant.handle)
+                continue
+            }
             let container = String(candidate[..<markerRange.lowerBound])
             let containerGrant = Engine.grantByInode(path: container)
             let accessibleContainer = containerGrant.ok
                 ? (containerGrant.resolvedPath.isEmpty ? container : containerGrant.resolvedPath)
                 : nil
+            if containerGrant.ok {
+                retainGrant(containerGrant.handle)
+            } else {
+                Engine.releaseGrant(handle: containerGrant.handle)
+            }
+            retainGrant(grant.handle)
             Posterboard.selectStoreRoot(store, containerAccessRoot: accessibleContainer)
             log("Hotd0g: найдено активное хранилище PosterBoard \(store), структура \(version)")
             if accessibleContainer == nil {
@@ -610,7 +683,7 @@ final class Installer {
             guard fm.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue else { continue }
             let name = url.lastPathComponent.lowercased()
             if name == "container" {
-                found[url.path] = url
+                if isDescriptorDirectory(url) { found[url.path] = url }
                 continue
             }
 
@@ -640,13 +713,26 @@ final class Installer {
 
     private func isDescriptorDirectory(_ url: URL) -> Bool {
         guard let children = try? fm.contentsOfDirectory(at: url,
-                                                         includingPropertiesForKeys: nil,
+                                                         includingPropertiesForKeys: [.isDirectoryKey],
                                                          options: [.skipsHiddenFiles]) else { return false }
-        return children.contains { child in
+        var hasProviderInfo = false
+        var hasMarker = false
+        var hasVersions = false
+        for child in children {
             let name = child.lastPathComponent.lowercased()
-            return name == "providerinfo.plist"
-                || (name.contains("descriptor") && name.hasSuffix("identifier"))
+            if name == "providerinfo.plist" {
+                hasProviderInfo = true
+            } else if name.contains("descriptor") && name.hasSuffix("identifier") {
+                hasMarker = true
+            } else if name == "versions" {
+                var isDir: ObjCBool = false
+                if fm.fileExists(atPath: child.path, isDirectory: &isDir), isDir.boolValue {
+                    hasVersions = true
+                }
+            }
         }
+        // Provider roots also contain ProviderInfo.plist, but never a versions/ directory.
+        return hasVersions && (hasProviderInfo || hasMarker)
     }
 
     private func archivePreview(_ root: URL) -> [String] {
@@ -714,6 +800,15 @@ final class Installer {
     }
 
     private func rewriteDescriptorIdentity(at root: URL, wallpaperID: Int) throws {
+        // Descriptors bundled with suggestion metadata already contain paired
+        // descriptor/wallpaper identifiers. Rewriting only one side breaks PosterBoard's
+        // suggestion lookup, so leave those packs untouched.
+        let suggestionMetadata = root.appendingPathComponent("com.apple.posterkit.provider.identifierURL.suggestionMetadata.plist")
+        if fm.fileExists(atPath: suggestionMetadata.path) {
+            log("дескриптор с suggestionMetadata: идентификаторы оставлены исходными")
+            try ensureDescriptorIdentifier(at: root)
+            return
+        }
         guard let enumerator = fm.enumerator(at: root, includingPropertiesForKeys: nil) else {
             throw InstallError.failed("не удалось прочитать файлы дескриптора \(root.lastPathComponent)")
         }
@@ -721,6 +816,10 @@ final class Installer {
         for case let file as URL in enumerator {
             let name = file.lastPathComponent
             if name == "com.apple.posterkit.provider.descriptor.identifier" {
+                // Only pure integer identifiers are randomizable. Mercury/Unity style
+                // symbolic identifiers (for example "v6x.colorA") must stay untouched.
+                guard let content = try? String(contentsOf: file, encoding: .utf8),
+                      Int(content.trimmingCharacters(in: .whitespacesAndNewlines)) != nil else { continue }
                 try Data(String(wallpaperID).utf8).write(to: file, options: .atomic)
                 updated += 1
                 continue
@@ -731,15 +830,61 @@ final class Installer {
             guard var plist = try PropertyListSerialization.propertyList(from: data, options: [], format: &format) as? [String: Any] else {
                 throw InstallError.failed("неверный plist метаданных: \(name)")
             }
-            plist[name.hasSuffix("Wallpaper.plist") ? "identifier" : "wallpaperRepresentingIdentifier"] = wallpaperID
+            if name.hasSuffix("Wallpaper.plist") {
+                plist["identifier"] = wallpaperID
+            } else {
+                guard plist["wallpaperRepresentingIdentifier"] != nil else { continue }
+                plist["wallpaperRepresentingIdentifier"] = wallpaperID
+            }
             let patched = try PropertyListSerialization.data(fromPropertyList: plist, format: format, options: 0)
             try patched.write(to: file, options: .atomic)
             updated += 1
         }
-        guard updated > 0 else {
-            throw InstallError.failed("в дескрипторе нет файлов идентификатора PosterBoard")
+        if updated == 0 {
+            log("идентификаторы дескриптора оставлены исходными (строковый или готовый набор)")
+        } else {
+            log("идентификатор дескриптора согласован: \(wallpaperID), файлов метаданных: \(updated)")
         }
-        log("идентификатор дескриптора согласован: \(wallpaperID), файлов метаданных: \(updated)")
+        try ensureDescriptorIdentifier(at: root)
+    }
+
+    /// Legacy packs may omit provider.descriptor.identifier while still carrying the
+    /// wallpaper identifier in userInfo or Wallpaper.plist. Restore the marker so
+    /// PosterBoard accepts the copied descriptor without touching its identity.
+    private func ensureDescriptorIdentifier(at root: URL) throws {
+        let marker = root.appendingPathComponent("com.apple.posterkit.provider.descriptor.identifier")
+        var isDir: ObjCBool = false
+        if fm.fileExists(atPath: marker.path, isDirectory: &isDir) { return }
+        func scalarValue(_ raw: Any?) -> String? {
+            if let number = raw as? NSNumber { return number.stringValue }
+            if let text = raw as? String {
+                let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                return trimmed.isEmpty ? nil : trimmed
+            }
+            return nil
+        }
+        func plistValue(at file: URL, key: String) -> String? {
+            guard let data = try? Data(contentsOf: file) else { return nil }
+            var format = PropertyListSerialization.PropertyListFormat.xml
+            guard let object = try? PropertyListSerialization.propertyList(from: data, options: [], format: &format),
+                  let plist = object as? [String: Any] else { return nil }
+            return scalarValue(plist[key])
+        }
+        guard let enumerator = fm.enumerator(at: root, includingPropertiesForKeys: nil) else { return }
+        var userInfoID: String?
+        var wallpaperID: String?
+        for case let file as URL in enumerator {
+            let name = file.lastPathComponent
+            if name == "com.apple.posterkit.provider.contents.userInfo", userInfoID == nil {
+                userInfoID = plistValue(at: file, key: "wallpaperRepresentingIdentifier")
+            } else if name.hasSuffix("Wallpaper.plist"), wallpaperID == nil {
+                wallpaperID = plistValue(at: file, key: "identifier")
+            }
+            if userInfoID != nil && wallpaperID != nil { break }
+        }
+        guard let identifier = userInfoID ?? wallpaperID else { return }
+        try Data(identifier.utf8).write(to: marker, options: .atomic)
+        log("добавлен недостающий provider.descriptor.identifier: \(identifier)")
     }
 
     private func ensureDirectory(_ path: String) throws {

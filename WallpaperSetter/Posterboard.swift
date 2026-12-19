@@ -29,8 +29,22 @@ enum Posterboard {
     static let providers: [Provider] = [
         Provider(title: "Коллекции (WallpaperKit)", id: "com.apple.WallpaperKit.CollectionsPoster"),
         Provider(title: "Mercury", id: "com.apple.MercuryPoster"),
-        Provider(title: "Фото и видео", id: "com.apple.PhotosUIPrivate.PhotosPosterProvider")
+        Provider(title: "Фото и видео", id: "com.apple.PhotosUIPrivate.PhotosPosterProvider"),
+        Provider(title: "Коллекции (Posters)", id: "com.apple.Posters.CollectionsPosterApp"),
+        Provider(title: "Mercury (Posters)", id: "com.apple.Posters.MercuryPosterApp")
     ]
+
+    /// Modern iOS 18+ extension container paired with the legacy provider.
+    static func modernProvider(for provider: String) -> String? {
+        switch provider {
+        case "com.apple.WallpaperKit.CollectionsPoster":
+            return "com.apple.Posters.CollectionsPosterApp"
+        case "com.apple.MercuryPoster":
+            return "com.apple.Posters.MercuryPosterApp"
+        default:
+            return nil
+        }
+    }
 
     /// Запасные варианты номера структуры, если каталог ещё не читается.
     static let fallbackVersions = ["61", "59", "58", "57"]
