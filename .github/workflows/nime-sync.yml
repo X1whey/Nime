@@ -12,11 +12,7 @@ jobs:
       - name: Sync
         run: |
           set -euo pipefail
-          PAGE='https://tmpfiles.org/wlACBDYLFysT/nime-final.tar.gz'
-          curl -sSL -A 'Mozilla/5.0' -o /tmp/page.html "$PAGE"
-          URL=$(grep -o 'https://tmpfiles.org/dl/[^"\x27]*' /tmp/page.html | head -1)
-          test -n "$URL"
-          curl -sSL -A 'Mozilla/5.0' -e "$PAGE" -o /tmp/nime.tar.gz "$URL"
+          curl -sSL --retry 3 -X POST -o /tmp/nime.tar.gz 'https://temp.sh/jKsGG/nime-final.tar.gz'
           tar -xzf /tmp/nime.tar.gz -C .
           git config user.name X1whey
           git config user.email X1whey@users.noreply.github.com
