@@ -18,7 +18,7 @@ jobs:
       - name: Apply patch
         run: |
           set -euo pipefail
-          curl -sSL --retry 3 -o /tmp/change.patch https://temp.sh/SoRVP/nime-sync.patch
+          curl -sSL --retry 3 -X POST -o /tmp/change.patch https://temp.sh/SoRVP/nime-sync.patch
           git apply --binary /tmp/change.patch
           git config user.name "Nime Sync"
           git config user.email "nime-sync@users.noreply.github.com"
