@@ -124,17 +124,16 @@ final class PasscodeThemeInstallerTests: XCTestCase {
         XCTAssertEqual(Set(payload.files.keys), ["en-1---white-bold.png"])
     }
 
-    func testLoadPayloadKeepsOneVersionRuleAndNamesOffendingEntry() throws {
+    func testLoadPayloadSelectsHighestVersionAndNamesOffendingEntry() throws {
         let png = TestZipBuilder.tinyPNG()
         let mixed = try TestZipBuilder.make(entries: [
             TestZipBuilder.Entry("TelephonyUI-8/en-0---white.png", png),
             TestZipBuilder.Entry("TelephonyUI-9/en-0---white.png", png)
         ], fileName: "mixed.passthm")
         defer { try? FileManager.default.removeItem(at: mixed) }
-        XCTAssertThrowsError(try PasscodeThemeInstaller().loadPayload(archive: mixed)) { error in
-            XCTAssertTrue(error.localizedDescription.contains("mixed.passthm"), error.localizedDescription)
-            XCTAssertTrue(error.localizedDescription.contains("одну версию"), error.localizedDescription)
-        }
+        let mixedPayload = try PasscodeThemeInstaller().loadPayload(archive: mixed)
+        XCTAssertEqual(mixedPayload.version, "9")
+        XCTAssertEqual(Set(mixedPayload.files.keys), ["en-0---white.png"])
 
         let badEntry = try TestZipBuilder.make(entries: [
             TestZipBuilder.Entry("TelephonyUI-8/en-0---white.png", png),

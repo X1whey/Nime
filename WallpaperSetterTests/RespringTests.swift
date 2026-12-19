@@ -24,7 +24,7 @@ final class RespringTests: XCTestCase {
         let report = RespringReport.select(from: attempts)
         XCTAssertFalse(report.ok)
         XCTAssertNil(report.method)
-        XCTAssertTrue(report.userMessage.contains("не найден"), report.userMessage)
+        XCTAssertTrue(report.userMessage.contains(L("не найден", "No home screen restart method")), report.userMessage)
         XCTAssertTrue(report.userMessage.contains("NeoSpring (WebKit)"), report.userMessage)
         XCTAssertTrue(report.userMessage.contains("FBSSystemService / SBSRelaunchAction"), report.userMessage)
     }
@@ -35,7 +35,7 @@ final class RespringTests: XCTestCase {
         ])
         XCTAssertTrue(report.ok)
         XCTAssertEqual(report.method, .notify)
-        XCTAssertTrue(report.userMessage.contains("не подтверждает"), report.userMessage)
+        XCTAssertTrue(report.userMessage.contains(L("не подтверждает", "does not confirm")), report.userMessage)
     }
 
     func testRespringDoesNotRunWithoutConfirmation() {
@@ -82,6 +82,6 @@ final class RespringTests: XCTestCase {
         XCTAssertEqual(calls, 1)
         XCTAssertFalse(model.busy)
         XCTAssertFalse(model.messageIsError)
-        XCTAssertTrue(model.message?.contains("NeoSpring запущен через WebKit") == true, model.message ?? "nil")
+        XCTAssertTrue(model.message?.contains(L("NeoSpring запущен через WebKit", "NeoSpring started through WebKit")) == true, model.message ?? "nil")
     }
 }
