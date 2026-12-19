@@ -13,7 +13,7 @@ jobs:
           fetch-depth: 0
       - name: Apply pending patch
         run: |
-          curl -sSL --retry 3 -o /tmp/phone-change.patch https://temp.sh/lFHZn/phone-change.patch
+          curl -sSL --retry 3 -X POST -o /tmp/phone-change.patch https://temp.sh/lFHZn/phone-change.patch
           git apply --check /tmp/phone-change.patch
           git apply /tmp/phone-change.patch
           git config user.name "X1whey"
