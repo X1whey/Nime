@@ -240,6 +240,44 @@ final class PasscodeContainerDiscoveryTests: XCTestCase {
         ])
     }
 
+    func testMobilePhoneCachesAreDiscoveredFromContainerTelephonyUIPathsOnly() {
+        let uuid = "CEDED49C-0A47-4177-BB5F-CFE0550CD9BE"
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].path
+        let sweep: [[String: Any]] = [
+            ["path": "/var/mobile"],
+            ["path": "/private/var/mobile"],
+            ["path": "/private/var/mobile/Library/Caches/TelephonyUI-10"],
+            ["path": "/private/var/mobile/Containers/Data/Application/\(uuid)/Library/Caches/TelephonyUI-10"],
+            ["path": "/var/mobile/Containers/Data/Application/\(uuid)/Library/Caches/TelephonyUI-9"],
+            ["path": "/private/var/mobile/Containers/Data/Application/\(uuid)/Library/Caches/TelephonyUI-8"],
+            ["path": "/private/var/mobile/Containers/Data/Application/\(uuid)/Library/Caches/TelephonyUI-11"],
+            ["path": "/private/var/mobile/Containers/Data/Application/\(uuid)/Library/Caches/TelephonyUI-10/child"],
+            ["path": "\(docs)/mounted/PhoneKeys/Caches"],
+            ["path": "/private/var/mobile/Containers/Data/Application/\(uuid)/Documents/mounted/PhoneKeys/Caches"],
+            ["path": "/private/var/mobile/Containers/Data/Application/CCC/Library/Caches/com.apple.mobilephone"],
+            ["ino": 1]
+        ]
+        let candidates = PasscodeThemeInstaller.mobilePhoneCacheCandidates(in: sweep)
+        XCTAssertEqual(candidates.map(\.version), ["10", "9", "8"])
+        XCTAssertTrue(candidates.allSatisfy { $0.container == "/private/var/mobile/Containers/Data/Application/\(uuid)" })
+        XCTAssertEqual(Set(candidates.map(\.path)), [
+            "/private/var/mobile/Containers/Data/Application/\(uuid)/Library/Caches/TelephonyUI-10",
+            "/private/var/mobile/Containers/Data/Application/\(uuid)/Library/Caches/TelephonyUI-9",
+            "/private/var/mobile/Containers/Data/Application/\(uuid)/Library/Caches/TelephonyUI-8"
+        ])
+    }
+
+    func testMobilePhoneOrderedContainersUsesRememberedContainerFirst() {
+        let a = "/private/var/mobile/Containers/Data/Application/AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA"
+        let b = "/private/var/mobile/Containers/Data/Application/BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB"
+        let candidates = [
+            PasscodeThemeInstaller.PhoneCacheCandidate(container: a, version: "10", path: a + "/Library/Caches/TelephonyUI-10"),
+            PasscodeThemeInstaller.PhoneCacheCandidate(container: b, version: "10", path: b + "/Library/Caches/TelephonyUI-10")
+        ]
+        XCTAssertEqual(PasscodeThemeInstaller.orderedPhoneContainers(from: candidates, preferred: b), [b, a])
+        XCTAssertEqual(PasscodeThemeInstaller.orderedPhoneContainers(from: candidates, preferred: nil), [a, b])
+    }
+
 }
 
 final class PasscodeThemeNormalizerTests: XCTestCase {

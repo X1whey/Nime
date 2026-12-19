@@ -48,7 +48,7 @@ final class PasscodeThemeInstaller {
             case .noKeyFiles: return "В кэше не найдено клавиш код-пароля для сброса. Открой системный экран код-пароля и проверь доступ Hotd0g."
             case .accessDenied(let detail): return "Hotd0g не подтвердил доступ к кэшу код-пароля: \(detail)"
             case .phoneContainerNotFound: return "Не найден контейнер MobilePhone приложения «Телефон». Открой «Телефон» и повтори."
-            case .phoneAccessDenied(let detail): return "Hotd0g не подтвердил доступ к кэшу Телефона TelephonyUI-10: \(detail)"
+            case .phoneAccessDenied(let detail): return "Hotd0g не подтвердил доступ к кэшу Телефона TelephonyUI: \(detail)"
             case .noBackup: return "В NIME нет сохранённой копии оригинальных клавиш код-пароля для восстановления."
             case .failed(let detail): return detail
             }
@@ -318,7 +318,7 @@ final class PasscodeThemeInstaller {
     // MARK: - Phone app (MobilePhone container) keyboard
 
     private static let phoneVersion = "10"
-    private static let phoneCacheFolderName = "TelephonyUI-10"
+    private static let phoneSupportedVersions = ["10", "9", "8"]
 
     /// Applies the editor theme only to the Phone app cache:
     /// <com.apple.mobilephone data container>/Library/Caches/TelephonyUI-10.
@@ -334,18 +334,36 @@ final class PasscodeThemeInstaller {
     }
 
     func applyToPhone(payload: ThemePayload) throws -> Report {
-        Engine.diagnostic("phone operation=apply stage=payload-verified variant=\(Self.phoneCacheFolderName) files=\(payload.files.count)")
+        Engine.diagnostic("phone operation=apply stage=payload-verified versions=\(Self.phoneSupportedVersions.joined(separator: ",")) files=\(payload.files.count)")
         if !Engine.connected { _ = Engine.connect() }
-        let (cache, grant) = try accessiblePhoneCache()
-        defer { Engine.releaseGrant(handle: grant.handle) }
+        let caches = try accessiblePhoneCaches()
+        defer { for item in caches { Engine.releaseGrant(handle: item.grant.handle) } }
 
+        var installedTotal = 0
+        var skippedTotal = 0
+        var appliedVersions: [String] = []
+        for item in caches {
+            let counts = try applyPhonePayload(payload, to: item.cache, version: item.version)
+            installedTotal += counts.installed
+            skippedTotal += counts.skipped
+            appliedVersions.append(item.version)
+        }
+
+        Engine.diagnostic("phone operation=apply stage=verified versions=\(appliedVersions.joined(separator: ",")) files=\(installedTotal) skipped=\(skippedTotal) result=all-content-match")
+        return Report(variant: "MobilePhone/TelephonyUI-\(appliedVersions.joined(separator: "+"))",
+                      installedFiles: installedTotal,
+                      skippedFiles: skippedTotal,
+                      detail: L("Доступ и запись проверены; оригиналы Телефона сохранены в NIME для восстановления.", "Access and writes are verified; Phone originals are saved in NIME for restoration."))
+    }
+
+    private func applyPhonePayload(_ payload: ThemePayload, to cache: URL, version: String) throws -> (installed: Int, skipped: Int) {
         var directoryStat = stat()
         guard lstat(cache.path, &directoryStat) == 0, (directoryStat.st_mode & S_IFMT) == S_IFDIR,
               fileManager.isWritableFile(atPath: cache.path) else {
-            throw ThemeError.phoneAccessDenied("каталог \(Self.phoneCacheFolderName) не подтвердил право записи")
+            throw ThemeError.phoneAccessDenied("каталог TelephonyUI-\(version) не подтвердил право записи")
         }
 
-        let backupRoot = phoneBackupDirectory()
+        let backupRoot = phoneBackupDirectory(for: version)
         try fileManager.createDirectory(at: backupRoot, withIntermediateDirectories: true)
         let manifestURL = backupRoot.appendingPathComponent("manifest.json")
         var manifest = BackupManifest(touchedNames: [], originalNames: [])
@@ -353,14 +371,14 @@ final class PasscodeThemeInstaller {
             guard let stored = try? readRegularFileIfPresent(at: manifestURL),
                   let decoded = try? JSONDecoder().decode(BackupManifest.self, from: stored),
                   Self.isValidManifest(decoded) else {
-                throw ThemeError.failed("не удалось проверить сохранённый manifest резервной копии Телефона; установка остановлена без изменения системных файлов")
+                throw ThemeError.failed("не удалось проверить сохранённый manifest резервной копии Телефона TelephonyUI-\(version); установка остановлена без изменения системных файлов")
             }
             manifest = decoded
         }
 
         let allTargets = payload.files
         let cacheEntries = Set(Engine.entries(at: cache.path))
-        Engine.diagnostic("phone operation=apply stage=cache-files entries=\(cacheEntries.count) names=\(cacheEntries.sorted().joined(separator: ","))")
+        Engine.diagnostic("phone operation=apply stage=cache-files version=TelephonyUI-\(version) entries=\(cacheEntries.count) names=\(cacheEntries.sorted().joined(separator: ","))")
         var targets: [String: Data] = [:]
         var themeDigits: [String: Data] = [:]
         var themeMasks: [String: Data] = [:]
@@ -385,17 +403,17 @@ final class PasscodeThemeInstaller {
             guard Self.isSafeTargetName(cacheName),
                   let digit = Self.passcodeDigit(forArchiveImage: cacheName),
                   let data = Self.isMaskKeyImage(cacheName) ? themeMasks[digit] : themeDigits[digit] else {
-                Engine.diagnostic("phone operation=apply stage=skip-missing file=\(cacheName)")
+                Engine.diagnostic("phone operation=apply stage=skip-missing version=TelephonyUI-\(version) file=\(cacheName)")
                 continue
             }
             targets[cacheName] = data
             if let matchedName = allTargets.keys.sorted().first(where: { Self.passcodeDigit(forArchiveImage: $0) == digit && allTargets[$0] == data }) {
                 usedThemeNames.insert(matchedName)
             }
-            Engine.diagnostic("phone operation=apply stage=digit-map themeDigit=\(digit) cacheFile=\(cacheName)")
+            Engine.diagnostic("phone operation=apply stage=digit-map version=TelephonyUI-\(version) themeDigit=\(digit) cacheFile=\(cacheName)")
         }
         guard !targets.isEmpty else {
-            throw ThemeError.failed("в кэше Телефона \(Self.phoneCacheFolderName) нет ни одного файла из темы (в кэше: \(cacheEntries.sorted().joined(separator: ", ")))")
+            throw ThemeError.failed("в кэше Телефона TelephonyUI-\(version) нет ни одного файла из темы (в кэше: \(cacheEntries.sorted().joined(separator: ", ")))")
         }
         let newNames = Set(targets.keys)
         let previouslyTouched = Set(manifest.touchedNames)
@@ -410,7 +428,7 @@ final class PasscodeThemeInstaller {
             let url = cache.appendingPathComponent(name, isDirectory: false)
             let existing = try readRegularFileIfPresent(at: url)
             if newNames.contains(name), existing == nil {
-                throw ThemeError.failed("целевая клавиша \(name) отсутствует в кэше Телефона; NIME не создаёт системные файлы")
+                throw ThemeError.failed("целевая клавиша \(name) отсутствует в кэше Телефона TelephonyUI-\(version); NIME не создаёт системные файлы")
             }
             preOperation[name] = existing
         }
@@ -439,10 +457,10 @@ final class PasscodeThemeInstaller {
                 let target = cache.appendingPathComponent(name, isDirectory: false)
                 try targets[name]!.write(to: target, options: .atomic)
                 guard try Data(contentsOf: target) == targets[name] else {
-                    Engine.diagnostic("phone operation=apply stage=write-verify file=\(name) result=mismatch")
+                    Engine.diagnostic("phone operation=apply stage=write-verify version=TelephonyUI-\(version) file=\(name) result=mismatch")
                     throw ThemeError.failed("проверка записи не прошла для \(name)")
                 }
-                Engine.diagnostic("phone operation=apply stage=write-verify file=\(name) bytes=\(targets[name]!.count) result=content-match")
+                Engine.diagnostic("phone operation=apply stage=write-verify version=TelephonyUI-\(version) file=\(name) bytes=\(targets[name]!.count) result=content-match")
             }
 
             manifest = BackupManifest(touchedNames: newNames.sorted(), originalNames: originalNames.sorted())
@@ -450,7 +468,7 @@ final class PasscodeThemeInstaller {
             try encoded.write(to: manifestURL, options: .atomic)
         } catch {
             var rollbackFailures: [String] = []
-            Engine.diagnostic("phone operation=apply stage=rollback-start files=\(affectedNames.count)")
+            Engine.diagnostic("phone operation=apply stage=rollback-start version=TelephonyUI-\(version) files=\(affectedNames.count)")
             for name in affectedNames {
                 let target = cache.appendingPathComponent(name, isDirectory: false)
                 do {
@@ -470,17 +488,14 @@ final class PasscodeThemeInstaller {
                     rollbackFailures.append(name)
                 }
             }
-            Engine.diagnostic("phone operation=apply stage=rollback-finish result=\(rollbackFailures.isEmpty ? "verified" : "failed") failedFiles=\(rollbackFailures.count)")
+            Engine.diagnostic("phone operation=apply stage=rollback-finish version=TelephonyUI-\(version) result=\(rollbackFailures.isEmpty ? "verified" : "failed") failedFiles=\(rollbackFailures.count)")
             if rollbackFailures.isEmpty { throw error }
             throw ThemeError.failed("\(error.localizedDescription). Откат не подтверждён для: \(rollbackFailures.joined(separator: ", ")). Сохранённые оригиналы не удалялись.")
         }
 
         let skippedThemeFiles = max(0, allTargets.count - usedThemeNames.count)
-        Engine.diagnostic("phone operation=apply stage=verified path=\(cache.path) files=\(targets.count) skipped=\(skippedThemeFiles) result=all-content-match")
-        return Report(variant: "MobilePhone/\(Self.phoneCacheFolderName)",
-                      installedFiles: targets.count,
-                      skippedFiles: skippedThemeFiles,
-                      detail: L("Доступ и запись проверены; оригиналы Телефона сохранены в NIME для восстановления.", "Access and writes are verified; Phone originals are saved in NIME for restoration."))
+        Engine.diagnostic("phone operation=apply stage=verified version=TelephonyUI-\(version) path=\(cache.path) files=\(targets.count) skipped=\(skippedThemeFiles) result=all-content-match")
+        return (targets.count, skippedThemeFiles)
     }
 
     /// Clears only existing passcode-key cache files so TelephonyUI can regenerate stock assets.
@@ -708,7 +723,7 @@ final class PasscodeThemeInstaller {
     static func keypadLabel(for digit: Int) -> String { passcodeKeyLetters(for: digit) }
     static func letters(for digit: Int) -> String { passcodeKeyLetters(for: digit) }
 
-    /// Container paths from an inode sweep that look like the MobilePhone app data container.
+    /// Legacy helper kept for model tests: sweep paths that explicitly mention MobilePhone.
     static func mobilePhoneContainerPaths(in sweep: [[String: Any]]) -> [String] {
         sweep.compactMap { $0["path"] as? String }
             .filter { path in
@@ -717,7 +732,7 @@ final class PasscodeThemeInstaller {
             }
     }
 
-    /// Derives the MobilePhone app data container root from sweep paths that mention it.
+    /// Legacy helper kept for model tests: derives the container root from MobilePhone-named paths.
     static func mobilePhoneDataContainers(in sweep: [[String: Any]]) -> [String] {
         var seen = Set<String>()
         var result: [String] = []
@@ -743,105 +758,226 @@ final class PasscodeThemeInstaller {
         return result
     }
 
-    private func accessiblePhoneCache() throws -> (URL, GrantOutcome) {
+    struct PhoneCacheCandidate: Equatable {
+        let container: String
+        let version: String
+        let path: String
+    }
+
+    private static func normalizedPhonePath(_ raw: String) -> String {
+        var value = URL(fileURLWithPath: raw).standardizedFileURL.path
+        if value.hasPrefix("/var/") { value = "/private" + value }
+        return value
+    }
+
+    /// Accepts only /private/var/mobile/Containers/Data/Application/<UUID>/Library/Caches/TelephonyUI-<8|9|10>.
+    private static func parsePhoneCachePath(_ raw: String) -> PhoneCacheCandidate? {
+        let path = normalizedPhonePath(raw)
+        let comps = path.split(separator: "/").map(String.init)
+        guard comps.count == 10,
+              comps[0] == "private", comps[1] == "var", comps[2] == "mobile",
+              comps[3] == "Containers", comps[4] == "Data", comps[5] == "Application",
+              comps[6].range(of: "^[0-9A-Fa-f-]{8,}$", options: .regularExpression) != nil,
+              comps[7] == "Library", comps[8] == "Caches",
+              comps[9].hasPrefix("TelephonyUI-") else { return nil }
+        let version = String(comps[9].dropFirst("TelephonyUI-".count))
+        guard phoneSupportedVersions.contains(version) else { return nil }
+        let container = "/" + comps[0...6].joined(separator: "/")
+        return PhoneCacheCandidate(container: container, version: version, path: path)
+    }
+
+    /// Phone caches discovered from the inode sweep. Garbage roots and paths inside NIME are rejected.
+    static func mobilePhoneCacheCandidates(in sweep: [[String: Any]], excludedRoots: [String] = []) -> [PhoneCacheCandidate] {
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?.path ?? ""
+        let ownContainer = (docs as NSString).deletingLastPathComponent
+        let exclusions = ([docs, ownContainer] + excludedRoots)
+            .filter { !$0.isEmpty }
+            .map { normalizedPhonePath($0) }
+        var seen = Set<String>()
+        var result: [PhoneCacheCandidate] = []
+        for raw in sweep.compactMap({ $0["path"] as? String }) {
+            guard let candidate = parsePhoneCachePath(raw) else { continue }
+            if exclusions.contains(where: { candidate.path == $0 || candidate.path.hasPrefix($0 + "/") }) { continue }
+            if seen.insert(candidate.path).inserted { result.append(candidate) }
+        }
+        return result
+    }
+
+    static func orderedPhoneContainers(from candidates: [PhoneCacheCandidate], preferred: String?) -> [String] {
+        var containers: [String] = []
+        for candidate in candidates where !containers.contains(candidate.container) {
+            containers.append(candidate.container)
+        }
+        guard let preferred, !preferred.isEmpty else { return containers }
+        let normalizedPreferred = normalizedPhonePath(preferred)
+        if let index = containers.firstIndex(where: { samePath($0, normalizedPreferred) }) {
+            let item = containers.remove(at: index)
+            containers.insert(item, at: 0)
+        }
+        return containers
+    }
+
+    private func accessiblePhoneCaches() throws -> [(version: String, cache: URL, grant: GrantOutcome)] {
         if !Engine.connected { _ = Engine.connect() }
         _ = Engine.prepareCarrier()
-        let containers = Self.mobilePhoneDataContainers(in: Engine.inodeSweep())
-        Engine.diagnostic("phone operation=access stage=containers found=\(containers.count)")
-        guard !containers.isEmpty else {
+        let sweep = Engine.inodeSweep()
+        let candidates = Self.mobilePhoneCacheCandidates(in: sweep)
+        let containers = Self.orderedPhoneContainers(from: candidates, preferred: Hotd0gRouteMemory.phoneContainer)
+        let found = candidates.map { "\(URL(fileURLWithPath: $0.container).lastPathComponent)/TelephonyUI-\($0.version)" }.joined(separator: ",")
+        Engine.diagnostic("phone operation=access stage=discovery candidates=\(candidates.count) containers=\(containers.count) found=\(found) preferredContainer=\(Hotd0gRouteMemory.phoneContainer ?? "none")")
+        guard !candidates.isEmpty else {
             Engine.diagnostic("phone operation=access stage=result no-mobilephone-container")
             throw ThemeError.phoneContainerNotFound
         }
 
-        var lastError = "Hotd0g не дал доступа к кэшу Телефона \(Self.phoneCacheFolderName)"
+        let routeNames = [
+            "photos-container-5dot", "photos-container-4dot", "photos-container-6dot",
+            "fid-direct", "fid-caches", "fid-container",
+            "bookmark-direct", "library-route", "symlink-bookmark"
+        ]
+        var lastError = "Hotd0g не дал доступа к кэшам Телефона"
         var attempts = 0
-        for containerPath in containers {
-            let container = URL(fileURLWithPath: containerPath, isDirectory: true)
-            let caches = container.appendingPathComponent("Library/Caches", isDirectory: true)
-            let candidate = caches.appendingPathComponent(Self.phoneCacheFolderName, isDirectory: true)
-            var selectedGrant: GrantOutcome?
+        var results: [(version: String, cache: URL, grant: GrantOutcome)] = []
 
-            func attempt(_ name: String, grant: GrantOutcome, inspection: DirectoryInspection, requiredResolvedPath: String? = nil) -> Bool {
-                var granted = grant.ok && inspection.exists && inspection.isDirectory && inspection.readable && inspection.writable
-                if granted, let required = requiredResolvedPath {
-                    granted = Self.samePath(grant.resolvedPath, required)
+        for version in Self.phoneSupportedVersions {
+            var selectedForVersion: (version: String, cache: URL, grant: GrantOutcome)?
+            for containerPath in containers {
+                guard let parsed = candidates.first(where: { $0.container == containerPath && $0.version == version }) else { continue }
+                let container = URL(fileURLWithPath: containerPath, isDirectory: true)
+                let caches = container.appendingPathComponent("Library/Caches", isDirectory: true)
+                let candidate = URL(fileURLWithPath: parsed.path, isDirectory: true)
+                let uuid = container.lastPathComponent
+                var selectedRoute: String?
+                var selectedGrant: GrantOutcome?
+
+                func attempt(_ name: String, grant: GrantOutcome, inspection: DirectoryInspection, requiredResolvedPath: String? = nil) -> Bool {
+                    var granted = grant.ok && inspection.exists && inspection.isDirectory && inspection.readable && inspection.writable
+                    if granted, let required = requiredResolvedPath {
+                        granted = Self.samePath(grant.resolvedPath, required)
+                    }
+                    attempts += 1
+                    Engine.diagnostic("phone operation=access stage=variant-\(name) route=\(name) version=TelephonyUI-\(version) container=\(container.path) resolved=\(grant.resolvedPath) tokenClass=\(grant.tokenClass) writable=\(inspection.writable) entries=\(inspection.entryCount) errno=\(inspection.listErrno)/\(inspection.statusErrno) granted=\(granted)")
+                    if granted, selectedGrant == nil {
+                        selectedGrant = grant
+                        selectedRoute = name
+                        return true
+                    }
+                    if !granted {
+                        lastError = "Hotd0g \(name) не дал доступа к \(candidate.path) (TelephonyUI-\(version)): stage=\(grant.stage), detail=\(grant.detail), resolved=\(grant.resolvedPath), listErrno=\(inspection.listErrno), statusErrno=\(inspection.statusErrno)"
+                    }
+                    return false
                 }
-                attempts += 1
-                Engine.diagnostic("phone operation=access stage=variant-\(name) container=\(container.path) resolved=\(grant.resolvedPath) tokenClass=\(grant.tokenClass) writable=\(inspection.writable) entries=\(inspection.entryCount) errno=\(inspection.listErrno)/\(inspection.statusErrno) granted=\(granted)")
-                if granted, selectedGrant == nil {
-                    selectedGrant = grant
-                    return true
+
+                for routeName in Hotd0gRouteMemory.ordered(routeNames, preferred: Hotd0gRouteMemory.phoneRoute) {
+                    if selectedGrant != nil { break }
+                    let grant: GrantOutcome
+                    var requiredResolvedPath: String? = nil
+                    switch routeName {
+                    case "photos-container-5dot", "photos-container-4dot", "photos-container-6dot":
+                        let dots = routeName == "photos-container-5dot" ? 5 : (routeName == "photos-container-4dot" ? 4 : 6)
+                        let item = String(repeating: "../", count: dots)
+                            + "Containers/Data/Application/\(uuid)/Library/Caches/TelephonyUI-\(version)"
+                        grant = Engine.grantPhotosTraversal(item: item, expectedPath: candidate.path)
+                        requiredResolvedPath = candidate.path
+                    case "fid-direct":
+                        grant = Engine.grantByInode(path: candidate.path)
+                    case "fid-caches":
+                        grant = Engine.grantByInode(path: caches.path)
+                    case "fid-container":
+                        grant = Engine.grantByInode(path: container.path)
+                    case "bookmark-direct":
+                        grant = Engine.grant(path: candidate.path)
+                    case "library-route":
+                        grant = Engine.grantLibraryRoute(path: candidate.path)
+                    case "symlink-bookmark":
+                        let docs = fileManager.urls(for: .documentDirectory, in: .userDomainMask)[0]
+                        let linkDir = docs.appendingPathComponent("mounted/PhoneKeys", isDirectory: true)
+                        try? fileManager.createDirectory(at: linkDir, withIntermediateDirectories: true)
+                        let link = linkDir.appendingPathComponent("Caches")
+                        try? fileManager.removeItem(at: link)
+                        try? fileManager.createSymbolicLink(at: link, withDestinationURL: candidate)
+                        grant = Engine.grant(path: link.path)
+                        requiredResolvedPath = candidate.path
+                    default:
+                        continue
+                    }
+                    let inspection = Engine.inspectDirectory(at: candidate.path)
+                    if attempt(routeName, grant: grant, inspection: inspection, requiredResolvedPath: requiredResolvedPath) {
+                        selectedGrant = grant
+                    } else {
+                        Engine.releaseGrant(handle: grant.handle)
+                    }
                 }
-                if !granted {
-                    lastError = "Hotd0g \(name) не дал доступа к \(candidate.path): stage=\(grant.stage), detail=\(grant.detail), resolved=\(grant.resolvedPath), listErrno=\(inspection.listErrno), statusErrno=\(inspection.statusErrno)"
+
+                if let grant = selectedGrant, let route = selectedRoute {
+                    Engine.diagnostic("phone operation=access stage=variant-selection result=granted route=\(route) version=TelephonyUI-\(version) container=\(container.path) resolved=\(grant.resolvedPath) tokenClass=\(grant.tokenClass) attempts=\(attempts)")
+                    Hotd0gRouteMemory.rememberPhone(route: route, container: container.path)
+                    selectedForVersion = (version, candidate, grant)
+                    break
                 }
-                return false
+                Engine.diagnostic("phone operation=access stage=version-skip version=TelephonyUI-\(version) container=\(container.path) reason=no-route-gave-write-access")
             }
-
-            let routeNames = [
-                "fid-direct", "fid-caches", "fid-container",
-                "bookmark-direct", "mobile-documents-library-route", "symlink-bookmark"
-            ]
-            for routeName in routeNames {
-                if selectedGrant != nil { break }
-                let grant: GrantOutcome
-                var requiredResolvedPath: String? = nil
-                switch routeName {
-                case "fid-direct":
-                    grant = Engine.grantByInode(path: candidate.path)
-                case "fid-caches":
-                    grant = Engine.grantByInode(path: caches.path)
-                case "fid-container":
-                    grant = Engine.grantByInode(path: container.path)
-                case "bookmark-direct":
-                    grant = Engine.grant(path: candidate.path)
-                case "mobile-documents-library-route":
-                    grant = Engine.grantLibraryRoute(path: candidate.path)
-                case "symlink-bookmark":
-                    let docs = fileManager.urls(for: .documentDirectory, in: .userDomainMask)[0]
-                    let linkDir = docs.appendingPathComponent("mounted/PhoneKeys", isDirectory: true)
-                    try? fileManager.createDirectory(at: linkDir, withIntermediateDirectories: true)
-                    let link = linkDir.appendingPathComponent("Caches")
-                    try? fileManager.removeItem(at: link)
-                    try? fileManager.createSymbolicLink(at: link, withDestinationURL: candidate)
-                    grant = Engine.grant(path: link.path)
-                    requiredResolvedPath = candidate.path
-                default:
-                    continue
-                }
-                let inspection = Engine.inspectDirectory(at: candidate.path)
-                if attempt(routeName, grant: grant, inspection: inspection, requiredResolvedPath: requiredResolvedPath) {
-                    selectedGrant = grant
-                } else {
-                    Engine.releaseGrant(handle: grant.handle)
-                }
-            }
-
-            if let grant = selectedGrant {
-                Engine.diagnostic("phone operation=access stage=verified path=\(candidate.path) container=\(container.path) attempts=\(attempts)")
-                return (candidate, grant)
+            if let selectedForVersion {
+                results.append(selectedForVersion)
+            } else {
+                Engine.diagnostic("phone operation=access stage=version-result version=TelephonyUI-\(version) result=unavailable attempts=\(attempts)")
             }
         }
 
-        Engine.diagnostic("phone operation=access stage=result no-access attempts=\(attempts) last=\(lastError)")
-        throw ThemeError.phoneAccessDenied(lastError)
+        guard !results.isEmpty else {
+            Engine.diagnostic("phone operation=access stage=result no-access attempts=\(attempts) last=\(lastError)")
+            throw ThemeError.phoneAccessDenied(lastError)
+        }
+        return results
     }
 
     private func restorePhoneOriginals() throws -> Report? {
-        let backupRoot = phoneBackupDirectory()
-        let manifestURL = backupRoot.appendingPathComponent("manifest.json")
-        guard let data = try readRegularFileIfPresent(at: manifestURL) else { return nil }
-        guard let manifest = try? JSONDecoder().decode(BackupManifest.self, from: data),
-              Self.isValidManifest(manifest), !manifest.touchedNames.isEmpty else {
-            throw ThemeError.failed("резервная копия клавиш Телефона повреждена или небезопасна; восстановление остановлено")
+        var existing: [(version: String, backupRoot: URL, manifest: BackupManifest)] = []
+        for version in Self.phoneSupportedVersions {
+            let backupRoot = phoneBackupDirectory(for: version)
+            let manifestURL = backupRoot.appendingPathComponent("manifest.json")
+            guard let data = try readRegularFileIfPresent(at: manifestURL) else { continue }
+            guard let manifest = try? JSONDecoder().decode(BackupManifest.self, from: data),
+                  Self.isValidManifest(manifest), !manifest.touchedNames.isEmpty else {
+                throw ThemeError.failed("резервная копия клавиш Телефона TelephonyUI-\(version) повреждена или небезопасна; восстановление остановлено")
+            }
+            existing.append((version, backupRoot, manifest))
         }
+        guard !existing.isEmpty else { return nil }
 
-        let (cache, grant) = try accessiblePhoneCache()
-        defer { Engine.releaseGrant(handle: grant.handle) }
+        let caches = try accessiblePhoneCaches()
+        defer { for item in caches { Engine.releaseGrant(handle: item.grant.handle) } }
+        var restored = 0
+        var restoredVersions: [String] = []
+        var failures: [String] = []
+        for (version, backupRoot, manifest) in existing {
+            guard let item = caches.first(where: { $0.version == version }) else {
+                failures.append("TelephonyUI-\(version): нет доступного кэша")
+                continue
+            }
+            do {
+                try restorePhone(version: version, backupRoot: backupRoot, manifest: manifest, cache: item.cache)
+                restored += manifest.touchedNames.count
+                restoredVersions.append(version)
+            } catch {
+                failures.append("TelephonyUI-\(version): \(error.localizedDescription)")
+            }
+        }
+        if !failures.isEmpty {
+            let detail = failures.joined(separator: "; ")
+            if restored == 0 { throw ThemeError.phoneAccessDenied(detail) }
+            throw ThemeError.failed("оригиналы Телефона восстановлены частично (\(restored) файлов, версии \(restoredVersions.joined(separator: ","))); ошибки: \(detail)")
+        }
+        Engine.diagnostic("phone operation=restore stage=verified versions=\(restoredVersions.joined(separator: ",")) files=\(restored) result=all-content-match")
+        return Report(variant: "MobilePhone/TelephonyUI-\(restoredVersions.joined(separator: "+"))", installedFiles: restored,
+                      detail: L("Сохранённые оригиналы Телефона восстановлены.", "Saved Phone originals were restored."))
+    }
+
+    private func restorePhone(version: String, backupRoot: URL, manifest: BackupManifest, cache: URL) throws {
         var directoryStat = stat()
         guard lstat(cache.path, &directoryStat) == 0, (directoryStat.st_mode & S_IFMT) == S_IFDIR,
               fileManager.isWritableFile(atPath: cache.path) else {
-            throw ThemeError.phoneAccessDenied("каталог \(Self.phoneCacheFolderName) не доступен для записи")
+            throw ThemeError.phoneAccessDenied("каталог TelephonyUI-\(version) не доступен для записи")
         }
 
         var before: [String: Data] = [:]
@@ -876,6 +1012,7 @@ final class PasscodeThemeInstaller {
                 }
             }
             try fileManager.removeItem(at: backupRoot)
+            Engine.diagnostic("phone operation=restore stage=verified version=TelephonyUI-\(version) path=\(cache.path) files=\(manifest.touchedNames.count) result=all-content-match")
         } catch {
             for name in manifest.touchedNames {
                 let target = cache.appendingPathComponent(name, isDirectory: false)
@@ -887,8 +1024,6 @@ final class PasscodeThemeInstaller {
             }
             throw error
         }
-        return Report(variant: "MobilePhone/\(Self.phoneCacheFolderName)", installedFiles: manifest.touchedNames.count,
-                      detail: L("Сохранённые оригиналы Телефона восстановлены.", "Saved Phone originals were restored."))
     }
 
     /// Returns TelephonyUI-* folder names found in a Caches listing.
@@ -1045,10 +1180,12 @@ final class PasscodeThemeInstaller {
                   let manifest = try? JSONDecoder().decode(BackupManifest.self, from: data) else { continue }
             if !manifest.touchedNames.isEmpty { return true }
         }
-        let phoneManifest = phoneBackupDirectory().appendingPathComponent("manifest.json")
-        if let data = try? Data(contentsOf: phoneManifest),
-           let manifest = try? JSONDecoder().decode(BackupManifest.self, from: data),
-           !manifest.touchedNames.isEmpty { return true }
+        for version in Self.phoneSupportedVersions {
+            let phoneManifest = phoneBackupDirectory(for: version).appendingPathComponent("manifest.json")
+            guard let data = try? Data(contentsOf: phoneManifest),
+                  let manifest = try? JSONDecoder().decode(BackupManifest.self, from: data) else { continue }
+            if !manifest.touchedNames.isEmpty { return true }
+        }
         return false
     }
 
@@ -1057,9 +1194,9 @@ final class PasscodeThemeInstaller {
         return support.appendingPathComponent("PasscodeThemeBackups/TelephonyUI-\(version)", isDirectory: true)
     }
 
-    private func phoneBackupDirectory() -> URL {
+    private func phoneBackupDirectory(for version: String) -> URL {
         let support = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return support.appendingPathComponent("PasscodeThemeBackups/MobilePhone/\(Self.phoneCacheFolderName)", isDirectory: true)
+        return support.appendingPathComponent("PasscodeThemeBackups/MobilePhone/TelephonyUI-\(version)", isDirectory: true)
     }
 
     func loadPayload(archive: URL) throws -> ThemePayload {

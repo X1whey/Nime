@@ -4,6 +4,8 @@ import Foundation
 enum Hotd0gRouteMemory {
     private static let passcodeKey = "nime.hotd0g.passcodeRoute"
     private static let wallpaperKey = "nime.hotd0g.wallpaperRoute"
+    private static let phoneRouteKey = "nime.hotd0g.phoneRoute"
+    private static let phoneContainerKey = "nime.hotd0g.phoneContainer"
 
     static var passcodeRoute: String? {
         get { UserDefaults.standard.string(forKey: passcodeKey) }
@@ -27,6 +29,28 @@ enum Hotd0gRouteMemory {
         }
     }
 
+    static var phoneRoute: String? {
+        get { UserDefaults.standard.string(forKey: phoneRouteKey) }
+        set {
+            if let newValue, !newValue.isEmpty {
+                UserDefaults.standard.set(newValue, forKey: phoneRouteKey)
+            } else {
+                UserDefaults.standard.removeObject(forKey: phoneRouteKey)
+            }
+        }
+    }
+
+    static var phoneContainer: String? {
+        get { UserDefaults.standard.string(forKey: phoneContainerKey) }
+        set {
+            if let newValue, !newValue.isEmpty {
+                UserDefaults.standard.set(newValue, forKey: phoneContainerKey)
+            } else {
+                UserDefaults.standard.removeObject(forKey: phoneContainerKey)
+            }
+        }
+    }
+
     static func rememberPasscode(_ route: String) {
         guard !route.isEmpty else { return }
         if passcodeRoute != route {
@@ -40,6 +64,17 @@ enum Hotd0gRouteMemory {
         if wallpaperRoute != route {
             wallpaperRoute = route
             Engine.diagnostic("hotd0g route memory: wallpaper preferred route=\(route)")
+        }
+    }
+
+    static func rememberPhone(route: String, container: String) {
+        guard !route.isEmpty else { return }
+        let containerChanged = !container.isEmpty && phoneContainer != container
+        let routeChanged = phoneRoute != route
+        if containerChanged { phoneContainer = container }
+        if routeChanged { phoneRoute = route }
+        if routeChanged || containerChanged {
+            Engine.diagnostic("hotd0g route memory: phone preferred route=\(route) container=\(container.isEmpty ? (phoneContainer ?? "") : container)")
         }
     }
 
