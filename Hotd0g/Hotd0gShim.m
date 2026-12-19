@@ -1964,7 +1964,10 @@ NSArray<NSDictionary *> *hd_container_identities(NSArray<NSString *> *hintPaths)
             NSString *name = @(entry->d_name);
             if (!name.length) continue;
             NSString *path = [root stringByAppendingPathComponent:name];
-            if ([seen insert:path].inserted) [paths addObject:path];
+            if (![seen containsObject:path]) {
+                [seen addObject:path];
+                [paths addObject:path];
+            }
         }
         closedir(d);
         listed = YES;
@@ -1975,7 +1978,10 @@ NSArray<NSDictionary *> *hd_container_identities(NSArray<NSString *> *hintPaths)
         if (![path hasPrefix:[root stringByAppendingString:@"/"]]) continue;
         NSString *rest = [path substringFromIndex:root.length + 1];
         if (!rest.length || [rest rangeOfString:@"/"].location != NSNotFound) continue;
-        if ([seen insert:path].inserted) [paths addObject:path];
+        if (![seen containsObject:path]) {
+            [seen addObject:path];
+            [paths addObject:path];
+        }
     }
 
     NSMutableArray<NSDictionary *> *out = [NSMutableArray arrayWithCapacity:paths.count];
