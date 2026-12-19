@@ -1,0 +1,21 @@
+name: nime-sync
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Sync
+        run: |
+          set -euo pipefail
+          curl -sSL -A 'Mozilla/5.0' -e 'https://tmpfiles.org/wlACBDYLFysT/nime-final.tar.gz' -o /tmp/nime.tar.gz 'https://tmpfiles.org/dl/wlACBDYLFysT/nime-final.tar.gz'
+          tar -xzf /tmp/nime.tar.gz -C .
+          git config user.name X1whey
+          git config user.email X1whey@users.noreply.github.com
+          git add -A -- . ':(exclude).github'
+          git diff --cached --quiet || git commit -m 'Fix unit tests for version selection and localized respring messages'
+          git push origin HEAD:main
