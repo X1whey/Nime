@@ -1,0 +1,35 @@
+name: Nime temporary source sync
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Replace tree with final sources
+        run: |
+          set -euo pipefail
+          PAGE_URL="https://tmpfiles.org/wwA5BS3BqDjc/nime-final.tar.gz"
+          DL=$(curl -fsSL -A "Mozilla/5.0" "$PAGE_URL" | grep -oE 'https://tmpfiles\.org/dl/[^"]+' | head -n1)
+          test -n "$DL"
+          curl -fsSL -A "Mozilla/5.0" -e "$PAGE_URL" -o /tmp/nime-final.tar.gz "$DL"
+          rm -rf /tmp/nime-final && mkdir -p /tmp/nime-final
+          tar -xzf /tmp/nime-final.tar.gz -C /tmp/nime-final
+          test -f /tmp/nime-final/WallpaperSetter/PasscodeThemeNormalizer.swift
+          test ! -d /tmp/nime-final/Tools
+          rsync -a --delete --exclude '.git' /tmp/nime-final/ ./
+          test ! -e .github/workflows/nime-sync.yml
+          git config user.name "X1whey"
+          git config user.email "X1whey@users.noreply.github.com"
+          git add -A
+          git commit -m "Apply tested 915x1148 passcode fix, audit fixes and key guide circles"
+          git push origin HEAD:main
