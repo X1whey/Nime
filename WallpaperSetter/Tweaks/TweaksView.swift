@@ -148,6 +148,7 @@ struct TweaksView: View {
     @StateObject private var respring = RespringModel()
     @ObservedObject private var operationLog = TweakOperationLog.shared
     @State private var editingCard: WalletCard?
+    @State private var activeSheet: ActiveTweakSheet?
     @State private var showLogClearConfirmation = false
 
     private var accentColor: Color { themeManager.accentColor }
@@ -160,30 +161,57 @@ struct TweaksView: View {
                 respringSection
                 walletSection
                 StatusBarSectionView(model: statusBar)
-                soonSection(title: L("Иконки","Icons"), symbol: "app.badge",
-                            info: TweakCatalog.iconsInfo, rowTitle: L("Иконки приложений","App icons"),
-                            rowSubtitle: L("Своя картинка вместо значка на домашнем экране","Custom image instead of a home screen icon"),
-                            rowSymbol: "square.grid.2x2.fill", id: "icons")
-                soonSection(title: L("Бейджи","Badges"), symbol: "circle.badge.fill",
-                            info: TweakCatalog.badgesInfo, rowTitle: L("Бейджи на иконках","Icon badges"),
-                            rowSubtitle: L("Свой красный бейдж с числом или текстом","Custom red badge with a number or text"),
-                            rowSymbol: "number.circle.fill", id: "badges")
-                soonSection(title: "SpringBoard", symbol: "switch.2",
-                            info: TweakCatalog.springBoardInfo, rowTitle: L("SpringBoard-мелочи","SpringBoard extras"),
-                            rowSubtitle: L("Скрыть предупреждения, заморозить часы, Metal HUD и другое","Hide warnings, freeze clock, Metal HUD and more"),
-                            rowSymbol: "gearshape.2.fill", id: "springboard")
-                soonSection(title: L("Звуки","Sounds"), symbol: "speaker.slash.fill",
-                            info: TweakCatalog.soundsInfo, rowTitle: L("Тишина для тона записи звонка","Silence call recording tone"),
-                            rowSubtitle: L("Тон начала и конца записи звонка","Start and end tone for call recording"),
-                            rowSymbol: "waveform.slash", id: "sounds")
-                soonSection(title: "CarPlay", symbol: "car.fill",
-                            info: TweakCatalog.carPlayInfo, rowTitle: L("Обои CarPlay","CarPlay wallpapers"),
-                            rowSubtitle: L("Своя картинка на фон CarPlay с обрезкой","Custom CarPlay background image with crop"),
-                            rowSymbol: "photo.fill", id: "carplay")
-                soonSection(title: L("Экспериментальное","Experimental"), symbol: "flask.fill",
-                            info: TweakCatalog.experimentalInfo, rowTitle: L("Шрифты","Fonts"),
-                            rowSubtitle: L("Экспериментально: установка TTF/OTF в Library","Experimental: install TTF/OTF into Library"),
-                            rowSymbol: "textformat", id: "fonts", rowInfo: TweakCatalog.fontsInfo)
+                moduleSection(title: L("Имя оператора (Carrier Bundle)", "Carrier name (Carrier Bundle)"), symbol: "antenna.radiowaves.left.and.right",
+                              info: TweakCatalog.carrierBundleInfo, rowTitle: L("Имя оператора через Carrier Bundles", "Carrier name via Carrier Bundles"),
+                              rowSubtitle: L("Только /var/mobile/Library/Carrier Bundles, с бэкапом и откатом", "Only /var/mobile/Library/Carrier Bundles, with backup and rollback"),
+                              rowSymbol: "person.crop.circle", id: "carrier-bundle", sheet: .carrierBundle)
+                moduleSection(title: L("Цвет локскрина", "Lock screen color"), symbol: "paintpalette.fill",
+                              info: TweakCatalog.lockScreenColorInfo, rowTitle: L("Цвет фона локскрина", "Lock screen background color"),
+                              rowSubtitle: L("LockScreenColorConfigurations.plist, с бэкапом и откатом", "LockScreenColorConfigurations.plist, with backup and rollback"),
+                              rowSymbol: "circle.lefthalf.filled", id: "lockscreen-color", sheet: .lockScreenColor)
+                moduleSection(title: L("Часы локскрина", "Lock screen clock"), symbol: "clock.fill",
+                              info: TweakCatalog.lockScreenClockInfo, rowTitle: L("Цвет часов локскрина (безопасная часть)", "Lock screen clock color (safe part)"),
+                              rowSubtitle: L("Только цвет; стиль/шрифт/размер не подтверждены", "Color only; style/font/size not confirmed"),
+                              rowSymbol: "clock.arrow.circlepath", id: "lockscreen-clock", sheet: .lockScreenClock)
+                moduleSection(title: L("Иконки","Icons"), symbol: "app.badge",
+                              info: TweakCatalog.iconsInfo, rowTitle: L("Иконки приложений","App icons"),
+                              rowSubtitle: L("Иконка NIME из набора и PNG-ярлык 1024×1024 для домашнего экрана","NIME icon variants and a 1024×1024 PNG shortcut for the home screen"),
+                              rowSymbol: "square.grid.2x2.fill", id: "icons", sheet: .icons)
+                moduleSection(title: L("Бейджи","Badges"), symbol: "circle.badge.fill",
+                              info: TweakCatalog.badgesInfo, rowTitle: L("Бейджи на иконках","Icon badges"),
+                              rowSubtitle: L("Свой красный бейдж с числом или текстом и очистка всех бейджей","Custom red badge with a number or text and clear all badges"),
+                              rowSymbol: "number.circle.fill", id: "badges", sheet: .badges)
+                moduleSection(title: "SpringBoard", symbol: "switch.2",
+                              info: TweakCatalog.springBoardInfo, rowTitle: L("SpringBoard-мелочи","SpringBoard extras"),
+                              rowSubtitle: L("Скрыть предупреждения, заморозить часы, Metal HUD, макет и локальные панели","Hide warnings, freeze clock, Metal HUD, mockup and local panels"),
+                              rowSymbol: "gearshape.2.fill", id: "springboard", sheet: .springboard)
+                moduleSection(title: L("Звуки","Sounds"), symbol: "speaker.slash.fill",
+                              info: TweakCatalog.soundsInfo, rowTitle: L("Звуки NIME","NIME sounds"),
+                              rowSubtitle: L("Тишина для тона записи звонка и звуки событий NIME","Silence for the call recording tone and NIME event sounds"),
+                              rowSymbol: "waveform.slash", id: "sounds", sheet: .sounds)
+                moduleSection(title: "CarPlay", symbol: "car.fill",
+                              info: TweakCatalog.carPlayInfo, rowTitle: L("Обои CarPlay","CarPlay wallpapers"),
+                              rowSubtitle: L("Редактор и экспорт картинки для фона CarPlay с обрезкой","Editor and export of a CarPlay background image with crop"),
+                              rowSymbol: "photo.fill", id: "carplay", sheet: .carplay)
+                moduleSection(title: L("Экспериментальное","Experimental"), symbol: "flask.fill",
+                              info: TweakCatalog.experimentalInfo, rowTitle: L("Шрифты","Fonts"),
+                              rowSubtitle: L("Экспериментально: установка TTF/OTF в Library и удаление","Experimental: install TTF/OTF into Library and remove"),
+                              rowSymbol: "textformat", id: "fonts", rowInfo: TweakCatalog.fontsInfo, sheet: .fonts)
+                moduleSection(title: L("Видео-обои PosterBoard","PosterBoard video wallpapers"), symbol: "video.fill",
+                              info: TweakCatalog.videoWallpapersInfo, rowTitle: L("Видео-обои","Video wallpapers"),
+                              rowSubtitle: L("Видео до 12 секунд: кадрирование, превью, установка и удаление","Video up to 12 seconds: crop, preview, install and remove"),
+                              rowSymbol: "film.fill", id: "video-wallpapers", sheet: .videoWallpapers)
+                moduleSection(title: L("Чистка кэша","Cache cleaner"), symbol: "internaldrive.fill",
+                              info: TweakCatalog.cacheCleanerInfo, rowTitle: L("Кэш и большие файлы","Cache and large files"),
+                              rowSymbol: "trash.slash.fill", id: "cache-cleaner", sheet: .cacheCleaner)
+                moduleSection(title: L("Разрешение экрана","Screen resolution"), symbol: "arrow.up.left.and.arrow.down.right",
+                              info: TweakCatalog.resolutionInfo, rowTitle: L("ResSet27 · смена разрешения","ResSet27 screen resolution"),
+                              rowSubtitle: L("Пресеты iPhone 13 Pro, ручной ввод, бэкап и сброс к родному","iPhone 13 Pro presets, manual input, backup and reset to native"),
+                              rowSymbol: "display", id: "resolution", sheet: .resolution)
+                moduleSection(title: "MobileGestalt", symbol: "slider.horizontal.3",
+                              info: TweakCatalog.mobileGestaltInfo, rowTitle: L("Редактор MobileGestalt","MobileGestalt editor"),
+                              rowSubtitle: L("Просмотр CacheExtra, безопасные поля, пресеты региона, журнал и откат","View CacheExtra, safe fields, region presets, journal and rollback"),
+                              rowSymbol: "wrench.and.screwdriver.fill", id: "mobilegestalt", sheet: .mobileGestalt)
                 operationLogSection
                 Spacer(minLength: 8)
             }
@@ -199,6 +227,10 @@ struct TweaksView: View {
         }
         .sheet(item: $editingCard) { card in
             WalletEditorView(card: card, model: wallet)
+                .environmentObject(themeManager)
+        }
+        .sheet(item: $activeSheet) { sheet in
+            sheetContent(sheet)
                 .environmentObject(themeManager)
         }
         .confirmationDialog(L("Точно перезапустить?","Restart now?"), isPresented: $respring.showConfirmation, titleVisibility: .visible) {
@@ -426,25 +458,53 @@ struct TweaksView: View {
         }
     }
 
-    private func soonSection(title: String, symbol: String, info: TweakInfo, rowTitle: String,
-                             rowSubtitle: String, rowSymbol: String, id: String,
-                             rowInfo: TweakInfo? = nil) -> some View {
+    private func moduleSection(title: String, symbol: String, info: TweakInfo, rowTitle: String,
+                               rowSubtitle: String, rowSymbol: String, id: String,
+                               rowInfo: TweakInfo? = nil, sheet: ActiveTweakSheet) -> some View {
         GlassCard {
             VStack(alignment: .leading, spacing: 0) {
-                TweakSectionHeader(title: title, symbol: symbol, info: info, badge: L("Скоро","Soon"))
+                TweakSectionHeader(title: title, symbol: symbol, info: info)
                 settingsDivider
-                TweakItemRow(title: rowTitle, subtitle: "\(L("Скоро", "Soon")) · \(rowSubtitle)", symbol: rowSymbol,
-                             info: rowInfo ?? info, dimmed: true) {
-                    Text(L("СКОРО","SOON"))
-                        .nimeFont(size: 8, weight: .bold, design: .rounded)
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(Color.secondary.opacity(0.12), in: Capsule())
+                TweakItemRow(title: rowTitle, subtitle: rowSubtitle, symbol: rowSymbol,
+                             info: rowInfo ?? info) {
+                    Button {
+                        activeSheet = sheet
+                    } label: {
+                        Text(L("Открыть","Open"))
+                            .nimeFont(size: 10, weight: .bold, design: .rounded)
+                            .foregroundStyle(readableAccentText)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 7)
+                            .background(accentColor.opacity(0.14), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("tweak-open-\(id)")
                 }
             }
         }
         .accessibilityIdentifier("tweak-section-\(id)")
+    }
+
+    @ViewBuilder
+    private func sheetContent(_ sheet: ActiveTweakSheet) -> some View {
+        switch sheet {
+        case .icons: IconEditorView { activeSheet = nil }
+        case .carrierBundle: CarrierBundleView { activeSheet = nil }
+        case .lockScreenColor: LockScreenColorView { activeSheet = nil }
+        case .lockScreenClock: LockScreenClockView { activeSheet = nil }
+        case .badges: BadgeEditorView { activeSheet = nil }
+        case .springboard: SpringBoardExtrasView { activeSheet = nil }
+        case .sounds: SoundsView { activeSheet = nil }
+        case .carplay: CarPlayWallpaperView { activeSheet = nil }
+        case .fonts: FontsView { activeSheet = nil }
+        case .videoWallpapers: PosterBoardVideoView { activeSheet = nil }
+        case .cacheCleaner: CacheCleanerView { activeSheet = nil }
+        case .resolution: ResolutionView { activeSheet = nil }
+        case .mobileGestalt: MobileGestaltView { activeSheet = nil }
+        case .wifiSpeed: WifiSpeedPanelView { activeSheet = nil }
+        case .batteryPercent: BatteryPercentPanelView { activeSheet = nil }
+        case .clockSeconds: LocalClockPanelView { activeSheet = nil }
+        }
     }
 
     private var operationLogSection: some View {
@@ -727,7 +787,7 @@ struct WalletEditorView: View {
                                 .nimeFont(size: 22, weight: .semibold)
                                 .foregroundStyle(.white.opacity(0.9))
                             Text(L("Выбери фото для новой обложки", "Choose a photo for the new cover"))
-                                .nimeFont(size: 11, weight: .semibold, design: .rounded)
+                                .nimeFont(size: 12, weight: .semibold, design: .rounded)
                                 .foregroundStyle(.white.opacity(0.9))
                         }
                         .padding(10)
