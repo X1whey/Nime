@@ -1148,6 +1148,7 @@ NSDictionary *hd_inode_sweep(unsigned long long maxInodes, double seconds) {
 /// prefix (ignored by the daemon but structurally required) and a REAL domain UUID.
 static NSString *gCarrierSource = nil;
 static BOOL gCarrierReady = NO;
+static BOOL gCarrierResetPending = NO;
 
 static BOOL FPCarrier(NSData **outBM, NSString **outBlob, NSString **outDomain) {
     static NSData *bm; static NSString *blob, *dom;
@@ -1155,6 +1156,12 @@ static BOOL FPCarrier(NSData **outBM, NSString **outBlob, NSString **outDomain) 
     static dispatch_once_t once;
     dispatch_once(&once, ^{ lock = [NSLock new]; });
     [lock lock];
+
+    if (gCarrierResetPending) {
+        bm = nil; blob = nil; dom = nil;
+        gCarrierResetPending = NO;
+        gCarrierReady = NO;
+    }
 
     if (bm) {
         if (outBM) *outBM = bm;
@@ -1177,13 +1184,11 @@ static BOOL FPCarrier(NSData **outBM, NSString **outBlob, NSString **outDomain) 
         NSFileManager *fm = [NSFileManager defaultManager];
         NSArray *docDirs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES);
         if (docDirs.count) {
-            // WQFiles bookmarks its own Documents folder itself (shared in
-            // Files via UIFileSharingEnabled). A child folder often has no
-            // FileProvider identifier, so try the root first, then mounted.
-            [candidates addObject:@{ @"source": @"own-documents-root", @"path": docDirs[0] }];
             NSString *mounted = [docDirs[0] stringByAppendingPathComponent:@"mounted"];
             [fm createDirectoryAtPath:mounted withIntermediateDirectories:YES attributes:nil error:nil];
-            [candidates addObject:@{ @"source": @"own-documents-mounted", @"path": mounted }];
+            // Own-documents carriers are scoped to this app's container and do NOT
+            // grant access to other apps' containers on iOS 27.3. Try them only as
+            // a last resort, after every volume-wide source below.
         }
         NSData *savedBM = [[NSUserDefaults standardUserDefaults] dataForKey:@"Hotd0gCarrierBookmark.v1"];
         if (savedBM.length) {
@@ -1206,8 +1211,24 @@ static BOOL FPCarrier(NSData **outBM, NSString **outBlob, NSString **outDomain) 
         }
         [candidates addObject:@{ @"source": @"mobile-documents-root", @"path": @"/private/var/mobile/Library/Mobile Documents" }];
 
+        // Own-documents carriers are scoped to this app's container and do not
+        // grant access to other apps' containers on iOS 27.3. Tried only as a
+        // last resort, after every volume-wide source above.
+        if (docDirs.count) {
+            [candidates addObject:@{ @"source": @"own-documents-root", @"path": docDirs[0] }];
+            NSString *mounted = [docDirs[0] stringByAppendingPathComponent:@"mounted"];
+            [fm createDirectoryAtPath:mounted withIntermediateDirectories:YES attributes:nil error:nil];
+            [candidates addObject:@{ @"source": @"own-documents-mounted", @"path": mounted }];
+        }
+
+        // Best carrier found so far. Prefer a volume-wide (non-own-documents) carrier
+        // over an own-documents one: own-documents carriers are scoped to this app's
+        // container and cannot grant access to other apps' containers on iOS 27.3.
+        NSData *bestBM = nil; NSString *bestBlob = nil; NSString *bestSource = nil;
+        BOOL bestIsOwn = NO;
         for (NSDictionary *cand in candidates) {
             NSString *source = cand[@"source"];
+            BOOL isOwn = [source hasPrefix:@"own-documents"];
             NSData *b = nil;
             NSString *e = nil;
             if (cand[@"bookmark"]) {
@@ -1241,22 +1262,29 @@ static BOOL FPCarrier(NSData **outBM, NSString **outBlob, NSString **outDomain) 
                 if (!fpid.length) {
                     L(@"carrier source=%@ fpid=no bytes=%lu result=skip reason=no-fpid", source, (unsigned long)b.length);
                 } else if (rawBlob.length) {
-                    bm = b; blob = rawBlob; dom = @"";
-                    gCarrierSource = source;
-                    gCarrierReady = YES;
-                    [[NSUserDefaults standardUserDefaults] setObject:bm forKey:@"Hotd0gCarrierBookmark.v1"];
-                    L(@"carrier source=%@ fpid=yes bytes=%lu blob=%lu domain=empty result=ok", source, (unsigned long)bm.length, (unsigned long)blob.length);
+                    L(@"carrier source=%@ fpid=yes bytes=%lu blob=%lu domain=empty result=ok", source, (unsigned long)b.length, (unsigned long)rawBlob.length);
                     L(@"carrier fpid=%@", fpid);
-                    L(@"carrier stage=resolved result=ok");
+                    if (bestBM == nil || (!isOwn && bestIsOwn)) {
+                        bestBM = b; bestBlob = rawBlob; bestSource = source; bestIsOwn = isOwn;
+                    }
                 } else {
                     L(@"carrier source=%@ fpid=no bytes=%lu result=skip reason=no-fpid fpid=%@", source, (unsigned long)b.length, fpid);
                 }
             }
             NSNumber *handle = carrierGrant[@"handle"];
             if (handle) { hd_release_grant(handle.longLongValue); carrierGrant = nil; }
-            if (bm) break;
         }
-        if (!bm) {
+        if (bestBM) {
+            bm = bestBM; blob = bestBlob; dom = @"";
+            gCarrierSource = bestSource;
+            gCarrierReady = YES;
+            // Persist only volume-wide carriers; an own-documents carrier is
+            // scoped and must not become the cached default for future runs.
+            if (!bestIsOwn) {
+                [[NSUserDefaults standardUserDefaults] setObject:bm forKey:@"Hotd0gCarrierBookmark.v1"];
+            }
+            L(@"carrier stage=resolved result=ok source=%@ own=%d", bestSource ?: @"?", bestIsOwn);
+        } else {
             L(@"carrier stage=bookmark result=error detail=no source with fpid");
         }
     } @catch (NSException *ex) {
@@ -1288,6 +1316,39 @@ NSDictionary *hd_prepare_carrier(void) {
     NSData *bm = nil; NSString *blob = nil, *dom = nil;
     (void)FPCarrier(&bm, &blob, &dom);
     return hd_carrier_status();
+}
+
+NSDictionary *hd_clear_carrier(void) {
+    gCarrierResetPending = YES;
+    gCarrierReady = NO;
+    gCarrierSource = nil;
+    [[NSUserDefaults standardUserDefaults] removeObjectForKey:@"Hotd0gCarrierBookmark.v1"];
+    L(@"carrier cleared: cached bookmark removed, re-discovery forced");
+    return @{ @"ok": @YES, @"source": @"none", @"fpid": @NO };
+}
+
+NSDictionary *hd_set_carrier_bookmark(NSData *bookmark) {
+    if (!bookmark.length)
+        return @{ @"ok": @NO, @"error": @"empty bookmark data" };
+    NSData *rec = BMRecordFor(bookmark, 0x2070, NULL);
+    NSString *fpid = rec ? [[NSString alloc] initWithData:rec encoding:NSUTF8StringEncoding] : nil;
+    NSString *rawBlob = nil;
+    if ([fpid hasPrefix:@"fp:/"] && fpid.length > 4) {
+        NSRange provRange = [fpid rangeOfString:@"/com." options:0 range:NSMakeRange(4, fpid.length - 4)];
+        if (provRange.location != NSNotFound && provRange.location > 4)
+            rawBlob = [fpid substringWithRange:NSMakeRange(4, provRange.location - 4)];
+    }
+    if (!rawBlob.length)
+        return @{ @"ok": @NO, @"error": @"bookmark has no FileProvider identifier (key 0x2070); pick a folder shared via Files (On My iPhone)" };
+    [[NSUserDefaults standardUserDefaults] setObject:bookmark forKey:@"Hotd0gCarrierBookmark.v1"];
+    gCarrierResetPending = YES;
+    gCarrierReady = NO;
+    gCarrierSource = nil;
+    NSData *bm = nil; NSString *blob = nil, *dom = nil;
+    BOOL ok = FPCarrier(&bm, &blob, &dom);
+    L(@"carrier setup: ok=%d source=%@ blob=%lu", ok, gCarrierSource ?: @"none", (unsigned long)(blob.length));
+    return @{ @"ok": @(ok), @"source": gCarrierSource ?: @"none", @"fpid": @YES,
+              @"blob": blob ?: @"", @"error": ok ? @"" : @"discovery failed" };
 }
 
 static NSDictionary *ProbeProviderDomainTimeout(NSString *prov, NSString *domOverride,
@@ -1995,6 +2056,7 @@ NSArray<NSDictionary *> *hd_container_identities(NSArray<NSString *> *hintPaths)
         if (identifier.length) {
             directRead++;
         } else if (!phoneFound && gProxy && CFAbsoluteTimeGetCurrent() < deadline) {
+
             int64_t handle = HDGrantDataContainer(path);
             if (handle >= 0) {
                 NSString *grantSource = nil, *grantDetail = nil;
@@ -2056,4 +2118,3 @@ NSDictionary *hd_photos_traversal(NSString *item, NSString *expectedPath) {
       result[@"afterOpenError"] ?: @(-1), handle);
     return result;
 }
-
