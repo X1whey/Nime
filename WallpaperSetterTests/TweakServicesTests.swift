@@ -300,7 +300,7 @@ final class TweakServicesTests: XCTestCase {
         let first = sampler.record(bytes: 1_251_000, uptime: 11)
         XCTAssertEqual(first ?? 0, 10, accuracy: 0.0001)
         XCTAssertEqual(sampler.record(bytes: 2_501_000, uptime: 12) ?? 0, 10, accuracy: 0.0001)
-        XCTAssertEqual(sampler.record(bytes: 1_251_000, uptime: 12) ?? 0, 10, accuracy: 0.0001)
+        XCTAssertEqual(sampler.record(bytes: 3_751_000, uptime: 13) ?? 0, 10, accuracy: 0.0001)
         // Average keeps the last three intervals.
         XCTAssertEqual(sampler.intervals.count, 3)
         XCTAssertEqual(sampler.average ?? 0, 10, accuracy: 0.0001)
@@ -318,7 +318,7 @@ final class TweakServicesTests: XCTestCase {
         // Non-positive time delta is ignored and resets intervals.
         XCTAssertNil(sampler.record(bytes: 900, uptime: 1))
         XCTAssertTrue(sampler.intervals.isEmpty)
-        XCTAssertEqual(sampler.record(bytes: 2_150_000, uptime: 2) ?? 0, 10, accuracy: 0.0001)
+        XCTAssertEqual(sampler.record(bytes: 1_250_900, uptime: 2) ?? 0, 10, accuracy: 0.0001)
     }
 
     // MARK: - Cache cleaner

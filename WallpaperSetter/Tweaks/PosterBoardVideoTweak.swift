@@ -136,9 +136,9 @@ enum VideoWallpaperDescriptor {
         <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
         <plist version="1.0"><dict>
           <key>assetManifest</key><string>assetManifest.caml</string>
-          <key>documentHeight</key><real>\(height)</real>
+          <key>documentHeight</key><real>\(Double(height))</real>
           <key>documentResizesToView</key><true/>
-          <key>documentWidth</key><real>\(width)</real>
+          <key>documentWidth</key><real>\(Double(width))</real>
           <key>dynamicGuidesEnabled</key><true/>
           <key>geometryFlipped</key><false/>
           <key>guidesEnabled</key><true/>
