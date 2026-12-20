@@ -100,62 +100,48 @@ final class TweakServicesTests: XCTestCase {
 
         let suite = "nime.badge.tests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        defer { defaults.removePersistentDomcYbë7Ûİ¶r«±Ë­N­¢‰Z–·šw*Ú:+y§m…é«y§m¢‰hºÚn¶'eVSØ_nñGâzWlµÚ.¶‡ß±ëzçm`XCTFail("Unexpected \(error)") }
+        }
+        XCTAssertFalse(store.hasBackup())
+        XCTAssertEqual(try Data(contentsOf: plistURL), originalData)
 
-        // Real NIM\œ›Üˆ[ÙHÈ™]\›ˆÕ˜Z[
-•[™^XİY
-\œ›ÜŠHŠHBˆBˆÕ\ÜÙ\˜[ÙJİÜ™Kš\Ğ˜XÚİ\
+        let entry = try store.updateField(key: MobileGestaltKeys.regionCode, value: "CH")
+        XCTAssertEqual(entry.oldText, "US")
+        XCTAssertEqual(entry.newText, "CH")
+        XCTAssertTrue(store.hasBackup())
+        XCTAssertEqual(store.loadJournal().count, 1)
+        var current = try store.loadCacheExtra()
+        XCTAssertEqual(current[MobileGestaltKeys.regionCode] as? String, "CH")
+        XCTAssertEqual(current[dangerousKey] as? String, "iPhone9,3")
+        XCTAssertEqual(current["unknownUniqueKey"] as? Int, 123)
 
-JBˆÕ\ÜÙ\\]X[
-H]JÛÛ[ÓÙˆ\İT“
-KÜšYÚ[˜[]JB‚ˆ][HHHİÜ™K\]QšY[
-Ù^Nˆ[Øš[QÙ\İ[Ù^\Ëœ™YÚ[ÛÛÙK˜[YNˆÒŠBˆÕ\ÜÙ\\]X[
-[K›Û^•TÈŠBˆÕ\ÜÙ\\]X[
-[K›™]Õ^ÒŠBˆÕ\ÜÙ\YJİÜ™Kš\Ğ˜XÚİ\
+        _ = try store.updateField(key: MobileGestaltKeys.parallax, value: NSNumber(value: 0))
+        XCTAssertEqual(store.loadJournal().count, 2)
+        // The backup still keeps the first original.
+        XCTAssertEqual(try store.backupStore.originalData(tweakID: MobileGestaltStore.tweakID, itemID: MobileGestaltStore.itemID,
+                                                         targetPath: plistURL.path), originalData)
+        let originalExtra = try XCTUnwrap(store.originalCacheExtra())
+        XCTAssertEqual(originalExtra[MobileGestaltKeys.regionCode] as? String, "US")
 
-JBˆÕ\ÜÙ\\]X[
-İÜ™K›ØY›İ\›˜[
+        try store.rollbackField(key: MobileGestaltKeys.regionCode)
+        current = try store.loadCacheExtra()
+        XCTAssertEqual(current[MobileGestaltKeys.regionCode] as? String, "US")
+        XCTAssertEqual((current[MobileGestaltKeys.parallax] as? NSNumber)?.boolValue, false)
+        XCTAssertEqual(store.loadJournal().count, 3)
 
-K˜Ûİ[JBˆ˜\ˆİ\œ™[HHİÜ™K›ØYØXÚQ^˜J
-BˆÕ\ÜÙ\\]X[
-İ\œ™[Ó[Øš[QÙ\İ[Ù^\Ëœ™YÚ[ÛÛÙWH\ÏÈİš[™ËÒŠBˆÕ\ÜÙ\\]X[
-İ\œ™[Ù[™Ù\›İ\ÒÙ^WH\ÏÈİš[™ËšTÛ™NKÈŠBˆÕ\ÜÙ\\]X[
-İ\œ™[È[šÛ›İÛ•[š\]YRÙ^H—H\ÏÈ[LŒÊB‚ˆÈHHİÜ™K\]QšY[
-Ù^Nˆ[Øš[QÙ\İ[Ù^\Ëœ\˜[^˜[YNˆ”Ó[X™\Š˜[YNˆ
-JBˆÕ\ÜÙ\\]X[
-İÜ™K›ØY›İ\›˜[
+        XCTAssertThrowsError(try store.rollbackField(key: dangerousKey)) { error in
+            guard case MobileGestaltError.unsafeField = error else { return XCTFail("Unexpected \(error)") }
+        }
 
-K˜Ûİ[ŠBˆËÈH˜XÚİ\İ[ÙY\ÈHš\œİÜšYÚ[˜[‚ˆÕ\ÜÙ\\]X[
-HİÜ™K˜˜XÚİ\İÜ™K›ÜšYÚ[˜[]JÙXZÒQˆ[Øš[QÙ\İ[İÜ™KÙXZÒQ][RQˆ[Øš[QÙ\İ[İÜ™Kš][RQˆ\™Ù]]ˆ\İT“œ]
-KÜšYÚ[˜[]JBˆ]ÜšYÚ[˜[^˜HHHÕ[Ü˜\
-İÜ™K›ÜšYÚ[˜[ØXÚQ^˜J
-JBˆÕ\ÜÙ\\]X[
-ÜšYÚ[˜[^˜VÓ[Øš[QÙ\İ[Ù^\Ëœ™YÚ[ÛÛÙWH\ÏÈİš[™Ë•TÈŠB‚ˆHİÜ™Kœ›Û˜XÚÑšY[
-Ù^Nˆ[Øš[QÙ\İ[Ù^\Ëœ™YÚ[ÛÛÙJBˆİ\œ™[HHİÜ™K›ØYØXÚQ^˜J
-BˆÕ\ÜÙ\\]X[
-İ\œ™[Ó[Øš[QÙ\İ[Ù^\Ëœ™YÚ[ÛÛÙWH\ÏÈİš[™Ë•TÈŠBˆÕ\ÜÙ\\]X[
-
-İ\œ™[Ó[Øš[QÙ\İ[Ù^\Ëœ\˜[^H\ÏÈ”Ó[X™\ŠOË˜›ÛÛ˜[YK˜[ÙJBˆÕ\ÜÙ\\]X[
-İÜ™K›ØY›İ\›˜[
-
-K˜Ûİ[ÊB‚ˆÕ\ÜÙ\›İÜÑ\œ›ÜŠHİÜ™Kœ›Û˜XÚÑšY[
-Ù^Nˆ[™Ù\›İ\ÒÙ^JJHÈ\œ›Üˆ[‚ˆİX\™Ø\ÙH[Øš[QÙ\İ[\œ›Ü‹[œØY™QšY[H\œ›Üˆ[ÙHÈ™]\›ˆÕ˜Z[
-•[™^XİY
-\œ›ÜŠHŠHBˆB‚ˆ]™\İÜ™YÛİ[HHİÜ™Kœ›Û˜XÚĞ[
-
-BˆÕ\ÜÙ\Ü™X]\•[Š™\İÜ™YÛİ[
-BˆÕ\ÜÙ\\]X[
-H]JÛÛ[ÓÙˆ\İT“
-KÜšYÚ[˜[]JBˆÕ\ÜÙ\YJİÜ™K›ØY›İ\›˜[
-
-Kš\Ñ[\JBˆİ\œ™[HHİÜ™K›ØYØXÚQ^˜J
-BˆÕ\ÜÙ\\]X[
-
-İ\œ™[Ó[Øš[QÙ\İ[Ù^\Ëœ\˜[^H\ÏÈ”Ó[X™\ŠOË˜›ÛÛ˜[YKYJBˆÕ\ÜÙ\\]X[
-H™XY\İ
-\İT“
-VÈ“İ\’Ù^H—H\ÏÈİš[™ËšÙY\ŠBˆÕ\ÜÙ\›İÜÑ\œ›ÜŠHİÜ™Kœ›Û˜XÚĞ[
-
-JHÈ\œ›Üˆ[‚ˆİX\™Ø\ÙH[Øš[QÙ\İ[\œ›Ü‹››Ğ˜XÚİ\H\œ›Üˆ[ÙHÈ™]\›ˆÕ˜Z[
-•[™^XİY
-\œ›ÜŠHŠHBˆBˆBŸB
+        let restoredCount = try store.rollbackAll()
+        XCTAssertGreaterThan(restoredCount, 0)
+        XCTAssertEqual(try Data(contentsOf: plistURL), originalData)
+        XCTAssertTrue(store.loadJournal().isEmpty)
+        current = try store.loadCacheExtra()
+        XCTAssertEqual((current[MobileGestaltKeys.parallax] as? NSNumber)?.boolValue, true)
+        XCTAssertEqual(try readPlist(plistURL)["OtherKey"] as? String, "keep")
+        XCTAssertThrowsError(try store.rollbackAll()) { error in
+            guard case MobileGestaltError.noBackup = error else { return XCTFail("Unexpected \(error)") }
+        }
+    }
+}
