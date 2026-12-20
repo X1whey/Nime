@@ -248,7 +248,6 @@ final class ResolutionModel: ObservableObject {
     @Published var widthText = ""
     @Published var heightText = ""
     @Published var busy = false
-    @Published var respringing = false
     @Published var message: String?
     @Published var messageIsError = false
     @Published var showConfirmation = false
@@ -291,7 +290,7 @@ final class ResolutionModel: ObservableObject {
     }
 
     func requestApply() {
-        guard !busy, !respringing else { return }
+        guard !busy else { return }
         guard parsed != nil else {
             message = ResolutionError.invalidDimensions.localizedDescription
             messageIsError = true
@@ -301,7 +300,7 @@ final class ResolutionModel: ObservableObject {
     }
 
     func confirmApply() {
-        guard let size = parsed, !busy, !respringing else { return }
+        guard let size = parsed, !busy else { return }
         busy = true
         message = L("Записываю разрешение…", "Writing resolution…")
         messageIsError = false
@@ -312,10 +311,9 @@ final class ResolutionModel: ObservableObject {
                 switch result {
                 case .success(let bytes):
                     self.saved = GraphicsResolutionState(width: size.width, height: size.height)
-                    self.message = L("Сохранено и проверено чтением (\(bytes) байт). Запускаю NeoSpring respring. После смены может понадобиться перезагрузка iPhone.", "Saved and verified by reading (\(bytes) bytes). Starting NeoSpring respring. A full iPhone restart may be needed after the change.")
+                    self.message = L("Сохранено и проверено чтением (\(bytes) байт). Перезапуск рабочего стола на iOS 27 не гарантирован — перезагрузи iPhone, чтобы применить разрешение.", "Saved and verified by reading (\(bytes) bytes). Home screen restart is not guaranteed on iOS 27 — restart the iPhone to apply the resolution.")
                     self.messageIsError = false
                     TweakOperationLog.shared.append("Разрешение: записано \(size.width)×\(size.height)")
-                    self.startNeoSpring()
                 case .failure(let error):
                     self.message = error.localizedDescription
                     self.messageIsError = true
@@ -326,12 +324,12 @@ final class ResolutionModel: ObservableObject {
     }
 
     func requestReset() {
-        guard !busy, !respringing else { return }
+        guard !busy else { return }
         showResetConfirmation = true
     }
 
     func confirmReset() {
-        guard !busy, !respringing else { return }
+        guard !busy else { return }
         busy = true
         message = L("Возвращаю родное разрешение…", "Restoring the native resolution…")
         messageIsError = false
@@ -345,11 +343,10 @@ final class ResolutionModel: ObservableObject {
                     self.widthText = String(self.native.width)
                     self.heightText = String(self.native.height)
                     self.message = restored > 0
-                        ? L("Родное разрешение возвращено (\(restored) файл). Запускаю NeoSpring respring. Если экран не изменился, перезагрузи iPhone.", "Native resolution restored (\(restored) file). Starting NeoSpring respring. If the screen does not change, restart the iPhone.")
+                        ? L("Родное разрешение возвращено (\(restored) файл). Перезапуск рабочего стола на iOS 27 не гарантирован — перезагрузи iPhone, чтобы применить.", "Native resolution restored (\(restored) file). Home screen restart is not guaranteed on iOS 27 — restart the iPhone to apply.")
                         : L("Сохранённой резервной копии не было, ключи размера очищены.", "There was no saved backup; size keys were cleared.")
                     self.messageIsError = false
                     TweakOperationLog.shared.append("Разрешение: сброс (файлов \(restored))")
-                    self.startNeoSpring()
                 case .failure(let error):
                     self.message = error.localizedDescription
                     self.messageIsError = true
@@ -359,22 +356,6 @@ final class ResolutionModel: ObservableObject {
         }
     }
 
-    private func startNeoSpring() {
-        respringing = true
-        DispatchQueue.global(qos: .userInitiated).async {
-            let report = RespringService.perform(.neoSpring)
-            DispatchQueue.main.async {
-                self.respringing = false
-                if report.ok {
-                    self.message = L("\(self.message ?? "") Перезапуск рабочего стола запущен.", "\(self.message ?? "") Home screen restart started.")
-                    self.messageIsError = false
-                } else {
-                    self.message = L("\(self.message ?? "") Перезапуск рабочего стола не сработал: \(report.detail). Перезапусти рабочий стол в разделе «Твики» или перезагрузи iPhone.", "\(self.message ?? "") Home screen restart did not work: \(report.detail). Restart the home screen in Tweaks or restart the iPhone.")
-                    self.messageIsError = true
-                }
-            }
-        }
-    }
 }
 
 struct ResolutionView: View {
@@ -483,14 +464,14 @@ struct ResolutionView: View {
                     model.requestApply()
                 } label: {
                     HStack(spacing: 8) {
-                        if model.busy || model.respringing { ProgressView().tint(.white) }
+                        if model.busy { ProgressView().tint(.white) }
                         else { Image(systemName: "checkmark.circle.fill") }
-                        Text(model.respringing ? L("NeoSpring…", "NeoSpring…") : (model.busy ? L("Записываю…", "Writing…") : L("Применить и перезапустить", "Apply and respring")))
+                        Text(model.busy ? L("Записываю…", "Writing…") : L("Применить и перезапустить", "Apply and respring"))
                             .nimeFont(size: 12, weight: .semibold, design: .rounded)
                     }
                     .frame(maxWidth: .infinity, minHeight: 46)
                 }
-                .disabled(model.busy || model.respringing)
+                .disabled(model.busy)
                 .accessibilityIdentifier("resolution-apply-button")
 
                 GlassButton {
@@ -500,7 +481,7 @@ struct ResolutionView: View {
                         .nimeFont(size: 12, weight: .semibold, design: .rounded)
                         .frame(maxWidth: .infinity, minHeight: 46)
                 }
-                .disabled(model.busy || model.respringing)
+                .disabled(model.busy)
                 .accessibilityIdentifier("resolution-reset-button")
             }
 
