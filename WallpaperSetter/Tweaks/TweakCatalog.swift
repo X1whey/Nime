@@ -201,4 +201,16 @@ enum TweakCatalog {
         risk: .medium,
         howToUndo: L("Нажми «Вернуть»: оригинал запишется обратно.", "Tap Restore: the original is written back.")
     )
+
+    static func statusBarFeatureInfo(_ feature: StatusBarFeature, iosMajor: Int) -> TweakInfo {
+        return TweakInfo(
+            id: "status-feature",
+            title: L("Статус-бар", "Status bar"),
+            whatItDoes: L("Твики статус-бара.", "Status bar tweaks."),
+            whatChanges: L("Различные твики.", "Various tweaks."),
+            supportedVersions: L("iOS 15.0–27.3 RC при рабочем Hotd0g.", "iOS 15.0 to 27.3 RC with working Hotd0g."),
+            risk: .low,
+            howToUndo: L("Отключить твик.", "Disable the tweak.")
+        )
+    }
 }
