@@ -29,13 +29,13 @@ final class RespringTests: XCTestCase {
         XCTAssertTrue(report.userMessage.contains("FBSSystemService / SBSRelaunchAction"), report.userMessage)
     }
 
-    func testNotifyMessageDoesNotClaimConfirmedRestart() {
+    func testNotifyAttemptReportsFailureOnIOS27() {
         let report = RespringReport.select(from: [
-            RespringAttempt(method: .notify, ok: true, detail: "notify_post=0")
+            RespringAttempt(method: .notify, ok: false, detail: "notify_post=0 (on iOS 27 notifications do not restart SpringBoard)")
         ])
-        XCTAssertTrue(report.ok)
-        XCTAssertEqual(report.method, .notify)
-        XCTAssertTrue(report.userMessage.contains(L("не подтверждает", "does not confirm")), report.userMessage)
+        XCTAssertFalse(report.ok)
+        XCTAssertNil(report.method)
+        XCTAssertTrue(report.userMessage.contains(L("не найден", "No home screen restart method")), report.userMessage)
     }
 
     func testRespringDoesNotRunWithoutConfirmation() {
