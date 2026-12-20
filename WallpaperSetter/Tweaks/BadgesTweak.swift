@@ -245,7 +245,7 @@ struct BadgeEditorView: View {
 
                 if let last = BadgeService.storedLastValue() {
                     Text(L("Последнее успешное значение: \(last). Предшественник: \(BadgeService.storedPreviousValue().map(String.init) ?? "неизвестен"). Это история NIME, а не копия системного состояния.", "Last successful value: \(last). Predecessor: \(BadgeService.storedPreviousValue().map(String.init) ?? "unknown"). This is NIME history, not a copy of the system state."))
-                        .nimeFont(size: 12, weight: .medium, design: .rounded)
+                        .nimeFont(size: 10, weight: .medium, design: .rounded)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 } else {
