@@ -72,14 +72,8 @@ final class StatusBarTweaksModel: ObservableObject {
                 case .success(let restored):
                     self.settings = StatusBarSettings()
                     if restored > 0 {
-                        self.message = L("Оригинал статус-бара возвращён и проверен чтением. Запускается перезапуск рабочего стола…", "Status bar original restored and verified by reading. Starting home screen restart…")
+                        self.message = L("Оригинал статус-бара возвращён и проверен чтением. Перезапуск рабочего стола на iOS 27 не гарантирован — перезагрузи iPhone, чтобы применить.", "Status bar original restored and verified by reading. Home screen restart is not guaranteed on iOS 27 — restart the iPhone to apply.")
                         TweakOperationLog.shared.append("Статус-бар: возвращён оригинал (файлов \(restored))")
-                        DispatchQueue.global(qos: .userInitiated).async {
-                            let report = RespringService.perform()
-                            DispatchQueue.main.async {
-                                self.message = L("Оригинал статус-бара возвращён. \(report.userMessage)", "Status bar original restored. \(report.userMessage)")
-                            }
-                        }
                     } else {
                         self.message = L("Сохранённых изменений статус-бара не было.", "There were no saved status bar changes.")
                         TweakOperationLog.shared.append("Статус-бар: возвращён оригинал (файлов \(restored))")
@@ -108,23 +102,11 @@ final class StatusBarTweaksModel: ObservableObject {
                 case .success(let report):
                     self.settings = report.settings
                     if report.settings.isEmpty {
-                        self.message = L("Пункт возвращён к исходному значению. Запускается перезапуск рабочего стола…", "The item is back to its original value. Starting home screen restart…")
+                        self.message = L("Пункт возвращён к исходному значению. Перезапуск рабочего стола на iOS 27 не гарантирован — перезагрузи iPhone, чтобы применить.", "The item is back to its original value. Home screen restart is not guaranteed on iOS 27 — restart the iPhone to apply.")
                         TweakOperationLog.shared.append("Статус-бар: сохранено пунктов — \(report.settings.activeFeatureCount)")
-                        DispatchQueue.global(qos: .userInitiated).async {
-                            let respringReport = RespringService.perform()
-                            DispatchQueue.main.async {
-                                self.message = L("Пункт возвращён к исходному значению. \(respringReport.userMessage)", "The item is back to its original value. \(respringReport.userMessage)")
-                            }
-                        }
                     } else {
-                        self.message = L("Сохранено и проверено чтением (\(report.writtenBytes) байт). Запускается перезапуск рабочего стола…", "Saved and verified by reading (\(report.writtenBytes) bytes). Starting home screen restart…")
+                        self.message = L("Сохранено и проверено чтением (\(report.writtenBytes) байт). Перезапуск рабочего стола на iOS 27 не гарантирован — перезагрузи iPhone, чтобы применить.", "Saved and verified by reading (\(report.writtenBytes) bytes). Home screen restart is not guaranteed on iOS 27 — restart the iPhone to apply.")
                         TweakOperationLog.shared.append("Статус-бар: сохранено пунктов — \(report.settings.activeFeatureCount)")
-                        DispatchQueue.global(qos: .userInitiated).async {
-                            let respringReport = RespringService.perform()
-                            DispatchQueue.main.async {
-                                self.message = L("Сохранено (\(report.writtenBytes) байт). \(respringReport.userMessage)", "Saved (\(report.writtenBytes) bytes). \(respringReport.userMessage)")
-                            }
-                        }
                     }
                     self.messageIsError = false
                 case .failure(let error):
@@ -413,7 +395,7 @@ struct StatusBarSectionView: View {
             .accessibilityLabel(L("Не поддерживается на этой iOS","Not supported on this iOS"))
     }
 
-    private func activePill(_ text: String) -> some View {
+    private var activePill: some View {
         Text(text.uppercased())
             .nimeFont(size: 8, weight: .bold, design: .rounded)
             .foregroundStyle(readableAccentText)
