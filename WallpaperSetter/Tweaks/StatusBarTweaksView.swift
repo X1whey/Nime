@@ -395,7 +395,7 @@ struct StatusBarSectionView: View {
             .accessibilityLabel(L("Не поддерживается на этой iOS","Not supported on this iOS"))
     }
 
-    private var activePill: some View {
+    private func activePill(_ text: String) -> some View {
         Text(text.uppercased())
             .nimeFont(size: 8, weight: .bold, design: .rounded)
             .foregroundStyle(readableAccentText)
