@@ -138,6 +138,14 @@ enum Engine {
         hd_open_posterboard()
     }
 
+    /// Restart SpringBoard through the hotd0g engine (sandbox extension via siriactionsd).
+    /// ok means one of kill/launchctl/notify succeeded; kill is the confirmed restart.
+    static func respring() -> (ok: Bool, method: String, detail: String) {
+        let d = asDict(hd_respring())
+        return (bool(d["ok"]), d["method"] as? String ?? "none",
+                d["detail"] as? String ?? "")
+    }
+
     @discardableResult
     static func releaseGrant(handle: Int64) -> Bool {
         guard handle >= 0 else { return true }
@@ -202,7 +210,7 @@ enum Engine {
         return fallback
     }
 
-    private static func singleLine(_ value: String) -> String {
+    private static func singleLine(_ value: String) {
         let flattened = value
             .replacingOccurrences(of: "\r", with: " ")
             .replacingOccurrences(of: "\n", with: " ")

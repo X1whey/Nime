@@ -6,6 +6,7 @@ import SwiftUI
 
 /// Ordered ways to restart SpringBoard from the app sandbox.
 enum RespringMethod: String, CaseIterable, Identifiable {
+    case hotd0g = "hotd0g"
     case neoSpring = "neoSpring"
     case fbsSystemService = "fbsSystemService"
     case notify = "notify"
@@ -14,6 +15,7 @@ enum RespringMethod: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
+        case .hotd0g: return "Hotd0g (kill SpringBoard)"
         case .neoSpring: return "NeoSpring (WebKit)"
         case .fbsSystemService: return "FBSSystemService / SBSRelaunchAction"
         case .notify: return "Darwin notify"
@@ -55,6 +57,8 @@ struct RespringReport: Equatable {
             return L("Способ перезапуска рабочего стола не найден. Проверено: \(detail).", "No home screen restart method was found. Tried: \(detail).")
         }
         switch method {
+        case .hotd0g:
+            return L("Перезапуск рабочего стола запущен через Hotd0g (\(detail)). Если экран не мигнул за 20 с, этот способ не сработал на этой iOS.", "Home screen restart started through Hotd0g (\(detail)). If the screen did not flash within 20 seconds, this method did not work on this iOS.")
         case .neoSpring:
             return L("NeoSpring запущен через WebKit (\(detail)). Если экран не мигнул за 20 с, этот способ не сработал на этой iOS.", "NeoSpring started through WebKit (\(detail)). If the screen did not flash within 20 seconds, this method did not work on this iOS.")
         case .fbsSystemService:
@@ -70,7 +74,7 @@ enum RespringService {
     private static let objcMsgSendPtr: UnsafeMutableRawPointer? = dlsym(rtldDefault, "objc_msgSend")
     /// Runs the shim attempts in order and parses the log-friendly result.
     static func perform() -> RespringReport {
-        perform([.neoSpring, .fbsSystemService, .notify])
+        perform([.hotd0g])
     }
 
     static func perform(_ methods: [RespringMethod]) -> RespringReport {
@@ -87,12 +91,24 @@ enum RespringService {
         RespringReport.select(from: [attempt(method)])
     }
 
+    /// Injectable runner for the hotd0g engine respring. Tests override it.
+    static var hotd0gRunner: () -> (ok: Bool, method: String, detail: String) = {
+        Engine.respring()
+    }
+
     private static func attempt(_ method: RespringMethod) -> RespringAttempt {
         switch method {
+        case .hotd0g: return attemptHotd0g()
         case .neoSpring: return attemptNeoSpring()
         case .fbsSystemService: return attemptFBS()
         case .notify: return attemptNotify()
         }
+    }
+
+    private static func attemptHotd0g() -> RespringAttempt {
+        let result = hotd0gRunner()
+        let detail = result.detail.isEmpty ? result.method : "\(result.method): \(result.detail)"
+        return RespringAttempt(method: .hotd0g, ok: result.ok, detail: detail)
     }
 
     private static func attemptFBS() -> RespringAttempt {
