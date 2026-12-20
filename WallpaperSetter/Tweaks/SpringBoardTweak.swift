@@ -590,7 +590,7 @@ struct SpringBoardExtrasView: View {
                             .frame(maxWidth: .infinity)
                             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                             .accessibilityIdentifier("springboard-export-preview")
-                        Text(L("Островок: \(dynamicIslandInExport ? "добавлен" : "не добавлен"). Размер: \(Int(exportedImage.size.width))×\(Int(exportedImage.size.height)).", "Island: \(dynamicIslandInExport ? "included" : "not included"). Size: \(Int(exportedImage.size.width))×\(Int(exportedImage.size.height))."))
+                        Text(L("Островок: \(dynamicIslandInExport ? "добавлен" : "не добавлен").", "Island: \(dynamicIslandInExport ? "included" : "not included")."))
                             .nimeFont(size: 10, weight: .medium, design: .rounded)
                             .foregroundStyle(.secondary)
                     }
@@ -764,8 +764,7 @@ struct SpringBoardExtrasView: View {
         do {
             try data.write(to: url, options: .atomic)
             exportedImage = image
-            let islandLabel = dynamicIslandInExport ? "добавлен" : "не добавлен"
-            message = L("Макет готов: островок \(islandLabel). Нажми «Поделиться», чтобы сохранить.", "Mock ready. Tap Share to save.")
+            message = L("Макет готов: островок \(dynamicIslandInExport ? "включён" : "выключен"). Нажми «Поделиться», чтобы сохранить.", "Mock ready: island \(dynamicIslandInExport ? "included" : "not included"). Tap Share to save.")
             messageIsError = false
             shareItem = PasscodeExportItem(urls: [url])
             TweakOperationLog.shared.append("SpringBoard: макет экспортирован (островок: \(dynamicIslandInExport ? "да" : "нет"))")
@@ -862,7 +861,7 @@ struct LocalClockPanelView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack {
                         Text(L("ПОКАЗЫВАТЬ СЕКУНДЫ", "SHOW SECONDS"))
-                            .nimeFont(size: 10, weight: .bold, design: .rounded)
+                            .nimeFont(size: 9, weight: .bold, design: .rounded)
                             .foregroundStyle(NIMEReadableTextColor.foreground(for: colorScheme))
                         Spacer()
                         Toggle("", isOn: $visible)
