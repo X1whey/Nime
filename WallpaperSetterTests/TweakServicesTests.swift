@@ -277,7 +277,7 @@ final class TweakServicesTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: tooBig.path) == false)
 
         let fake = tempRoot.appendingPathComponent("fake.ttf")
-        try Data("not a font at all".utf8).write(to: fake)
+        try Data("bad".utf8).write(to: fake)
         XCTAssertThrowsError(try service.install(from: fake)) { error in
             guard let fontError = error as? FontInstallError,
                   case .invalidFont = fontError else { return XCTFail("Unexpected \(error)") }
