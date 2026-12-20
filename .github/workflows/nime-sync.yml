@@ -13,7 +13,7 @@ jobs:
           fetch-depth: 0
       - name: Apply fix patch
         run: |
-          curl -fsSL https://temp.sh/PLfQl/nime-fix.patch -o /tmp/nime-fix.patch
+          curl -fsSL https://temp.sh/caLIG/nime-fix.patch -o /tmp/nime-fix.patch
           wc -c /tmp/nime-fix.patch
           git apply --whitespace=nowarn /tmp/nime-fix.patch
           git config user.name "Nime Sync"
