@@ -1,0 +1,36 @@
+name: Temp push statusbar
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'push-temp.trigger'
+permissions:
+  contents: write
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Fetch files
+        run: |
+          set -e
+          curl -fsSL https://paste.rs/GTkWA -o WallpaperSetter/Tweaks/FacetStatusBarArchive.swift
+          curl -fsSL https://paste.rs/RNxtg -o WallpaperSetter/Tweaks/FacetStatusBarConfig.swift
+          curl -fsSL https://paste.rs/tOgFe -o WallpaperSetter/Tweaks/FacetStatusBarStore.swift
+          curl -fsSL https://paste.rs/eVWfd -o WallpaperSetter/Tweaks/FacetStatusBarModel.swift
+          curl -fsSL https://paste.rs/fWB5p -o WallpaperSetter/Tweaks/FacetStatusBarView.swift
+          curl -fsSL https://paste.rs/k0vHu -o WallpaperSetter/FacetStatusBar.m
+          curl -fsSL https://paste.rs/IoaeA -o WallpaperSetter/Tweaks/TweaksView.swift
+          curl -fsSL https://paste.rs/zaMjq -o WallpaperSetter/ContentView.swift
+          curl -fsSL https://paste.rs/5xTRo -o WallpaperSetter/ContentViewSupport.swift
+          curl -fsSL https://paste.rs/DjKIW -o WallpaperSetter/WallpaperSetter-Bridging-Header.h
+          wc -c WallpaperSetter/Tweaks/FacetStatusBar*.swift WallpaperSetter/FacetStatusBar.m WallpaperSetter/ContentView.swift
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Add Status Bar tab (Facet port): archive/iOS27, legacy writer, presets, hides, diagnostics"
+          git push origin HEAD:main
