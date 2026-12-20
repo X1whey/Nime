@@ -282,7 +282,7 @@ final class TweakServicesTests: XCTestCase {
         }
         // The copied file must be removed after Core Text rejects it.
         let files = (try? FileManager.default.contentsOfDirectory(atPath: service.filesDirectory.path)) ?? []
-        assertTrue(files.isEmpty)
+        XCTAssertTrue(files.isEmpty)
         XCTAssertTrue(service.loadCatalog().isEmpty)
         XCTAssertTrue(service.restoreAtLaunch().isEmpty)
     }

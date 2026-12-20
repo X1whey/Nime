@@ -91,6 +91,8 @@ enum MGValueKind: String, CaseIterable, Identifiable {
         }
     }
 
+    func text(for value: Any) -> String { Self.text(for: value) }
+
     static func text(for value: Any) -> String {
         let kind = detect(value)
         switch kind {

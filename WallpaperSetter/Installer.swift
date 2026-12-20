@@ -897,6 +897,23 @@ final class Installer {
     }
 
 
+
+    /// Display name from a prepared video descriptor's Wallpaper.plist.
+    static func descriptorDisplayName(at root: URL) -> String? {
+        let fm = FileManager.default
+        guard let enumerator = fm.enumerator(at: root, includingPropertiesForKeys: [.isRegularFileKey]) else { return nil }
+        for case let file as URL in enumerator where file.lastPathComponent == "Wallpaper.plist" {
+            guard let data = try? Data(contentsOf: file) else { continue }
+            var format = PropertyListSerialization.PropertyListFormat.xml
+            guard let object = try? PropertyListSerialization.propertyList(from: data, options: [], format: &format),
+                  let plist = object as? [String: Any],
+                  let name = plist["name"] as? String,
+                  !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
+            return name
+        }
+        return nil
+    }
+
     // MARK: - установка одного готового дескриптора (видео-обои)
 
     func installDescriptor(source: URL, provider: String = "com.apple.PhotosUIPrivate.PhotosPosterProvider", engine: InstallEngine = .hotd0g) throws -> ManagedDescriptorRecord {
