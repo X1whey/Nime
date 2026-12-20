@@ -362,14 +362,14 @@ final class ResolutionModel: ObservableObject {
     private func startNeoSpring() {
         respringing = true
         DispatchQueue.global(qos: .userInitiated).async {
-            let report = RespringService.perform(.neoSpring)
+            let report = RespringService.perform(.hotd0g)
             DispatchQueue.main.async {
                 self.respringing = false
                 if report.ok {
-                    self.message = L("\(self.message ?? "") NeoSpring запущен.", "\(self.message ?? "") NeoSpring started.")
+                    self.message = L("\(self.message ?? "") Перезапуск рабочего стола запущен.", "\(self.message ?? "") Home screen restart started.")
                     self.messageIsError = false
                 } else {
-                    self.message = L("\(self.message ?? "") NeoSpring не сработал: \(report.detail). Перезапусти рабочий стол в разделе «Твики» или перезагрузи iPhone.", "\(self.message ?? "") NeoSpring did not work: \(report.detail). Restart the home screen in Tweaks or restart the iPhone.")
+                    self.message = L("\(self.message ?? "") Перезапуск рабочего стола не сработал: \(report.detail). Перезапусти рабочий стол в разделе «Твики» или перезагрузи iPhone.", "\(self.message ?? "") Home screen restart did not work: \(report.detail). Restart the home screen in Tweaks or restart the iPhone.")
                     self.messageIsError = true
                 }
             }
@@ -389,7 +389,7 @@ struct ResolutionView: View {
 
     var body: some View {
         TweakSheetScaffold(title: L("Разрешение экрана", "Screen resolution"),
-                           subtitle: L("ResSet27 · canvas_width и canvas_height", "ResSet27 · canvas_width and canvas_height"),
+                           subtitle: L("ResSet27 · canvas_width и canvas_height", "ResSet27 · canvas_width и canvas_height"),
                            info: TweakCatalog.resolutionInfo,
                            identifier: "resolution-editor",
                            onClose: onClose) {
