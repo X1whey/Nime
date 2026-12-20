@@ -150,6 +150,10 @@ struct TweaksView: View {
     @State private var editingCard: WalletCard?
     @State private var activeSheet: ActiveTweakSheet?
     @State private var showLogClearConfirmation = false
+    @State private var showCarrierPicker = false
+    @State private var carrierBusy = false
+    @State private var carrierMessage: String?
+    @State private var carrierMessageIsError = false
 
     private var accentColor: Color { themeManager.accentColor }
     private var readableAccentText: Color { NIMEReadableTextColor.foreground(for: colorScheme) }
@@ -213,6 +217,7 @@ struct TweaksView: View {
                               info: TweakCatalog.mobileGestaltInfo, rowTitle: L("Редактор MobileGestalt","MobileGestalt editor"),
                               rowSubtitle: L("Просмотр CacheExtra, безопасные поля, пресеты региона, журнал и откат","View CacheExtra, safe fields, region presets, journal and rollback"),
                               rowSymbol: "wrench.and.screwdriver.fill", id: "mobilegestalt", sheet: .mobileGestalt)
+                carrierSetupSection
                 operationLogSection
                 Spacer(minLength: 8)
             }
@@ -233,6 +238,48 @@ struct TweaksView: View {
         .sheet(item: $activeSheet) { sheet in
             sheetContent(sheet)
                 .environmentObject(themeManager)
+        }
+        .sheet(isPresented: $showCarrierPicker) {
+            TendiesDocumentPicker { selection in
+                showCarrierPicker = false
+                switch selection {
+                case .selected(let url):
+                    carrierBusy = true
+                    carrierMessage = nil
+                    DispatchQueue.global(qos: .userInitiated).async {
+                        var resultMessage = ""
+                        var isError = false
+                        let accessing = url.startAccessingSecurityScopedResource()
+                        defer { if accessing { url.stopAccessingSecurityScopedResource() } }
+                        do {
+                            let bookmark = try url.bookmarkData(options: [.withSecurityScope],
+                                                               includingResourceValuesForKeys: nil,
+                                                               relativeTo: nil)
+                            let prepared = Engine.setCarrierBookmark(bookmark)
+                            if prepared.ok {
+                                resultMessage = L("Carrier установлен: источник \(prepared.source). Перезапусти NIME, чтобы применить.", "Carrier set: source \(prepared.source). Restart NIME to apply.")
+                            } else {
+                                resultMessage = L("Не удалось использовать закладку: \(prepared.detail). Выбери папку «На iPhone» целиком.", "Could not use bookmark: \(prepared.detail). Pick the “On My iPhone” folder itself.")
+                                isError = true
+                            }
+                        } catch {
+                            resultMessage = L("Ошибка создания закладки: \(error.localizedDescription)", "Bookmark creation failed: \(error.localizedDescription)")
+                            isError = true
+                        }
+                        DispatchQueue.main.async {
+                            carrierBusy = false
+                            carrierMessage = resultMessage
+                            carrierMessageIsError = isError
+                        }
+                    }
+                case .cancelled:
+                    break
+                case .failed(let error):
+                    carrierMessage = error.localizedDescription
+                    carrierMessageIsError = true
+                }
+            }
+            .ignoresSafeArea()
         }
         .confirmationDialog(L("Точно перезапустить?","Restart now?"), isPresented: $respring.showConfirmation, titleVisibility: .visible) {
             Button(L("Перезапустить","Restart"), role: .destructive) {
@@ -520,6 +567,67 @@ struct TweaksView: View {
         }
     }
 
+    private var carrierSetupSection: some View {
+        GlassCard(surface: .quiet) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 8) {
+                    Image(systemName: "folder.badge.gearshape")
+                        .nimeFont(size: 11, weight: .bold)
+                        .foregroundStyle(accentColor)
+                    Text(L("CARRIER HOTD0G (ДОСТУП К ФАЙЛАМ)", "HOTD0G CARRIER (FILE ACCESS)"))
+                        .nimeFont(size: 10, weight: .bold, design: .rounded)
+                        .foregroundStyle(readableAccentText)
+                    Spacer()
+                }
+                Text(L("Если твики не применяются, выбери папку «На iPhone» (или нужный контейнер) в пикере: NIME создаст закладку и использует её как carrier. Это честный шаг — без него доступ к чужим контейнерам на iOS 27.3 не гарантируется.", "If tweaks do not apply, pick the “On My iPhone” folder (or the needed container) in the picker: NIME creates a bookmark and uses it as the carrier. This is a genuine step — without it, access to other containers on iOS 27.3 is not guaranteed."))
+                    .nimeFont(size: 11, weight: .medium, design: .rounded)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 10) {
+                    GlassButton(prominent: true) {
+                        showCarrierPicker = true
+                    } label: {
+                        HStack(spacing: 8) {
+                            if carrierBusy { ProgressView().tint(.white) }
+                            else { Image(systemName: "folder.badge.plus") }
+                            Text(carrierBusy ? L("Настраиваю…", "Setting up…") : L("Выбрать папку-носитель", "Choose carrier folder"))
+                                .nimeFont(size: 12, weight: .semibold, design: .rounded)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 42)
+                    }
+                    .disabled(carrierBusy)
+                    .accessibilityIdentifier("carrier-setup-pick-button")
+                    GlassButton {
+                        carrierBusy = true
+                        DispatchQueue.global(qos: .userInitiated).async {
+                            let prepared = Engine.prepareCarrier()
+                            DispatchQueue.main.async {
+                                carrierBusy = false
+                                carrierMessage = L("Carrier: источник \(prepared.source), fpid=\(prepared.fpid ? "да" : "нет").", "Carrier: source \(prepared.source), fpid=\(prepared.fpid ? "yes" : "no").")
+                                carrierMessageIsError = !prepared.fpid
+                            }
+                        }
+                    } label: {
+                        Text(L("Обновить", "Refresh"))
+                            .nimeFont(size: 11, weight: .semibold, design: .rounded)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 8)
+                    }
+                    .disabled(carrierBusy)
+                    .accessibilityIdentifier("carrier-setup-refresh-button")
+                }
+                if let carrierMessage, !carrierMessage.isEmpty {
+                    Text(carrierMessage)
+                        .nimeFont(size: 11, weight: .medium, design: .rounded)
+                        .foregroundStyle(carrierMessageIsError ? Color(red: 1, green: 0.42, blue: 0.44) : .secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("carrier-status-message")
+                }
+            }
+        }
+        .accessibilityIdentifier("tweak-section-carrier-setup")
+    }
+
     private var operationLogSection: some View {
         GlassCard(surface: .quiet) {
             VStack(alignment: .leading, spacing: 10) {
@@ -770,6 +878,7 @@ struct WalletEditorView: View {
                                     let newZoom = min(5, max(1, baseZoom * value))
                                     zoom = newZoom
                                     offset = WalletArtwork.clampedOffset(offset, imageSize: imageSize,
+
                                                                          viewportSize: geometry.size, zoom: newZoom)
                                 }
                                 .onEnded { _ in
