@@ -210,7 +210,7 @@ enum Engine {
         return fallback
     }
 
-    private static func singleLine(_ value: String) {
+    private static func singleLine(_ value: String) -> String {
         let flattened = value
             .replacingOccurrences(of: "\r", with: " ")
             .replacingOccurrences(of: "\n", with: " ")
