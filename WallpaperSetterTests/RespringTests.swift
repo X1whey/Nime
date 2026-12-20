@@ -24,7 +24,7 @@ final class RespringTests: XCTestCase {
         let report = RespringReport.select(from: attempts)
         XCTAssertFalse(report.ok)
         XCTAssertNil(report.method)
-        XCTAssertTrue(report.userMessage.contains(L("не найден", "No home screen restart method")), report.userMessage)
+        XCTAssertTrue(report.userMessage.contains(L("не найден", "No working home screen restart method")), report.userMessage)
         XCTAssertTrue(report.userMessage.contains("NeoSpring (WebKit)"), report.userMessage)
         XCTAssertTrue(report.userMessage.contains("FBSSystemService / SBSRelaunchAction"), report.userMessage)
     }
@@ -35,7 +35,7 @@ final class RespringTests: XCTestCase {
         ])
         XCTAssertFalse(report.ok)
         XCTAssertNil(report.method)
-        XCTAssertTrue(report.userMessage.contains(L("не найден", "No home screen restart method")), report.userMessage)
+        XCTAssertTrue(report.userMessage.contains(L("не найден", "No working home screen restart method")), report.userMessage)
     }
 
     func testRespringDoesNotRunWithoutConfirmation() {
