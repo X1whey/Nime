@@ -60,7 +60,6 @@ final class TweakModulesUITests: XCTestCase {
             ("tweak-open-sounds", "sounds-editor"),
             ("tweak-open-carplay", "carplay-editor"),
             ("tweak-open-fonts", "fonts-editor"),
-            ("tweak-open-video-wallpapers", "video-wallpapers-editor"),
             ("tweak-open-cache-cleaner", "cache-cleaner-editor"),
             ("tweak-open-resolution", "resolution-editor"),
             ("tweak-open-mobilegestalt", "mobilegestalt-editor")

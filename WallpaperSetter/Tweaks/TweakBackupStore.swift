@@ -45,6 +45,11 @@ enum TweakSystemFile {
             guard type == S_IFREG else { throw TweakFileError.notRegularFile(path) }
         }
         var fd = open(path, O_WRONLY | O_TRUNC)
+        if fd < 0, (errno == EACCES || errno == EPERM) {
+            // File may be read-only even after a Hotd0g grant; try to relax mode.
+            _ = chmod(path, 0o644)
+            fd = open(path, O_WRONLY | O_TRUNC)
+        }
         if fd < 0, errno == ENOENT {
             fd = open(path, O_CREAT | O_WRONLY | O_TRUNC, 0o644)
         }
@@ -318,7 +323,7 @@ final class TweakBackupStore {
                 do {
                     try TweakSystemFile.removeIfExists(atPath: entry.targetPath)
                 } catch {
-                    throw TweakBackupError.io("Не удалось удалить «\(entry.targetPath)»: \(error.localizedDescription)")
+                    throw TweakBackupError.io("Не удалось вернуть «\(entry.targetPath)»: \(error.localizedDescription)")
                 }
             }
             restored += 1
