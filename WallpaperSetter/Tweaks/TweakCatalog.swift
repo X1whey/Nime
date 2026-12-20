@@ -4,8 +4,8 @@ import Foundation
 enum TweakCatalog {
     static let mainSectionInfo = TweakInfo(
         id: "section-main",
-        title: L("Главная секция", "Main section"),
-        whatItDoes: L("Основная секция твиков.", "Main tweaks section."),
+        title: L("Основное", "Main"),
+        whatItDoes: L("Ссылки на уже готовые возможности NIME: обои PosterBoard и темы экрана код-пароля. Они остаются на своих вкладках и работают как раньше.", "Links to NIME features that are already available: PosterBoard wallpapers and passcode screen themes. They stay on their tabs and work as before."),
         whatChanges: L("Различные твики.", "Various tweaks."),
         supportedVersions: L("iOS 15.0–27.3 RC при рабочем Hotd0g.", "iOS 15.0 to 27.3 RC with working Hotd0g."),
         risk: .low,
