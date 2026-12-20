@@ -247,7 +247,7 @@ final class FontInstallerService {
             if CTFontManagerRegisterFontsForURL(url as CFURL, .process, &cfError) {
                 kept.append(record)
             } else {
-                let already = cfError.map { ($0.takeRetainedValue() as NSError).code == 105 } ?? false
+                let already = cfError.map { (($0.takeRetainedValue() as Error) as NSError).code == 105 } ?? false
                 if already { kept.append(record) }
             }
         }
@@ -274,7 +274,7 @@ final class FontInstallerService {
         if fileManager.fileExists(atPath: url.path) {
             var cfError: Unmanaged<CFError>?
             let unregistered = CTFontManagerUnregisterFontsForURL(url as CFURL, .process, &cfError)
-            let already = cfError.map { ($0.takeRetainedValue() as NSError).code == 105 } ?? false
+            let already = cfError.map { (($0.takeRetainedValue() as Error) as NSError).code == 105 } ?? false
             guard unregistered || already else {
                 let detail = cfError.map { (($0.takeRetainedValue()) as Error).localizedDescription } ?? "unknown error"
                 throw FontInstallError.unregisterFailed(detail)
