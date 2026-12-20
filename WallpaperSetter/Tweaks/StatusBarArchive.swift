@@ -238,7 +238,7 @@ enum StatusBarArchiveBuilder {
         let hasCellular = (settings.carrier?.isEmpty == false) || settings.networkType != nil
         if hasCellular {
             let name = settings.carrier?.isEmpty == false ? settings.carrier : nil
-            let type = settings.networkType ?? 10
+            let type = settings.networkType ?? 0
             dataPairs.append(("cellularEntry", .uid(addCellular(name, type: type))))
         }
         if settings.hideFocus {
