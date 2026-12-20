@@ -362,7 +362,7 @@ final class ResolutionModel: ObservableObject {
     private func startNeoSpring() {
         respringing = true
         DispatchQueue.global(qos: .userInitiated).async {
-            let report = RespringService.perform(.hotd0g)
+            let report = RespringService.perform(.neoSpring)
             DispatchQueue.main.async {
                 self.respringing = false
                 if report.ok {
@@ -389,7 +389,7 @@ struct ResolutionView: View {
 
     var body: some View {
         TweakSheetScaffold(title: L("Разрешение экрана", "Screen resolution"),
-                           subtitle: L("ResSet27 · canvas_width и canvas_height", "ResSet27 · canvas_width и canvas_height"),
+                           subtitle: L("ResSet27 · canvas_width и canvas_height", "ResSet27 · canvas_width and canvas_height"),
                            info: TweakCatalog.resolutionInfo,
                            identifier: "resolution-editor",
                            onClose: onClose) {

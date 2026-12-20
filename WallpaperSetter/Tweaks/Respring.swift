@@ -74,7 +74,7 @@ enum RespringService {
     private static let objcMsgSendPtr: UnsafeMutableRawPointer? = dlsym(rtldDefault, "objc_msgSend")
     /// Runs the shim attempts in order and parses the log-friendly result.
     static func perform() -> RespringReport {
-        perform([.hotd0g])
+        perform([.neoSpring])
     }
 
     static func perform(_ methods: [RespringMethod]) -> RespringReport {
@@ -94,6 +94,27 @@ enum RespringService {
     /// Injectable runner for the hotd0g engine respring. Tests override it.
     static var hotd0gRunner: () -> (ok: Bool, method: String, detail: String) = {
         Engine.respring()
+    }
+
+    /// Injectable runner for the NeoSpring (WebKit) respring. Tests override it.
+    static var neoSpringRunner: () -> (ok: Bool, detail: String) = {
+        guard !Thread.isMainThread else {
+            return (false, L("NeoSpring нельзя запускать на главном потоке", "NeoSpring cannot run on the main thread"))
+        }
+        let semaphore = DispatchSemaphore(value: 0)
+        var ok = false
+        var detail = "нет ответа"
+        let runner = NeoSpringRunner()
+        runner.run { success, message in
+            ok = success
+            detail = message
+            semaphore.signal()
+        }
+        let waitResult = semaphore.wait(timeout: .now() + 25)
+        if waitResult == .timedOut {
+            return (false, L("NeoSpring не ответил за 25 с", "NeoSpring did not reply within 25 s"))
+        }
+        return (ok, detail.isEmpty ? "нет ответа" : detail)
     }
 
     private static func attempt(_ method: RespringMethod) -> RespringAttempt {
@@ -173,24 +194,7 @@ enum RespringService {
     }
 
     private static func attemptNeoSpring() -> RespringAttempt {
-        guard !Thread.isMainThread else {
-            return RespringAttempt(method: .neoSpring, ok: false,
-                                  detail: L("NeoSpring нельзя запускать на главном потоке", "NeoSpring cannot run on the main thread"))
-        }
-        let semaphore = DispatchSemaphore(value: 0)
-        var ok = false
-        var detail = "нет ответа"
-        let runner = NeoSpringRunner()
-        runner.run { success, message in
-            ok = success
-            detail = message
-            semaphore.signal()
-        }
-        let waitResult = semaphore.wait(timeout: .now() + 25)
-        if waitResult == .timedOut {
-            return RespringAttempt(method: .neoSpring, ok: false,
-                                  detail: L("NeoSpring не ответил за 25 с", "NeoSpring did not reply within 25 s"))
-        }
+        let (ok, detail) = neoSpringRunner()
         return RespringAttempt(method: .neoSpring, ok: ok,
                                detail: detail.isEmpty ? "нет ответа" : detail)
     }
