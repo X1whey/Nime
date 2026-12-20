@@ -4,7 +4,8 @@ import ImageIO
 @testable import WallpaperSetter
 
 final class TweakServicesTests: XCTestCase {
-    private var tempRoot: URL!    override func setUpWithError() throws {
+    private var tempRoot: URL!
+    override func setUpWithError() throws {
         tempRoot = FileManager.default.temporaryDirectory
             .appendingPathComponent("nime-tweak-tests-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: tempRoot, withIntermediateDirectories: true)
