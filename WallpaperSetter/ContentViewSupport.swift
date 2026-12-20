@@ -644,6 +644,7 @@ var title: String {
 switch self {
 case .general: return L("Основные", "General")
 case .customization: return L("Кастомизация", "Customization")
+case .settings: return L("Настройки", "Settings")
 case .engine: return L("Движок", "Engine")
 case .about: return L("О приложении", "About")
 }

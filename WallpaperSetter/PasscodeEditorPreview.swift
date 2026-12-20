@@ -491,7 +491,7 @@ private struct LayerTransformOverlay: View {
             sideHandle(horizontal: false)
                 .position(x: 0, y: size.height / 2.0)
             sideHandle(horizontal: false)
-                .position(x: size.width, y: size.height)
+                .position(x: size.width, y: size.height / 2.0)
 
             rotateHandle
                 .position(x: size.width, y: 0)
