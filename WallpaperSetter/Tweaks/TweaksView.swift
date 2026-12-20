@@ -144,7 +144,6 @@ struct TweaksView: View {
     @EnvironmentObject private var themeManager: ThemeManager
     @Environment(\.colorScheme) private var colorScheme
     @StateObject private var wallet = WalletTweaksModel()
-    @StateObject private var statusBar = StatusBarTweaksModel()
     @StateObject private var respring = RespringModel()
     @ObservedObject private var operationLog = TweakOperationLog.shared
     @State private var editingCard: WalletCard?
@@ -164,7 +163,6 @@ struct TweaksView: View {
                 pageTitle
                 respringSection
                 walletSection
-                StatusBarSectionView(model: statusBar)
                 moduleSection(title: L("Имя оператора (Carrier Bundle)", "Carrier name (Carrier Bundle)"), symbol: "antenna.radiowaves.left.and.right",
                               info: TweakCatalog.carrierBundleInfo, rowTitle: L("Имя оператора через Carrier Bundles", "Carrier name via Carrier Bundles"),
                               rowSubtitle: L("Только /var/mobile/Library/Carrier Bundles, с бэкапом и откатом", "Only /var/mobile/Library/Carrier Bundles, with backup and rollback"),

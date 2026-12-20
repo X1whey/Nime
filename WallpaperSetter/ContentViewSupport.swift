@@ -582,6 +582,7 @@ enum ToolPage: String, Identifiable {
 case wallpapers
 case passcode
 case tweaks
+case statusBar
 case journal
 case settings
 var id: String { rawValue }
@@ -590,6 +591,7 @@ switch self {
 case .wallpapers: return L("Обои PosterBoard", "PosterBoard Wallpapers")
 case .passcode: return L("Темы код-пароля", "Passcode Themes")
 case .tweaks: return L("Твики и тюнинг", "Tweaks & Tuning")
+case .statusBar: return L("Статус-бар", "Status Bar")
 case .journal: return L("Журнал", "Session Log")
 case .settings: return L("Настройки", "Settings")
 }

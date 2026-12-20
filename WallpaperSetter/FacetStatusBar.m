@@ -137,6 +137,8 @@ NSData *FacetStatusBarOverrideData(FacetStatusBarNativeConfig config) {
     }
     if (config.overrideSecondaryGSMBars) {
         data.overrideSecondaryGSMSignalStrengthBars = 1;
+        data.values.secondaryCellularConfigured = 1;
+        data.overrideSecondaryCellularConfigured = 1;
         data.values.secondaryGSMSignalStrengthBars = config.secondaryGsmBars;
     }
     if (config.overrideWiFiBars) {
