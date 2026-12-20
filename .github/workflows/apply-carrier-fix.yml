@@ -1,4 +1,4 @@
-name: Nime Carrier Fix Apply
+name: Apply Carrier Fix
 on:
   workflow_dispatch:
 permissions:
@@ -14,14 +14,10 @@ jobs:
       - name: Apply edits
         run: |
           python3 - <<'PY'
-          import re, pathlib
+          import pathlib
           p = pathlib.Path("WallpaperSetter/Tweaks/TweaksView.swift")
           s = p.read_text()
-          old = """                moduleSection(title: L("Видео-обои PosterBoard","PosterBoard video wallpapers"), symbol: "video.fill",
-                              info: TweakCatalog.videoWallpapersInfo, rowTitle: L("Видео-обои","Video wallpapers"),
-                              rowSubtitle: L("Видео до 12 секунд: кадрирование, превью, установка и удаление","Video up to 12 seconds: crop, preview, install and remove"),
-                              rowSymbol: "film.fill", id: "video-wallpapers", sheet: .videoWallpapers)
-"""
+          old = "                moduleSection(title: L(\"Видео-обои PosterBoard\",\"PosterBoard video wallpapers\"), symbol: \"video.fill\",\n                              info: TweakCatalog.videoWallpapersInfo, rowTitle: L(\"Видео-обои\",\"Video wallpapers\"),\n                              rowSubtitle: L(\"Видео до 12 секунд: кадрирование, превью, установка и удаление\",\"Video up to 12 seconds: crop, preview, install and remove\"),\n                              rowSymbol: \"film.fill\", id: \"video-wallpapers\", sheet: .videoWallpapers)\n"
           assert old in s, "moduleSection block not found"
           s = s.replace(old, "")
           s = s.replace("let bookmark = try url.bookmarkData(options: [.withSecurityScope],",
@@ -33,17 +29,7 @@ jobs:
 
           p = pathlib.Path("WallpaperSetter/Tweaks/TweakCatalog.swift")
           s = p.read_text()
-          old = """    static let videoWallpapersInfo = TweakInfo(
-        id: "section-video-wallpapers",
-        title: L("Видео-обои", "Video wallpapers"),
-        whatItDoes: L("Твики видео-обоев.", "Video wallpaper tweaks."),
-        whatChanges: L("Различные твики.", "Various tweaks."),
-        supportedVersions: L("iOS 15.0–27.3 RC при рабочем Hotd0g.", "iOS 15.0 to 27.3 RC with working Hotd0g."),
-        risk: .low,
-        howToUndo: L("Отключить твик.", "Disable the tweak.")
-    )
-
-"""
+          old = "    static let videoWallpapersInfo = TweakInfo(\n        id: \"section-video-wallpapers\",\n        title: L(\"Видео-обои\", \"Video wallpapers\"),\n        whatItDoes: L(\"Твики видео-обоев.\", \"Video wallpaper tweaks.\"),\n        whatChanges: L(\"Различные твики.\", \"Various tweaks.\"),\n        supportedVersions: L(\"iOS 15.0–27.3 RC при рабочем Hotd0g.\", \"iOS 15.0 to 27.3 RC with working Hotd0g.\"),\n        risk: .low,\n        howToUndo: L(\"Отключить твик.\", \"Disable the tweak.\")\n    )\n\n"
           assert old in s, "videoWallpapersInfo block not found"
           s = s.replace(old, "")
           p.write_text(s)
@@ -55,7 +41,6 @@ jobs:
           s = s.replace(old, "")
           p.write_text(s)
 
-          import os
           vp = pathlib.Path("WallpaperSetter/Tweaks/PosterBoardVideoTweak.swift")
           if vp.exists():
               vp.unlink()
