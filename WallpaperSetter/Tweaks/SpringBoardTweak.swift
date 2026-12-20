@@ -764,7 +764,8 @@ struct SpringBoardExtrasView: View {
         do {
             try data.write(to: url, options: .atomic)
             exportedImage = image
-            message = L("Макет готов: островок \(dynamicIslandInExport ? "добавлен" : "не добавлен"). Нажми «Поделиться», чтобы сохранить.", "Mock ready: island \(dynamicIslandInExport ? "included" : "not included"). Size: \(Int(exportedImage.size.width))×\(Int(exportedImage.size.height))."))
+            let islandLabel = dynamicIslandInExport ? "добавлен" : "не добавлен"
+            message = L("Макет готов: островок \(islandLabel). Нажми «Поделиться», чтобы сохранить.", "Mock ready. Tap Share to save.")
             messageIsError = false
             shareItem = PasscodeExportItem(urls: [url])
             TweakOperationLog.shared.append("SpringBoard: макет экспортирован (островок: \(dynamicIslandInExport ? "да" : "нет"))")
