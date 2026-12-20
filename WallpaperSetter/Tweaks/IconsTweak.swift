@@ -420,7 +420,7 @@ struct IconEditorView: View {
                         .font(.system(size: 24, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.7))
                     Text(L("Квадрат 1024×1024", "Square 1024×1024"))
-                        .nimeFont(size: 12, weight: .semibold, design: .rounded)
+                        .nimeFont(size: 11, weight: .semibold, design: .rounded)
                         .foregroundStyle(.white.opacity(0.7))
                 }
             }
