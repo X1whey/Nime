@@ -203,6 +203,7 @@ struct TweaksView: View {
                               rowSymbol: "film.fill", id: "video-wallpapers", sheet: .videoWallpapers)
                 moduleSection(title: L("Чистка кэша","Cache cleaner"), symbol: "internaldrive.fill",
                               info: TweakCatalog.cacheCleanerInfo, rowTitle: L("Кэш и большие файлы","Cache and large files"),
+                              rowSubtitle: L("Удаление кэша и больших файлов","Remove cache and large files"),
                               rowSymbol: "trash.slash.fill", id: "cache-cleaner", sheet: .cacheCleaner)
                 moduleSection(title: L("Разрешение экрана","Screen resolution"), symbol: "arrow.up.left.and.arrow.down.right",
                               info: TweakCatalog.resolutionInfo, rowTitle: L("ResSet27 · смена разрешения","ResSet27 screen resolution"),
