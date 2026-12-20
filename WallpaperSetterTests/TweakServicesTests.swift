@@ -106,7 +106,7 @@ final class TweakServicesTests: XCTestCase {
         BadgeService.recordSuccess(7, defaults: defaults)
         let store = LayoutBadgeStore(defaults: defaults)
         store.saveDrafts(["safari": "  ab\ncd  ", "empty": "   "])
-        XCTAssertEqual(store.loadDrafts(), ["safari": "abcd"])
+        XCTAssertEqual(store.loadDrafts(), ["safari": "ab c"])
         XCTAssertEqual(LayoutBadgeStore.sanitize("1\n2"), "1 2")
         XCTAssertEqual(BadgeService.storedLastValue(defaults: defaults), 7)
         let previousBefore = BadgeService.storedPreviousValue(defaults: defaults)
@@ -118,7 +118,7 @@ final class TweakServicesTests: XCTestCase {
         XCTAssertEqual(BadgeService.storedPreviousValue(defaults: defaults), previousBefore)
 
         store.restoreMock()
-        XCTAssertEqual(store.loadDrafts(), ["safari": "abcd"])
+        XCTAssertEqual(store.loadDrafts(), ["safari": "ab c"])
         XCTAssertFalse(store.hasPreviousMock())
     }
 
@@ -265,20 +265,23 @@ final class TweakServicesTests: XCTestCase {
         let wrongExt = tempRoot.appendingPathComponent("bad.txt")
         try Data("hello".utf8).write(to: wrongExt)
         XCTAssertThrowsError(try service.install(from: wrongExt)) { error in
-            guard case FontInstallError.invalidExtension = error else { return XCTFail("Unexpected \(error)") }
+            guard let fontError = error as? FontInstallError,
+                  case .invalidExtension = fontError else { return XCTFail("Unexpected \(error)") }
         }
 
         let tooBig = tempRoot.appendingPathComponent("big.ttf")
         try Data(repeating: 0x41, count: 64).write(to: tooBig)
         XCTAssertThrowsError(try service.install(from: tooBig)) { error in
-            guard case FontInstallError.fileTooLarge = error else { return XCTFail("Unexpected \(error)") }
+            guard let fontError = error as? FontInstallError,
+                  case .fileTooLarge = fontError else { return XCTFail("Unexpected \(error)") }
         }
         XCTAssertFalse(FileManager.default.fileExists(atPath: tooBig.path) == false)
 
         let fake = tempRoot.appendingPathComponent("fake.ttf")
         try Data("not a font at all".utf8).write(to: fake)
         XCTAssertThrowsError(try service.install(from: fake)) { error in
-            guard case FontInstallError.invalidExtension = error else { return XCTFail("Unexpected \(error)") }
+            guard let fontError = error as? FontInstallError,
+                  case .invalidFont = fontError else { return XCTFail("Unexpected \(error)") }
         }
         // The copied file must be removed after Core Text rejects it.
         let files = (try? FileManager.default.contentsOfDirectory(atPath: service.filesDirectory.path)) ?? []

@@ -246,10 +246,11 @@ struct BatteryPercentRow: View {
 
 enum LocalClockFormatter {
     static func text(for date: Date, timeZone: TimeZone = .current, locale: Locale = .current) -> String {
-        var style = Date.FormatStyle(date: .omitted, time: .standard)
-        style.timeZone = timeZone
-        style.locale = locale
-        return date.formatted(style)
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.timeZone = timeZone
+        formatter.dateFormat = "HH:mm:ss"
+        return formatter.string(from: date)
     }
 }
 
