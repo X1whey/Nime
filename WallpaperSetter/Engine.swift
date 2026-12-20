@@ -75,6 +75,19 @@ enum Engine {
         return (d["source"] as? String ?? "none", bool(d["fpid"]))
     }
 
+    /// Забывает кэшированную carrier-закладку и принуждает повторный поиск.
+    static func clearCarrier() -> (ok: Bool, detail: String) {
+        let d = asDict(hd_clear_carrier())
+        return (bool(d["ok"]), d["error"] as? String ?? "")
+    }
+
+    /// Принимает bookmark, выбранный пользователем в пикере, проверяет fpid и делает его carrier.
+    static func setCarrierBookmark(_ data: Data) -> (ok: Bool, source: String, detail: String) {
+        let d = asDict(hd_set_carrier_bookmark(data as NSData))
+        return (bool(d["ok"]), d["source"] as? String ?? "none",
+                d["error"] as? String ?? "")
+    }
+
     /// Состояние carrier-закладки: имя сработавшего источника и наличие fpid.
     static func carrierStatus() -> (source: String, fpid: Bool) {
         let d = asDict(hd_carrier_status())
