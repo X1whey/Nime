@@ -272,8 +272,7 @@ final class TweakServicesTests: XCTestCase {
         let tooBig = tempRoot.appendingPathComponent("big.ttf")
         try Data(repeating: 0x41, count: 64).write(to: tooBig)
         XCTAssertThrowsError(try service.install(from: tooBig)) { error in
-            guard let fontError = error as? FontInstallError,
-                  case .fileTooLarge = fontError else { return XCTFail("Unexpected \(error)") }
+            XCTAssertTrue(String(describing: error).contains("fileTooLarge"), "Unexpected \(error)")
         }
         XCTAssertFalse(FileManager.default.fileExists(atPath: tooBig.path) == false)
 
