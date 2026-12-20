@@ -591,7 +591,6 @@ case .wallpapers: return L("Обои PosterBoard", "PosterBoard Wallpapers")
 case .passcode: return L("Темы код-пароля", "Passcode Themes")
 case .tweaks: return L("Твики и тюнинг", "Tweaks & Tuning")
 case .journal: return L("Журнал", "Session Log")
-case .settings: return L("Настройки", "Settings")
 }
 }
 }
@@ -644,7 +643,6 @@ var title: String {
 switch self {
 case .general: return L("Основные", "General")
 case .customization: return L("Кастомизация", "Customization")
-case .settings: return L("Настройки", "Settings")
 case .engine: return L("Движок", "Engine")
 case .about: return L("О приложении", "About")
 }

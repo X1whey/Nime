@@ -8,8 +8,8 @@ struct CarPlayCanvas: Codable, Equatable, Identifiable {
 
     static let maxLongSide = 4096
     static let presets: [CarPlayCanvas] = [
-        CarPlayCanvas(width: 1920, height: 1080),
-        CarPlayCanvas(width: 1920, height: 960)
+        CarPlayCanvas(width: 1920, height: 1080)!,
+        CarPlayCanvas(width: 1920, height: 960)!
     ]
     static let presetTitles = ["16:9", "2:1"]
 
