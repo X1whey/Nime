@@ -1,29 +1,71 @@
-name: Nime Sync
+name: Nime Carrier Fix Apply
 on:
   workflow_dispatch:
 permissions:
   contents: write
 jobs:
-  sync:
+  apply:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           ref: main
           fetch-depth: 0
-      - name: Apply fix patch
+      - name: Apply edits
         run: |
-          curl -fsSL https://temp.sh/caLIG/nime-fix.patch -o /tmp/nime-fix.patch
-          wc -c /tmp/nime-fix.patch
-          git apply --whitespace=nowarn /tmp/nime-fix.patch
+          python3 - <<'PY'
+          import re, pathlib
+          p = pathlib.Path("WallpaperSetter/Tweaks/TweaksView.swift")
+          s = p.read_text()
+          old = """                moduleSection(title: L("Видео-обои PosterBoard","PosterBoard video wallpapers"), symbol: "video.fill",
+                              info: TweakCatalog.videoWallpapersInfo, rowTitle: L("Видео-обои","Video wallpapers"),
+                              rowSubtitle: L("Видео до 12 секунд: кадрирование, превью, установка и удаление","Video up to 12 seconds: crop, preview, install and remove"),
+                              rowSymbol: "film.fill", id: "video-wallpapers", sheet: .videoWallpapers)
+"""
+          assert old in s, "moduleSection block not found"
+          s = s.replace(old, "")
+          s = s.replace("let bookmark = try url.bookmarkData(options: [.withSecurityScope],",
+                        "let bookmark = try url.bookmarkData(options: [],")
+          old2 = "        case .videoWallpapers: PosterBoardVideoView { activeSheet = nil }\n"
+          assert old2 in s, "case line not found"
+          s = s.replace(old2, "")
+          p.write_text(s)
+
+          p = pathlib.Path("WallpaperSetter/Tweaks/TweakCatalog.swift")
+          s = p.read_text()
+          old = """    static let videoWallpapersInfo = TweakInfo(
+        id: "section-video-wallpapers",
+        title: L("Видео-обои", "Video wallpapers"),
+        whatItDoes: L("Твики видео-обоев.", "Video wallpaper tweaks."),
+        whatChanges: L("Различные твики.", "Various tweaks."),
+        supportedVersions: L("iOS 15.0–27.3 RC при рабочем Hotd0g.", "iOS 15.0 to 27.3 RC with working Hotd0g."),
+        risk: .low,
+        howToUndo: L("Отключить твик.", "Disable the tweak.")
+    )
+
+"""
+          assert old in s, "videoWallpapersInfo block not found"
+          s = s.replace(old, "")
+          p.write_text(s)
+
+          p = pathlib.Path("WallpaperSetter/Tweaks/TweakScreenScaffold.swift")
+          s = p.read_text()
+          old = "    case videoWallpapers\n"
+          assert old in s, "case videoWallpapers not found"
+          s = s.replace(old, "")
+          p.write_text(s)
+
+          import os
+          vp = pathlib.Path("WallpaperSetter/Tweaks/PosterBoardVideoTweak.swift")
+          if vp.exists():
+              vp.unlink()
+          print("done")
+          PY
+      - name: Commit and push
+        run: |
           git config user.name "Nime Sync"
-          git config user.email "actions@users.noreply.github.com"
+          git config user.email "nime-sync@users.noreply.github.com"
           git add -A
-          git commit -m "fix: carrier bookmark Data bridging, iOS-available bookmark options; remove video wallpapers; port resolution diagnostics"
-          git push origin main
-      - name: Remove temporary sync workflow
-        run: |
-          git pull --rebase origin main
-          git rm .github/workflows/nime-sync.yml
-          git commit -m "Remove temporary sync workflow"
+          if git diff --cached --quiet; then echo "no changes"; exit 0; fi
+          git commit -m "Remove video wallpapers, fix carrier bookmark options"
           git push origin main
