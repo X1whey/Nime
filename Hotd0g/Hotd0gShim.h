@@ -33,6 +33,8 @@ void hd_set_logger(void (^log)(NSString *line));
 NSDictionary *hd_connect(void);
 NSDictionary *hd_carrier_status(void); // source name and whether a carrier with fpid is ready
 NSDictionary *hd_prepare_carrier(void); // run carrier discovery now and return its status
+NSDictionary *hd_clear_carrier(void);    // forget the cached carrier bookmark and force re-discovery
+NSDictionary *hd_set_carrier_bookmark(NSData *bookmark); // validate and adopt a user-picked carrier bookmark
 NSDictionary *hd_grant(NSString *path);         // resolve a user-space bookmark and consume its scope
 int hd_release_grant(int64_t handle);            // 0 on success or when there is no handle
 
