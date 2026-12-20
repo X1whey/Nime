@@ -109,7 +109,7 @@ final class FacetStatusBarStore {
 
     func loadSavedConfig() -> FacetStatusBarConfig? {
         guard let data = try? withAccess({ try readOptional(inPlaceConfigPath) }) else { return nil }
-        guard let data, let saved = try? JSONDecoder().decode(FacetStatusBarConfig.self, from: data) else { return nil }
+        guard let saved = try? JSONDecoder().decode(FacetStatusBarConfig.self, from: data) else { return nil }
         return saved
     }
 
