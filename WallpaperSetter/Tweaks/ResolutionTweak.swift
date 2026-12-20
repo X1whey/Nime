@@ -361,7 +361,7 @@ final class ResolutionModel: ObservableObject {
 
     private func startNeoSpring() {
         respringing = true
-        DispatchQueue.global(qos: .userInterface).async {
+        DispatchQueue.global(qos: .userInitiated).async {
             let report = RespringService.perform(.neoSpring)
             DispatchQueue.main.async {
                 self.respringing = false
