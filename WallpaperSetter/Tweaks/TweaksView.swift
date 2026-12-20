@@ -201,10 +201,6 @@ struct TweaksView: View {
                               info: TweakCatalog.experimentalInfo, rowTitle: L("Шрифты","Fonts"),
                               rowSubtitle: L("Экспериментально: установка TTF/OTF в Library и удаление","Experimental: install TTF/OTF into Library and remove"),
                               rowSymbol: "textformat", id: "fonts", rowInfo: TweakCatalog.fontsInfo, sheet: .fonts)
-                moduleSection(title: L("Видео-обои PosterBoard","PosterBoard video wallpapers"), symbol: "video.fill",
-                              info: TweakCatalog.videoWallpapersInfo, rowTitle: L("Видео-обои","Video wallpapers"),
-                              rowSubtitle: L("Видео до 12 секунд: кадрирование, превью, установка и удаление","Video up to 12 seconds: crop, preview, install and remove"),
-                              rowSymbol: "film.fill", id: "video-wallpapers", sheet: .videoWallpapers)
                 moduleSection(title: L("Чистка кэша","Cache cleaner"), symbol: "internaldrive.fill",
                               info: TweakCatalog.cacheCleanerInfo, rowTitle: L("Кэш и большие файлы","Cache and large files"),
                               rowSubtitle: L("Удаление кэша и больших файлов","Remove cache and large files"),
@@ -252,7 +248,7 @@ struct TweaksView: View {
                         let accessing = url.startAccessingSecurityScopedResource()
                         defer { if accessing { url.stopAccessingSecurityScopedResource() } }
                         do {
-                            let bookmark = try url.bookmarkData(options: [.withSecurityScope],
+                            let bookmark = try url.bookmarkData(options: [],
                                                                includingResourceValuesForKeys: nil,
                                                                relativeTo: nil)
                             let prepared = Engine.setCarrierBookmark(bookmark)
@@ -557,7 +553,6 @@ struct TweaksView: View {
         case .sounds: SoundsView { activeSheet = nil }
         case .carplay: CarPlayWallpaperView { activeSheet = nil }
         case .fonts: FontsView { activeSheet = nil }
-        case .videoWallpapers: PosterBoardVideoView { activeSheet = nil }
         case .cacheCleaner: CacheCleanerView { activeSheet = nil }
         case .resolution: ResolutionView { activeSheet = nil }
         case .mobileGestalt: MobileGestaltView { activeSheet = nil }

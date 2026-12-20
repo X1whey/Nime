@@ -132,16 +132,6 @@ enum TweakCatalog {
         howToUndo: L("Отключить твик.", "Disable the tweak.")
     )
 
-    static let videoWallpapersInfo = TweakInfo(
-        id: "section-video-wallpapers",
-        title: L("Видео-обои", "Video wallpapers"),
-        whatItDoes: L("Твики видео-обоев.", "Video wallpaper tweaks."),
-        whatChanges: L("Различные твики.", "Various tweaks."),
-        supportedVersions: L("iOS 15.0–27.3 RC при рабочем Hotd0g.", "iOS 15.0 to 27.3 RC with working Hotd0g."),
-        risk: .low,
-        howToUndo: L("Отключить твик.", "Disable the tweak.")
-    )
-
     static let cacheCleanerInfo = TweakInfo(
         id: "section-cache-cleaner",
         title: L("Очистка кэша", "Cache cleaner"),

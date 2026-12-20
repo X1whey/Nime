@@ -11,7 +11,6 @@ enum ActiveTweakSheet: String, Identifiable {
     case sounds
     case carplay
     case fonts
-    case videoWallpapers
     case cacheCleaner
     case resolution
     case mobileGestalt
