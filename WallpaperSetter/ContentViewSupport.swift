@@ -115,6 +115,7 @@ logText = UserDefaults.standard.string(forKey: "savedLogs") ?? ""
 }
 append("Nime build \(build)")
 refreshBackupAvailability()
+_ = FontInstallerService.shared.restoreAtLaunch()
 if let restoredURL = importedURL {
     DispatchQueue.global(qos: .utility).async {
         let preview = WallpaperPreviewExtractor.previewImage(archive: restoredURL)
@@ -294,6 +295,7 @@ self.showRefreshHelp = openPosterBoardAfterward
 if !report.warnings.isEmpty {
 self.append("внимание: " + report.warnings.joined(separator: "; "))
 }
+NimeSoundPlayer.shared.play(event: .importFinished)
 }
 } catch {
 DispatchQueue.main.async {
@@ -301,6 +303,7 @@ self.busy = false
 self.status = "не вышло"
 self.summary = error.localizedDescription
 self.append(error.localizedDescription)
+NimeSoundPlayer.shared.play(event: .verifyFailed)
 }
 }
 }
@@ -406,6 +409,7 @@ self.refreshBackupAvailability()
 self.passcodeNotice = self.applySuccessNotice
 self.passcodeSummary = L("Применено файлов: \(report.installedFiles) · пропущено: \(report.skippedFiles) · \(report.variant). \(report.detail)", "Applied files: \(report.installedFiles) · skipped: \(report.skippedFiles) · \(report.variant). \(report.detail)")
 self.append("Тема код-пароля применена: \(report.variant), файлов \(report.installedFiles), пропущено \(report.skippedFiles)")
+NimeSoundPlayer.shared.play(event: .actionDone)
 }
 } catch {
 DispatchQueue.main.async {
@@ -446,6 +450,7 @@ self.refreshBackupAvailability()
 self.passcodeNotice = self.applySuccessNotice
 self.passcodeSummary = L("Применено файлов: \(report.installedFiles) · пропущено: \(report.skippedFiles) · \(report.variant). \(report.detail)", "Applied files: \(report.installedFiles) · skipped: \(report.skippedFiles) · \(report.variant). \(report.detail)")
 self.append("Тема из редактора применена: \(report.variant), файлов \(report.installedFiles), пропущено \(report.skippedFiles)")
+NimeSoundPlayer.shared.play(event: .actionDone)
 }
 } catch {
 DispatchQueue.main.async {

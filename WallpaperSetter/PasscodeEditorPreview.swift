@@ -54,10 +54,11 @@ struct PasscodeEditorPreviewView: View {
 
                 ZStack {
                     if editor.sliceMode == .posterSlice {
+                        // Key guide circles sit below the image; the image is drawn on top.
+                        posterKeyGuides(scale: scale)
                         ForEach(editor.imageLayers) { layer in
                             posterLayerView(layer, scale: scale)
                         }
-                        posterKeyGuides(scale: scale)
                     } else {
                         ForEach(editor.activeButtons, id: \.digit) { button in
                             circleKeyView(button: button, scale: scale)
@@ -490,7 +491,7 @@ private struct LayerTransformOverlay: View {
             sideHandle(horizontal: false)
                 .position(x: 0, y: size.height / 2.0)
             sideHandle(horizontal: false)
-                .position(x: size.width, y: size.height / 2.0)
+                .position(x: size.width, y: size.height)
 
             rotateHandle
                 .position(x: size.width, y: 0)
