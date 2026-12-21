@@ -77,6 +77,9 @@ PasscodeThemeEditorView(
         },
         onOpenArchive: { url in
             model.inspectPasscodeTheme(archive: url, editor: passcodeEditor)
+        },
+        onOpenCatalog: {
+            openTool(.passcodeCatalog)
         }
     )
     .frame(maxWidth: .infinity)

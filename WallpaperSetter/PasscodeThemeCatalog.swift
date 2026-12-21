@@ -397,6 +397,7 @@ final class PasscodeCatalogModel: ObservableObject {
 
 struct PasscodeCatalogView: View {
     @StateObject private var catalog = PasscodeCatalogModel()
+    var topInset: CGFloat = 0
     let accentColor: Color
     let onPickArchive: (URL) -> Void
     var onClose: () -> Void = {}
@@ -415,38 +416,35 @@ struct PasscodeCatalogView: View {
     }
 
     var body: some View {
-        ZStack {
-            ThemeBackground(accent: accentColor)
-                .ignoresSafeArea()
-            VStack(spacing: 0) {
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 14) {
                 header
-                ScrollView(showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 14) {
-                        repositoryCard
-                        customCatalogsSection
-                        searchField
-                        if let error = catalog.errorMessage {
-                            errorCard(error)
-                        }
-                        if catalog.isLoading && catalog.themes.isEmpty {
-                            loadingCard
-                        } else if filteredThemes.isEmpty {
-                            emptyCard
-                        } else {
-                            LazyVStack(spacing: 12) {
-                                ForEach(filteredThemes) { theme in
-                                    themeCard(theme)
-                                }
-                            }
+                repositoryCard
+                customCatalogsSection
+                searchField
+                if let error = catalog.errorMessage {
+                    errorCard(error)
+                }
+                if catalog.isLoading && catalog.themes.isEmpty {
+                    loadingCard
+                } else if filteredThemes.isEmpty {
+                    emptyCard
+                } else {
+                    LazyVStack(spacing: 12) {
+                        ForEach(filteredThemes) { theme in
+                            themeCard(theme)
                         }
                     }
-                    .padding(.horizontal, 20)
-                    .padding(.top, 12)
-                    .padding(.bottom, 28)
                 }
-                .nimeTransparentScrollSurface()
             }
+            .frame(maxWidth: 720, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .center)
+            .padding(.horizontal, 20)
+            .padding(.top, topInset + 10)
+            .padding(.bottom, 28)
         }
+        .nimeTransparentScrollSurface()
+        .accessibilityIdentifier("passcode-catalog-scroll-view")
         .onAppear { catalog.loadIfNeeded() }
     }
 
@@ -455,40 +453,41 @@ struct PasscodeCatalogView: View {
             Button {
                 onClose()
             } label: {
-                Image(systemName: "chevron.down")
-                    .nimeFont(size: 14, weight: .bold)
+                Image(systemName: "xmark")
+                    .nimeFont(size: 11, weight: .bold)
                     .foregroundStyle(.primary)
-                    .frame(width: 38, height: 38)
+                    .frame(width: 30, height: 30)
                     .background(Color.primary.opacity(0.08), in: Circle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(L("Закрыть", "Close"))
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(L("Каталог тем пароля", "Passcode theme catalog"))
-                    .nimeFont(size: 18, weight: .bold, design: .rounded)
+                    .nimeFont(size: 28, weight: .bold, design: .rounded)
                     .foregroundStyle(.primary)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.7)
                 Text(L("Выбери тему и она откроется для предпросмотра", "Pick a theme and it opens for preview"))
-                    .nimeFont(size: 10, weight: .medium, design: .rounded)
+                    .nimeFont(size: 12, weight: .medium, design: .rounded)
                     .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            Spacer()
+            Spacer(minLength: 0)
             Button {
                 catalog.load()
                 catalog.refreshCustomCatalogs()
             } label: {
                 Image(systemName: "arrow.clockwise")
-                    .nimeFont(size: 14, weight: .semibold)
+                    .nimeFont(size: 12, weight: .semibold)
                     .foregroundStyle(accentColor)
-                    .frame(width: 38, height: 38)
+                    .frame(width: 30, height: 30)
                     .background(Color.primary.opacity(0.08), in: Circle())
             }
             .buttonStyle(.plain)
             .disabled(catalog.isLoading)
             .accessibilityLabel(L("Обновить каталог", "Refresh catalog"))
         }
-        .padding(.horizontal, 20)
-        .padding(.top, 16)
-        .padding(.bottom, 4)
+        .padding(.bottom, 2)
     }
 
     private var repositoryCard: some View {
@@ -883,7 +882,7 @@ struct PasscodeCatalogView: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .frame(width: 58, height: 78)
+        .frame(width: 58, height: 73)
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 16, style: .continuous)

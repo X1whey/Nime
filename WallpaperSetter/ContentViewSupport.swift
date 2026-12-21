@@ -582,6 +582,7 @@ case settings
 enum ToolPage: String, Identifiable {
     case wallpapers
     case passcode
+    case passcodeCatalog
     case tweaks
     case communityWallpapers
     case homeScreen
@@ -596,6 +597,7 @@ var title: String {
 switch self {
 case .wallpapers: return L("Обои PosterBoard", "PosterBoard Wallpapers")
 case .passcode: return L("Темы код-пароля", "Passcode Themes")
+case .passcodeCatalog: return L("Каталог тем пароля", "Passcode Theme Catalog")
 case .tweaks: return L("Твики", "Tweaks")
     case .communityWallpapers: return L("Обои сообщества", "Community Wallpapers")
     case .homeScreen: return L("Рабочий стол", "Home Screen")
