@@ -1,0 +1,103 @@
+name: Nime iOS Build 15
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 55
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build unsigned app
+        shell: bash
+        run: |
+          set +e
+          xcodebuild -project WallpaperSetter.xcodeproj \
+            -scheme WallpaperSetter \
+            -sdk iphoneos \
+            -configuration Release \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build > xcodebuild.log 2>&1
+          status=$?
+          echo "=== XCODEBUILD EXIT CODE: $status ==="
+          echo "=== BUILD ERRORS ==="
+          grep -E " error:|fatal error:|BUILD FAILED|error: " xcodebuild.log | tail -60 || true
+          echo "=== LAST 30 LINES OF LOG ==="
+          tail -30 xcodebuild.log || true
+          exit $status
+
+      - name: Run unit tests
+        shell: bash
+        run: |
+          set +e
+          DEVICE_ID=$(xcrun simctl list devices available | awk -F '[()]' '/iPhone/ {print $2; exit}')
+          if [ -z "$DEVICE_ID" ]; then
+            RUNTIME=$(xcrun simctl list runtimes available | awk '/iOS/ { sub(/^.* - /, ""); print; exit }')
+            DEVICE_TYPE=$(xcrun simctl list devicetypes | awk -F '[()]' '/iPhone/ {print $2; exit}')
+            if [ -n "$RUNTIME" ] && [ -n "$DEVICE_TYPE" ]; then
+              DEVICE_ID=$(xcrun simctl create NimeTests "$DEVICE_TYPE" "$RUNTIME")
+            fi
+          fi
+          if [ -z "$DEVICE_ID" ]; then
+            echo "=== NO iOS SIMULATOR AVAILABLE ==="
+            xcrun simctl list devices available
+            xcrun simctl list runtimes available
+            exit 1
+          fi
+          echo "=== TEST DESTINATION: iOS Simulator $DEVICE_ID ==="
+          echo "DEVICE_ID=$DEVICE_ID" >> "$GITHUB_ENV"
+          xcodebuild -project WallpaperSetter.xcodeproj \
+            -scheme WallpaperSetter \
+            -configuration Debug \
+            -derivedDataPath build-tests \
+            -destination "platform=iOS Simulator,id=$DEVICE_ID" \
+            -only-testing:WallpaperSetterTests \
+            -skip-testing:WallpaperSetterUITests \
+            SWIFT_ENABLE_EXPLICIT_MODULES=NO \
+            test > unit-tests.log 2>&1
+          status=$?
+          echo "=== UNIT TEST EXIT CODE: $status ==="
+          grep -E " error:|fatal error:|failed|passed|Executed|TEST FAILED|TEST SUCCEEDED" unit-tests.log | tail -80 || true
+          echo "=== LAST 40 LINES OF UNIT TEST LOG ==="
+          tail -40 unit-tests.log || true
+          exit $status
+
+      - name: Upload build log (always)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcodebuild-log
+          path: |
+            xcodebuild.log
+            unit-tests.log
+
+      - name: Package unsigned ipa
+        run: |
+          set -e
+          APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" -print -quit)
+          test -n "$APP"
+          rm -rf Payload
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          ditto -c -k --sequesterRsrc --keepParent Payload Nime-unsigned.ipa
+
+      - name: Upload IPA artifact
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Nime-unsigned
+          path: Nime-unsigned.ipa
