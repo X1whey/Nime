@@ -1,170 +1,99 @@
-diff --git a/WallpaperSetter/CommunityWallpapersView.swift b/WallpaperSetter/CommunityWallpapersView.swift
-index ce57afb..9f4536e 100644
---- a/WallpaperSetter/CommunityWallpapersView.swift
-+++ b/WallpaperSetter/CommunityWallpapersView.swift
-@@ -369,44 +369,49 @@ struct CommunityWallpapersView: View {
-     }
- 
-     var body: some View {
--        ZStack {
--            ThemeBackground(accent: accentColor)
--                .ignoresSafeArea()
--            VStack(spacing: 0) {
--                header
--                ScrollView(showsIndicators: false) {
--                    VStack(alignment: .leading, spacing: 14) {
--                        repositoryCard
--                        customCatalogsSection
--                        searchField
--                        if let error = catalog.errorMessage {
--                            errorCard(error)
--                        }
--                        if catalog.isLoading && catalog.wallpapers.isEmpty {
--                            loadingCard
--                        } else {
--                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
--                                ForEach(filteredBuiltIn) { wallpaper in
--                                    wallpaperCard(wallpaper)
--                                }
-+        if let wallpaper = selectedWallpaper {
-+            wallpaperPreviewTab(wallpaper)
-+        } else {
-+            ZStack {
-+                ThemeBackground(accent: accentColor)
-+                    .ignoresSafeArea()
-+                VStack(spacing: 0) {
-+                    header
-+                    ScrollView(showsIndicators: false) {
-+                        VStack(alignment: .leading, spacing: 14) {
-+                            repositoryCard
-+                            customCatalogsSection
-+                            searchField
-+                            if let error = catalog.errorMessage {
-+                                errorCard(error)
-+                            }
-+                            if catalog.isLoading && catalog.wallpapers.isEmpty {
-+                                loadingCard
-+                            } else {
-+                                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
-+                                    ForEach(filteredBuiltIn) { wallpaper in
-+                                        wallpaperCard(wallpaper)
-+                                    }
-+                                }
-+                                ForEach(catalog.customCatalogs) { custom in
-+                                    customCatalogCard(custom)
-+                                }
-+                            }
-+                            removalCard
-+                        }
-+                        .padding(.horizontal, 20)
-+                        .padding(.top, 12)
-+                        .padding(.bottom, 28)
-+                    }
-+                    .nimeTransparentScrollSurface()
-                 }
--                            ForEach(catalog.customCatalogs) { custom in
--                                customCatalogCard(custom)
--                            }
--                        }
--                        removalCard
--                    }
--                    .padding(.horizontal, 20)
--                    .padding(.top, 12)
--                    .padding(.bottom, 28)
--                }
--                .nimeTransparentScrollSurface()
-             }
-+            .onAppear { catalog.loadIfNeeded() }
-         }
--        .onAppear { catalog.loadIfNeeded() }
--        .sheet(item: $selectedWallpaper) { wallpaper in
--            wallpaperPreviewSheet(wallpaper)
--        }
-+    }
-+
-+    private func wallpaperPreviewTab(_ wallpaper: CommunityWallpaper) -> some View {
-+        wallpaperPreviewSheet(wallpaper)
-     }
- 
-     private var header: some View {
-@@ -865,6 +870,15 @@ struct CommunityWallpapersView: View {
-                             .fixedSize(horizontal: false, vertical: true)
-                     }
- 
-+                    GlassButton {
-+                        selectedWallpaper = nil
-+                    } label: {
-+                        Label(L("Отмена", "Cancel"), systemImage: "xmark")
-+                            .nimeFont(size: 12, weight: .semibold, design: .rounded)
-+                            .frame(maxWidth: .infinity, minHeight: 44)
-+                    }
-+                    .accessibilityIdentifier("community-cancel-preview-button")
-+
-                     GlassButton {
-                         model.reset(engine: .hotd0g)
-                     } label: {
-@@ -869,6 +883,3 @@ diff --git a/WallpaperSetter/PasscodeThemeEditorView.swift b/WallpaperSetter/PasscodeThemeEditorView.swift
-index 4ab8d09..0a4e888 100644
---- a/WallpaperSetter/PasscodeThemeEditorView.swift
-+++ b/WallpaperSetter/PasscodeThemeEditorView.swift
-@@ -70,6 +70,8 @@ struct PasscodeThemeEditorView: View {
-         Group {
-             if showControlPad {
-                 controlPadScreen
-+            } else if showCatalog {
-+                catalogScreen
-             } else {
-                 VStack(alignment: .leading, spacing: 16) {
-                     resourcesCard
-@@ -87,11 +89,6 @@ struct PasscodeThemeEditorView: View {
-                 if let image { editor.addLayer(image: image, digit: digit) }
-             }
-         }
--        .sheet(isPresented: $showCatalog) {
--            PasscodeCatalogView(accentColor: accentColor, onPickArchive: { url in
--                onOpenArchive(url)
--            })
--        }
-         .alert(L("Выключить обрезку?", "Disable cropping?"), isPresented: Binding(
-             get: { editor.showCropPrompt },
-             set: { editor.showCropPrompt = $0 }
-@@ -518,6 +515,15 @@ struct PasscodeThemeEditorView: View {
-         .background(ThemeBackground(accent: accentColor).ignoresSafeArea())
-     }
- 
-+    private var catalogScreen: some View {
-+        PasscodeCatalogView(accentColor: accentColor, onPickArchive: { url in
-+            onOpenArchive(url)
-+            showCatalog = false
-+        }, onClose: {
-+            showCatalog = false
-+        })
-+    }
-+
-     private func toggleRow(title: String, subtitle: String, isOn: Binding<Bool>, identifier: String) -> some View {
-         HStack(spacing: 10) {
-             VStack(alignment: .leading, spacing: 2) {
-@@ -522,6 +528,3 @@ diff --git a/WallpaperSetter/Tweaks/TweaksView.swift b/WallpaperSetter/Tweaks/TweaksView.swift
-index 86bd326..7b9bacc 100644
---- a/WallpaperSetter/Tweaks/TweaksView.swift
-+++ b/WallpaperSetter/Tweaks/TweaksView.swift
-@@ -268,9 +268,9 @@ struct TweaksView: View {
- struct WalletEditorView: View {
-     let card: WalletCard
-     @ObservedObject var model: WalletTweaksModel
-+    var onClose: () -> Void = {}
-     @EnvironmentObject private var themeManager: ThemeManager
-     @EnvironmentObject private var helpNavigator: HelpNavigator
--    @Environment(\.dismiss) private var dismiss
-     @Environment(\.colorScheme) private var colorScheme
- 
-     @State private var selectedImage: UIImage?
-@@ -303,7 +303,7 @@ struct WalletEditorView: View {
-                     Spacer(minLength: 0)
-                     TweakHelpButton(info: TweakCatalog.walletInfo)
-                     Button {
--                        dismiss()
-+                        onClose()
-                     } label: {
-                         Image(systemName: "xmark")
-                             .nimeFont(size: 11, weight: .bold)
+diff --git a/WallpaperSetter/ContentView.swift b/WallpaperSetter/ContentView.swift
+index eddf95b..53770aa 100644
+--- a/WallpaperSetter/ContentView.swift
++++ b/WallpaperSetter/ContentView.swift
+@@ -14,6 +14,7 @@ struct ContentView: View {
+ @State var selectedTab: MainTab = .tools
+ @State var activeTool: ToolPage?
+ @State var navHistory: [NIMENavigationLocation] = []
++@State var lastToolsTabTap = Date.distantPast
+ @State var helpInfo: TweakInfo?
+ @StateObject var helpNavigator = HelpNavigator()
+ @State var settingsSection: SettingsSection = .general
+@@ -113,7 +114,6 @@ Label(L("Настройки", "Settings"), systemImage: "gearshape.fill")
+ .background(Color.clear)
+ .modifier(TransparentTabBarBackground())
+ .tint(accentColor)
+-.animation(NIMEAnimation.tab(reduceMotion: reduceMotion), value: selectedTab)
+ }
+ .overlay(alignment: .top) {
+ header
+@@ -270,13 +270,14 @@ handleToolsTabTap()
+ return
+ }
+ guard selectedTab != tab || activeTool != nil else { return }
++var reset = Transaction()
++reset.disablesAnimations = true
++withTransaction(reset) {
+ navHistory.removeAll()
+-let updates = {
+-selectedTab = tab
+ activeTool = nil
+ }
+-withAnimation(NIMEAnimation.navigation(reduceMotion: reduceMotion)) {
+-updates()
++withAnimation(NIMEAnimation.tab(reduceMotion: reduceMotion)) {
++selectedTab = tab
+ }
+ selectionHaptic()
+ }
+@@ -295,23 +296,27 @@ activeTool = tool
+ }
+ }
+ func handleToolsTabTap() {
++let now = Date()
++if now.timeIntervalSince(lastToolsTabTap) < 0.25 { return }
++lastToolsTabTap = now
+ if selectedTab != .tools {
++var reset = Transaction()
++reset.disablesAnimations = true
++withTransaction(reset) {
+ navHistory.removeAll()
+-showTool(nil)
+-if selectedTab != .tools {
+-withAnimation(NIMEAnimation.navigation(reduceMotion: reduceMotion)) {
+-selectedTab = .tools
++activeTool = nil
+ }
++withAnimation(NIMEAnimation.tab(reduceMotion: reduceMotion)) {
++selectedTab = .tools
+ }
+ selectionHaptic()
+ return
+ }
+-if let previous = navHistory.popLast() {
++guard activeTool != nil else { return }
+ selectionHaptic()
++if let previous = navHistory.popLast() {
+ showTool(previous.tool)
+-}
+-if activeTool != nil {
+-selectionHaptic()
++} else {
+ showTool(nil)
+ }
+ }
+@@ -325,18 +330,18 @@ if let tool = activeTool {
+ toolDetail(tool)
+ .id(tool)
+ .transition(.asymmetric(
+-insertion: .move(edge: .trailing).combined(with: .opacity),
+-removal: .move(edge: .trailing).combined(with: .opacity)
++insertion: .opacity,
++removal: .opacity
+ ))
+ } else {
+ toolsHome
+ .transition(.asymmetric(
+-insertion: .move(edge: .leading).combined(with: .opacity),
+-removal: .move(edge: .leading).combined(with: .opacity)
++insertion: .opacity,
++removal: .opacity
+ ))
+ }
+ }
+-.animation(NIMEAnimation.navigation(reduceMotion: reduceMotion), value: activeTool)
++.animation(NIMEAnimation.ease(reduceMotion: reduceMotion, baseDuration: 0.2), value: activeTool)
+ }
+ @ViewBuilder
+ func toolDetail(_ tool: ToolPage) -> some View {
