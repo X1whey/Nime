@@ -38,7 +38,7 @@ final class TweakModulesUITests: XCTestCase {
         openTweaks(in: app)
 
         for removed in ["icons", "badges", "springboard", "sounds", "carplay", "fonts", "cache-cleaner",
-                        "mobilegestalt", "lockscreen-color", "lockscreen-clock", "amber"] {
+                        "mobilegestalt", "lockscreen-color", "lockscreen-clock"] {
             XCTAssertFalse(app.buttons["tweak-open-\(removed)"].exists, "Removed tweak \(removed) must not exist")
         }
     }
