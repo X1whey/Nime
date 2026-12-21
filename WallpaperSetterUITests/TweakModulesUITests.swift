@@ -44,11 +44,14 @@ final class TweakModulesUITests: XCTestCase {
     }
 
     @MainActor
-    func testStatusBarIsEmbeddedInTweaks() throws {
+    func testStatusBarOpensAsTabFromTweaks() throws {
         let app = launchApp()
         openTweaks(in: app)
 
         XCTAssertTrue(app.scrollViews["tweaks-scroll-view"].waitForExistence(timeout: 10))
-        XCTAssertFalse(app.buttons["statusbar-back-button"].exists, "Status bar must not open as a separate page")
+        let tab = app.buttons["tweaks-tab-status-bar"]
+        XCTAssertTrue(tab.waitForExistence(timeout: 10), "Status bar tab should exist")
+        tab.tap()
+        XCTAssertTrue(app.scrollViews["statusbar-scroll-view"].waitForExistence(timeout: 10), "Status bar should open as a separate page")
     }
 }
