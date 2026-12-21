@@ -22,6 +22,16 @@ enum TweakCatalog {
         howToUndo: L("Нажми «Сбросить» в редакторе карточки.", "Tap Reset in the card editor.")
     )
 
+    static let communityWallpapersInfo = TweakInfo(
+        id: "section-community-wallpapers",
+        title: L("Обои сообщества", "Community Wallpapers"),
+        whatItDoes: L("Открывает каталог обоев сообщества .tendies: предпросмотр, скачивание, установка и удаление через PosterBoard.", "Opens the community .tendies wallpaper catalog: preview, download, install and removal via PosterBoard."),
+        whatChanges: L("Устанавливает или удаляет дескрипторы обоев в хранилище PosterBoard через рабочий код NIME.", "Installs or removes wallpaper descriptors in PosterBoard storage via NIME's working code."),
+        supportedVersions: L("Все поддерживаемые iOS при рабочем Hotd0g.", "All supported iOS versions with working Hotd0g."),
+        risk: .low,
+        howToUndo: L("Нажми «Удалить установленные обои» на экране обоев сообщества.", "Tap Remove installed wallpapers on the community wallpapers screen.")
+    )
+
     static let statusBarInfo = TweakInfo(
         id: "section-statusbar",
         title: L("Статус-бар", "Status bar"),
