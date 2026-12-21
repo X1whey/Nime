@@ -268,9 +268,9 @@ struct TweaksView: View {
 struct WalletEditorView: View {
     let card: WalletCard
     @ObservedObject var model: WalletTweaksModel
+    var onClose: () -> Void = {}
     @EnvironmentObject private var themeManager: ThemeManager
     @EnvironmentObject private var helpNavigator: HelpNavigator
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
 
     @State private var selectedImage: UIImage?
@@ -303,7 +303,7 @@ struct WalletEditorView: View {
                     Spacer(minLength: 0)
                     TweakHelpButton(info: TweakCatalog.walletInfo)
                     Button {
-                        dismiss()
+                        onClose()
                     } label: {
                         Image(systemName: "xmark")
                             .nimeFont(size: 11, weight: .bold)
