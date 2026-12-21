@@ -300,7 +300,6 @@ return
 if let previous = navHistory.popLast() {
 selectionHaptic()
 showTool(previous.tool)
-return
 }
 if activeTool != nil {
 selectionHaptic()
@@ -337,11 +336,18 @@ case .wallpapers: homeScreen
 case .passcode:
 passwordsScreen
 case .tweaks:
-TweaksView(
-topInset: floatingHeaderClearance,
-onOpenWallpapers: { openTool(.wallpapers) },
-onOpenPasswords: { openTool(.passcode) }
-)
+        TweaksView(
+            topInset: floatingHeaderClearance,
+            onOpenWallpapers: { openTool(.wallpapers) },
+            onOpenPasswords: { openTool(.passcode) },
+            onOpenCommunityWallpapers: { openTool(.communityWallpapers) }
+        )
+    case .communityWallpapers:
+        CommunityWallpapersView(
+            model: model,
+            accentColor: accentColor,
+            onImportFile: { showImporter = true }
+        )
 }
 }
 var toolsHome: some View {
