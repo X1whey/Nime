@@ -131,8 +131,8 @@ struct TweakHelpSheet: View {
 struct TweakHelpButton: View {
     let info: TweakInfo
     @EnvironmentObject private var themeManager: ThemeManager
+    @EnvironmentObject private var helpNavigator: HelpNavigator
     @Environment(\.colorScheme) private var colorScheme
-    @State private var showHelp = false
 
     private var readableAccentText: Color {
         NIMEReadableTextColor.foreground(for: colorScheme)
@@ -140,7 +140,7 @@ struct TweakHelpButton: View {
 
     var body: some View {
         Button {
-            showHelp = true
+            helpNavigator.info = info
         } label: {
             Text("?")
                 .nimeFont(size: 11, weight: .heavy, design: .rounded)
@@ -156,10 +156,6 @@ struct TweakHelpButton: View {
         .buttonStyle(NIMEPressButtonStyle(scale: 0.9))
         .accessibilityLabel(L("Подробнее: \(info.title)", "Details: \(info.title)"))
         .accessibilityIdentifier("tweak-help-\(info.id)")
-        .sheet(isPresented: $showHelp) {
-            TweakHelpSheet(info: info)
-                .environmentObject(themeManager)
-        }
     }
 }
 
@@ -169,6 +165,7 @@ struct TweakSectionHeader: View {
     let info: TweakInfo
     var badge: String? = nil
     @EnvironmentObject private var themeManager: ThemeManager
+    @EnvironmentObject private var helpNavigator: HelpNavigator
     @Environment(\.colorScheme) private var colorScheme
 
     private var readableAccentText: Color {
@@ -208,6 +205,7 @@ struct TweakItemRow<Accessory: View>: View {
     var dimmed = false
     @ViewBuilder let accessory: () -> Accessory
     @EnvironmentObject private var themeManager: ThemeManager
+    @EnvironmentObject private var helpNavigator: HelpNavigator
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
