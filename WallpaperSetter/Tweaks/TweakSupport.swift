@@ -245,35 +245,6 @@ extension TweakItemRow where Accessory == EmptyView {
     }
 }
 
-/// Back button used by subpages inside the "Твики" tab (status bar, Amber).
-struct TweakSubpageBackButton: View {
-    let title: String
-    let identifier: String
-    let action: () -> Void
-    @EnvironmentObject private var themeManager: ThemeManager
-    @Environment(\.colorScheme) private var colorScheme
-
-    private var readableAccentText: Color { NIMEReadableTextColor.foreground(for: colorScheme) }
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                Image(systemName: "chevron.left")
-                    .nimeFont(size: 11, weight: .bold)
-                Text(title)
-                    .nimeFont(size: 12, weight: .semibold, design: .rounded)
-            }
-            .foregroundStyle(readableAccentText)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(themeManager.accentColor.opacity(0.14), in: Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(L("Назад: \(title)", "Back: \(title)"))
-        .accessibilityIdentifier(identifier)
-    }
-}
-
 /// Shared operation log for the "Твики" tab. Persisted between launches.
 final class TweakOperationLog: ObservableObject {
     static let shared = TweakOperationLog()

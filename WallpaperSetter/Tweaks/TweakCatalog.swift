@@ -32,13 +32,4 @@ enum TweakCatalog {
         howToUndo: L("Нажми «Вернуть оригинал» на странице статус-бара.", "Tap Restore original on the status bar page.")
     )
 
-    static let amberInfo = TweakInfo(
-        id: "section-amber",
-        title: "Amber",
-        whatItDoes: L("Управляет белым и янтарным светодиодами вспышки через приватный путь камеры: CMCapture, BWFigCaptureDeviceVendor и flashlight stream.", "Controls the white and amber flashlight LEDs via the private camera path: CMCapture, BWFigCaptureDeviceVendor and the flashlight stream."),
-        whatChanges: L("Файлы не меняются. Уровни LED отправляются в поток камеры. На iOS 27 без нужных entitlement запись может быть отклонена.", "No files change. LED levels are sent to the camera stream. On iOS 27 without the needed entitlements the write may be rejected."),
-        supportedVersions: L("iOS 15.0–27.3 RC. На iOS 27 может не работать без специальных прав.", "iOS 15.0 to 27.3 RC. May not work on iOS 27 without special rights."),
-        risk: .medium,
-        howToUndo: L("Нажми «Выключить» на странице Amber или просто уйди со страницы.", "Tap Turn off on the Amber page or leave the page.")
-    )
 }

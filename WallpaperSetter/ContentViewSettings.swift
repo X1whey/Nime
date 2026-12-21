@@ -126,7 +126,12 @@ HStack(spacing: 10) {
 GlassButton {
 haptic(.light)
 UIPasteboard.general.string = model.logText
-model.append(L("журнал скопирован в буфер обмена", "log copied to clipboard"))
+logCopyConfirmation = L("журнал скопирован в буфер обмена", "log copied to clipboard")
+DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+    if logCopyConfirmation == L("журнал скопирован в буфер обмена", "log copied to clipboard") {
+        logCopyConfirmation = nil
+    }
+}
 } label: {
 Label(L("Скопировать", "Copy"), systemImage: "doc.on.doc.fill")
 .nimeFont(size: 12, weight: .semibold, design: .rounded)
@@ -145,6 +150,13 @@ Label(L("Очистить", "Clear"), systemImage: "trash.slash.fill")
 }
 .disabled(model.logText.isEmpty)
 .accessibilityIdentifier("clear-log-button")
+}
+if let message = logCopyConfirmation, !message.isEmpty {
+Text(message)
+.nimeFont(size: 11, weight: .medium, design: .rounded)
+.foregroundStyle(.secondary)
+.fixedSize(horizontal: false, vertical: true)
+.accessibilityIdentifier("log-copy-confirmation")
 }
 }
 }
