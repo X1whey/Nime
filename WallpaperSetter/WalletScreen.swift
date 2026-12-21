@@ -15,41 +15,44 @@ struct WalletScreen: View {
     private var readableAccentText: Color { NIMEReadableTextColor.foreground(for: colorScheme) }
 
     var body: some View {
-        ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 16) {
-                pageTitle
-                Picker("", selection: $subTab) {
-                    Text(L("Карточки", "Cards")).tag(0)
-                    Text(L("Настройка", "Settings")).tag(1)
-                }
-                .pickerStyle(.segmented)
-                .accessibilityIdentifier("wallet-subtab-picker")
-
-                if subTab == 0 {
-                    cardsContent
-                } else {
-                    settingsContent
-                }
-                Spacer(minLength: 8)
-            }
-            .frame(maxWidth: 720, alignment: .leading)
-            .frame(maxWidth: .infinity, alignment: .center)
-            .padding(.horizontal, 20)
-            .padding(.top, topInset + 10)
-        }
-        .accessibilityIdentifier("wallet-scroll-view")
-        .nimeTransparentScrollSurface()
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            Color.clear.frame(height: 20).accessibilityHidden(true)
-        }
-        .sheet(item: $editingCard) { card in
-            WalletEditorView(card: card, model: model)
+        if let card = editingCard {
+            WalletEditorView(card: card, model: model, onClose: {
+                editingCard = nil
+            })
                 .environmentObject(themeManager)
                 .environmentObject(helpNavigator)
-        }
-        .onAppear {
-            if !model.hasLoaded && !model.busy {
-                model.loadCards()
+        } else {
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 16) {
+                    pageTitle
+                    Picker("", selection: $subTab) {
+                        Text(L("Карточки", "Cards")).tag(0)
+                        Text(L("Настройка", "Settings")).tag(1)
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityIdentifier("wallet-subtab-picker")
+
+                    if subTab == 0 {
+                        cardsContent
+                    } else {
+                        settingsContent
+                    }
+                    Spacer(minLength: 8)
+                }
+                .frame(maxWidth: 720, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .center)
+                .padding(.horizontal, 20)
+                .padding(.top, topInset + 10)
+            }
+            .accessibilityIdentifier("wallet-scroll-view")
+            .nimeTransparentScrollSurface()
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                Color.clear.frame(height: 20).accessibilityHidden(true)
+            }
+            .onAppear {
+                if !model.hasLoaded && !model.busy {
+                    model.loadCards()
+                }
             }
         }
     }
