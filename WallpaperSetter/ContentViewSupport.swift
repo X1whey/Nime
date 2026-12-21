@@ -589,6 +589,7 @@ enum ToolPage: String, Identifiable {
     case statusBar
     case operationLog
     case inspector
+    case wifiShare
     case help
 var id: String { rawValue }
 var title: String {
@@ -602,6 +603,7 @@ case .tweaks: return L("Твики", "Tweaks")
     case .statusBar: return L("Статус-бар", "Status Bar")
     case .operationLog: return L("Журнал операций", "Operation Log")
     case .inspector: return L("Инспектор IPA", "IPA Inspector")
+    case .wifiShare: return L("Wi-Fi шара", "Wi-Fi Share")
     case .help: return L("Справка", "Help")
 }
 }
