@@ -1,69 +1,4 @@
-diff --git a/WallpaperSetter/PasscodeThemeEditorView.swift b/WallpaperSetter/PasscodeThemeEditorView.swift
-index 4ab8d09..0a4e888 100644
---- a/WallpaperSetter/PasscodeThemeEditorView.swift
-+++ b/WallpaperSetter/PasscodeThemeEditorView.swift
-@@ -70,6 +70,8 @@ struct PasscodeThemeEditorView: View {
-         Group {
-             if showControlPad {
-                 controlPadScreen
-+            } else if showCatalog {
-+                catalogScreen
-             } else {
-                 VStack(alignment: .leading, spacing: 16) {
-                     resourcesCard
-@@ -87,11 +89,6 @@ struct PasscodeThemeEditorView: View {
-                 if let image { editor.addLayer(image: image, digit: digit) }
-             }
-         }
--        .sheet(isPresented: $showCatalog) {
--            PasscodeCatalogView(accentColor: accentColor, onPickArchive: { url in
--                onOpenArchive(url)
--            })
--        }
-         .alert(L("Выключить обрезку?", "Disable cropping?"), isPresented: Binding(
-             get: { editor.showCropPrompt },
-             set: { editor.showCropPrompt = $0 }
-@@ -518,6 +515,15 @@ struct PasscodeThemeEditorView: View {
-         .background(ThemeBackground(accent: accentColor).ignoresSafeArea())
-     }
- 
-+    private var catalogScreen: some View {
-+        PasscodeCatalogView(accentColor: accentColor, onPickArchive: { url in
-+            onOpenArchive(url)
-+            showCatalog = false
-+        }, onClose: {
-+            showCatalog = false
-+        })
-+    }
-+
-     private func toggleRow(title: String, subtitle: String, isOn: Binding<Bool>, identifier: String) -> some View {
-         HStack(spacing: 10) {
-             VStack(alignment: .leading, spacing: 2) {
-@@ -522,6 +528,3 @@ diff --git a/WallpaperSetter/Tweaks/TweaksView.swift b/WallpaperSetter/Tweaks/TweaksView.swift
-index 86bd326..7b9bacc 100644
---- a/WallpaperSetter/Tweaks/TweaksView.swift
-+++ b/WallpaperSetter/Tweaks/TweaksView.swift
-@@ -268,9 +268,9 @@ struct TweaksView: View {
- struct WalletEditorView: View {
-     let card: WalletCard
-     @ObservedObject var model: WalletTweaksModel
-+    var onClose: () -> Void = {}
-     @EnvironmentObject private var themeManager: ThemeManager
-     @EnvironmentObject private var helpNavigator: HelpNavigator
--    @Environment(\.dismiss) private var dismiss
-     @Environment(\.colorScheme) private var colorScheme
- 
-     @State private var selectedImage: UIImage?
-@@ -303,7 +303,7 @@ struct WalletEditorView: View {
-                     Spacer(minLength: 0)
-                     TweakHelpButton(info: TweakCatalog.walletInfo)
-                     Button {
--                        dismiss()
-+                        onClose()
-                     } label: {
-                         Image(systemName: "xmark")
-                             .nimeFont(size: 11, weight: .bold)
-@@ -307,6 +307,3 @@ diff --git a/WallpaperSetter/CommunityWallpapersView.swift b/WallpaperSetter/CommunityWallpapersView.swift
+diff --git a/WallpaperSetter/CommunityWallpapersView.swift b/WallpaperSetter/CommunityWallpapersView.swift
 index ce57afb..9f4536e 100644
 --- a/WallpaperSetter/CommunityWallpapersView.swift
 +++ b/WallpaperSetter/CommunityWallpapersView.swift
@@ -168,4 +103,68 @@ index ce57afb..9f4536e 100644
                      GlassButton {
                          model.reset(engine: .hotd0g)
                      } label: {
-@@ -869,6 +883,3 @@ 
+@@ -869,6 +883,3 @@ diff --git a/WallpaperSetter/PasscodeThemeEditorView.swift b/WallpaperSetter/PasscodeThemeEditorView.swift
+index 4ab8d09..0a4e888 100644
+--- a/WallpaperSetter/PasscodeThemeEditorView.swift
++++ b/WallpaperSetter/PasscodeThemeEditorView.swift
+@@ -70,6 +70,8 @@ struct PasscodeThemeEditorView: View {
+         Group {
+             if showControlPad {
+                 controlPadScreen
++            } else if showCatalog {
++                catalogScreen
+             } else {
+                 VStack(alignment: .leading, spacing: 16) {
+                     resourcesCard
+@@ -87,11 +89,6 @@ struct PasscodeThemeEditorView: View {
+                 if let image { editor.addLayer(image: image, digit: digit) }
+             }
+         }
+-        .sheet(isPresented: $showCatalog) {
+-            PasscodeCatalogView(accentColor: accentColor, onPickArchive: { url in
+-                onOpenArchive(url)
+-            })
+-        }
+         .alert(L("Выключить обрезку?", "Disable cropping?"), isPresented: Binding(
+             get: { editor.showCropPrompt },
+             set: { editor.showCropPrompt = $0 }
+@@ -518,6 +515,15 @@ struct PasscodeThemeEditorView: View {
+         .background(ThemeBackground(accent: accentColor).ignoresSafeArea())
+     }
+ 
++    private var catalogScreen: some View {
++        PasscodeCatalogView(accentColor: accentColor, onPickArchive: { url in
++            onOpenArchive(url)
++            showCatalog = false
++        }, onClose: {
++            showCatalog = false
++        })
++    }
++
+     private func toggleRow(title: String, subtitle: String, isOn: Binding<Bool>, identifier: String) -> some View {
+         HStack(spacing: 10) {
+             VStack(alignment: .leading, spacing: 2) {
+@@ -522,6 +528,3 @@ diff --git a/WallpaperSetter/Tweaks/TweaksView.swift b/WallpaperSetter/Tweaks/TweaksView.swift
+index 86bd326..7b9bacc 100644
+--- a/WallpaperSetter/Tweaks/TweaksView.swift
++++ b/WallpaperSetter/Tweaks/TweaksView.swift
+@@ -268,9 +268,9 @@ struct TweaksView: View {
+ struct WalletEditorView: View {
+     let card: WalletCard
+     @ObservedObject var model: WalletTweaksModel
++    var onClose: () -> Void = {}
+     @EnvironmentObject private var themeManager: ThemeManager
+     @EnvironmentObject private var helpNavigator: HelpNavigator
+-    @Environment(\.dismiss) private var dismiss
+     @Environment(\.colorScheme) private var colorScheme
+ 
+     @State private var selectedImage: UIImage?
+@@ -303,7 +303,7 @@ struct WalletEditorView: View {
+                     Spacer(minLength: 0)
+                     TweakHelpButton(info: TweakCatalog.walletInfo)
+                     Button {
+-                        dismiss()
++                        onClose()
+                     } label: {
+                         Image(systemName: "xmark")
+                             .nimeFont(size: 11, weight: .bold)
