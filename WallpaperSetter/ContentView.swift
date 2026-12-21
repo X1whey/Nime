@@ -14,6 +14,8 @@ struct ContentView: View {
 @State var selectedTab: MainTab = .tools
 @State var activeTool: ToolPage?
 @State var navHistory: [NIMENavigationLocation] = []
+@State var helpInfo: TweakInfo?
+@StateObject var helpNavigator = HelpNavigator()
 @State var settingsSection: SettingsSection = .general
 @StateObject var backupWallet = WalletTweaksModel()
 @StateObject var backupStatusBar = StatusBarTweaksModel()
@@ -167,6 +169,7 @@ case .cancelled: break
 .animation(NIMEAnimation.spring(reduceMotion: reduceMotion), value: model.busy)
 .animation(NIMEAnimation.ease(reduceMotion: reduceMotion, baseDuration: 0.28), value: model.importedName)
 .environmentObject(themeManager)
+.environmentObject(helpNavigator)
 .modifier(NIMEHaptics(event: hapticEvent, trigger: hapticTrigger))
 .sheet(isPresented: $showImporter) {
 TendiesDocumentPicker { selection in
@@ -230,6 +233,12 @@ selectedTab = .tools
 .onAppear {
 model.refreshBackupAvailability()
 model.autoConnectHotd0g()
+}
+.onChange(of: helpNavigator.info) { info in
+    guard let info else { return }
+    helpInfo = info
+    openTool(.help)
+    helpNavigator.info = nil
 }
 .onChange(of: settingsSection) { _ in
 selectionHaptic()
@@ -340,7 +349,12 @@ case .tweaks:
             topInset: floatingHeaderClearance,
             onOpenWallpapers: { openTool(.wallpapers) },
             onOpenPasswords: { openTool(.passcode) },
-            onOpenCommunityWallpapers: { openTool(.communityWallpapers) }
+            onOpenHomeScreen: { openTool(.homeScreen) },
+            onOpenWallet: { openTool(.wallet) },
+            onOpenStatusBar: { openTool(.statusBar) },
+            onOpenCommunityWallpapers: { openTool(.communityWallpapers) },
+            onOpenOperationLog: { openTool(.operationLog) },
+            onOpenHelp: { info in helpInfo = info; openTool(.help) }
         )
     case .communityWallpapers:
         CommunityWallpapersView(
@@ -348,6 +362,16 @@ case .tweaks:
             accentColor: accentColor,
             onImportFile: { showImporter = true }
         )
+    case .homeScreen:
+        HomeScreenView(topInset: floatingHeaderClearance)
+    case .wallet:
+        WalletScreen(topInset: floatingHeaderClearance, model: backupWallet)
+    case .statusBar:
+        FacetStatusBarScreen(topInset: floatingHeaderClearance)
+    case .operationLog:
+        OperationLogScreen(topInset: floatingHeaderClearance)
+    case .help:
+        TweakHelpScreen(info: helpInfo ?? TweakInfo(id: "help", title: "", whatItDoes: "", whatChanges: "", supportedVersions: "", risk: .low, howToUndo: ""), topInset: floatingHeaderClearance)
 }
 }
 var toolsHome: some View {
