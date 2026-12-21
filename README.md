@@ -51,20 +51,18 @@ The deployment target is iOS 15. On iOS 17 and later, NIME keeps its native Swif
 
 ### Tweaks tab / Вкладка «Твики»
 
-The **Tweaks** tab shows four sections. Status bar and Amber open as full pages inside the tab (with a back button), not as sheets. What runs on the device and what stays local inside NIME:
+The **Tweaks** tab shows four sections. Status bar is edited directly inside the tab. What runs on the device and what stays local inside NIME:
 
 - **Home Screen**: restarts the home screen through Hotd0g, FBSSystemService, Darwin notify and NeoSpring with confirmation.
 - **Wallet**: edits Wallet card images and colours inside NIME.
 - **Status bar**: carrier name, second SIM, network type, clock, battery, signal bars and hidden icons. Writes `StatusBarOverrides.archive` on iOS 27+ or the classic `statusBarOverrides` file through Hotd0g with backup, read-back check and rollback.
-- **Amber**: private flashlight LED control through CMCapture / Celestial (`BWFigCaptureDeviceVendor`, flashlight stream). Two brightness sliders (white and amber, 0–100%), separate White1↔White2 and Amber1↔Amber2 correction, a **Turn off** button, path diagnostics (dlopen, class lookup, vendor/device/stream, ISP API, entitlements, mach lookup, Hotd0g grants) and a step log. Levels are sent as 32-bit packed White1/White2/Amber1/Amber2 bytes via `TorchManualParameters` / `SetIndividualTorchLEDLevels`. On iOS 27 without the needed entitlements it shows the real error; light is never faked.
 - **Operation log**: in-tab history of tweak operations with copy and clear.
 
-Вкладка **«Твики»** содержит четыре раздела. «Статус-бар» и «Amber» открываются полноценными страницами внутри вкладки (с кнопкой «Назад»), а не листами. Что работает на устройстве, а что остаётся локально в NIME:
+Вкладка **«Твики»** содержит четыре раздела. «Статус-бар» редактируется прямо внутри вкладки. Что работает на устройстве, а что остаётся локально в NIME:
 
 - **Рабочий стол**: перезапуск домашнего экрана через Hotd0g, FBSSystemService, Darwin notify и NeoSpring с подтверждением.
 - **Кошелёк**: редактирование изображений и цветов карточек Wallet внутри NIME.
 - **Статус-бар**: имя оператора, вторая SIM, тип сети, часы, батарея, полоски сигнала и скрытие иконок. Записывает `StatusBarOverrides.archive` на iOS 27+ или классический файл `statusBarOverrides` через Hotd0g с бэкапом, проверкой чтением и откатом.
-- **Amber**: приватное управление светодиодами вспышки через CMCapture / Celestial (`BWFigCaptureDeviceVendor`, flashlight stream). Два ползунка яркости (белый и янтарный, 0–100%), отдельная коррекция White1↔White2 и Amber1↔Amber2, кнопка **«Выключить»**, диагностика путей (dlopen, поиск класса, vendor/device/stream, ISP API, entitlement, mach lookup, hotd0g grant) и лог шагов. Уровни передаются как 32-битные упакованные байты White1/White2/Amber1/Amber2 через `TorchManualParameters` / `SetIndividualTorchLEDLevels`. На iOS 27 без нужных entitlement показывается честная ошибка; свет не имитируется.
 - **Журнал операций**: история операций вкладки с копированием и очисткой.
 
 ### Wallpaper removal / Удаление обоев
@@ -99,7 +97,7 @@ Bundle ID приложения — `com.zaka.wallpapersetter`; имя прило
 
 - NIME работает с архивами дескрипторов `.tendies`, а не с полным дампом контейнера PosterBoard или его базы данных.
 - Импортёр код-пароля принимает структуру `.passthm` из предоставленного образца: PNG в `CustomPasscodeTheme/TelephonyUI-8`, `-9` или `-10`. Статические строки SwissKnife IPA указывают на имена `PasscodeKey-%s.png` и сброс известных файлов кэша, чтобы iOS могла создать системные изображения заново. NIME заменяет только уже существующие клавиши и при сбросе удаляет только эти кэшированные изображения. Автоматическое восстановление системных изображений всё равно требует проверки на устройстве. Другие структуры архива отклоняются.
-- NIME использует Hotd0g как единственный движок. Автор заявляет поддержку iOS 15.0–27.3 RC, но доступ нужно проверять на конкретном устройстве и сборке iOS; совместимость не гарантируется.
+- NIME uses Hotd0g as its single engine. The upstream author claims iOS 15.0–27.3 RC support, but access must be verified on the actual device and OS build; compatibility is not guaranteed.
 - Подпись бесплатным Apple ID обычно действует семь дней; может потребоваться повторная подпись или установка приложения.
 - Очистка записей NIME и отдельная полная очистка — разные операции. Ни одна из них не гарантирует восстановление или изменение всех системных обоев.
 
