@@ -275,9 +275,11 @@ self.append("файл не принят: \(error.localizedDescription)")
 }
 }
 }
-func install(openPosterBoardAfterward: Bool, engine: InstallEngine) {
-guard !busy, let archive = importedURL else { return }
-busy = true
+func install(openPosterBoardAfterward: Bool, engine: InstallEngine, archive providedArchive: URL? = nil) {
+        guard !busy else { return }
+        let archive = providedArchive ?? importedURL
+        guard let archive else { return }
+        busy = true
 status = "устанавливаю…"
 summary = L("Проверяю архив и хранилище PosterBoard…", "Checking the archive and PosterBoard storage…")
 DispatchQueue.global(qos: .userInitiated).async {
@@ -578,15 +580,17 @@ case backups
 case settings
 }
 enum ToolPage: String, Identifiable {
-case wallpapers
-case passcode
-case tweaks
+    case wallpapers
+    case passcode
+    case tweaks
+    case communityWallpapers
 var id: String { rawValue }
 var title: String {
 switch self {
 case .wallpapers: return L("Обои PosterBoard", "PosterBoard Wallpapers")
 case .passcode: return L("Темы код-пароля", "Passcode Themes")
 case .tweaks: return L("Твики", "Tweaks")
+    case .communityWallpapers: return L("Обои сообщества", "Community Wallpapers")
 }
 }
 }
