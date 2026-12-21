@@ -1,0 +1,35 @@
+diff --git a/WallpaperSetter/ContentView.swift b/WallpaperSetter/ContentView.swift
+index 53770aa..59f21de 100644
+--- a/WallpaperSetter/ContentView.swift
++++ b/WallpaperSetter/ContentView.swift
+@@ -323,6 +323,13 @@ showTool(nil)
+ func closeTool() {
+ handleToolsTabTap()
+ }
++func closePasscodeCatalog() {
++if let previous = navHistory.popLast() {
++showTool(previous.tool)
++} else {
++showTool(.passcode)
++}
++}
+ @ViewBuilder
+ var toolsTabContent: some View {
+ ZStack(alignment: .topLeading) {
+@@ -349,6 +356,16 @@ switch tool {
+ case .wallpapers: homeScreen
+ case .passcode:
+ passwordsScreen
++case .passcodeCatalog:
++    PasscodeCatalogView(
++        topInset: floatingHeaderClearance,
++        accentColor: accentColor,
++        onPickArchive: { url in
++            model.inspectPasscodeTheme(archive: url, editor: passcodeEditor)
++            closePasscodeCatalog()
++        },
++        onClose: { closePasscodeCatalog() }
++    )
+ case .tweaks:
+         TweaksView(
+             topInset: floatingHeaderClearance,
