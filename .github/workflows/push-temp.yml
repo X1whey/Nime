@@ -1,0 +1,42 @@
+name: Push temp
+on:
+  push:
+    paths:
+      - push-temp.trigger
+permissions:
+  contents: write
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Apply files
+        run: |
+          set -e
+          fetch() { curl -fsSL --retry 6 --retry-delay 3 "$1" -o "$2"; }
+          fetch https://paste.rs/gjb79 README.md
+          fetch https://paste.rs/914hZ WallpaperSetter/ContentView.swift
+          fetch https://paste.rs/VCEfL WallpaperSetter/ContentViewSupport.swift
+          fetch https://paste.rs/GSqGq WallpaperSetter/FacetStatusBar.h
+          fetch https://paste.rs/WKlQv WallpaperSetter/FacetStatusBar.m
+          fetch https://paste.rs/sI1zQ WallpaperSetter/Tweaks/FacetStatusBarArchive.swift
+          fetch https://paste.rs/BwDU6 WallpaperSetter/Tweaks/FacetStatusBarConfig.swift
+          fetch https://paste.rs/NfpP9 WallpaperSetter/Tweaks/FacetStatusBarView.swift
+          fetch https://paste.rs/su9Fa WallpaperSetter/Tweaks/Respring.swift
+          fetch https://paste.rs/XZNOU WallpaperSetter/Tweaks/TweakCatalog.swift
+          fetch https://paste.rs/YT5RB WallpaperSetter/Tweaks/TweakScreenScaffold.swift
+          fetch https://paste.rs/EGm1o WallpaperSetter/Tweaks/TweaksView.swift
+          fetch https://paste.rs/pbCti WallpaperSetterUITests/ThemeBackgroundUITests.swift
+          fetch https://paste.rs/llh5s WallpaperSetterUITests/TweakModulesUITests.swift
+          rm -f WallpaperSetter/Tweaks/ResolutionTweak.swift WallpaperSetter/Tweaks/CarrierBundleTweak.swift WallpaperSetterTests/TweakServicesTests+5.swift
+      - name: Commit
+        run: |
+          git config user.name "Nime Sync"
+          git config user.email "nime-sync@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then echo no changes; exit 0; fi
+          git commit -m "Move status bar into Tweaks, remove breadcrumb, resolution and carrier bundle"
+          git push origin main
