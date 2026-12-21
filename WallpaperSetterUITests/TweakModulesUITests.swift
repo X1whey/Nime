@@ -66,4 +66,16 @@ final class TweakModulesUITests: XCTestCase {
         tab.tap()
         XCTAssertTrue(app.scrollViews["ipa-inspector-scroll-view"].waitForExistence(timeout: 10), "Inspector should open as a separate page")
     }
+
+    @MainActor
+    func testWiFiShareOpensAsTabFromTweaks() throws {
+        let app = launchApp()
+        openTweaks(in: app)
+
+        XCTAssertTrue(app.scrollViews["tweaks-scroll-view"].waitForExistence(timeout: 10))
+        let tab = app.buttons["tweaks-tab-wifi-share"]
+        XCTAssertTrue(tab.waitForExistence(timeout: 10), "Wi-Fi share tab should exist")
+        tab.tap()
+        XCTAssertTrue(app.scrollViews["wifi-share-scroll-view"].waitForExistence(timeout: 10), "Wi-Fi share should open as a separate page")
+    }
 }
