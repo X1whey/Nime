@@ -655,7 +655,7 @@ struct CommunityWallpapersView: View {
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
                         .background(accentColor.opacity(0.12), in: Capsule())
-                    if wallpaper.isContestEntry, let contest = wallpaper.contest {
+                    if let contest = wallpaper.contest, !contest.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         Text(contest)
                             .nimeFont(size: 9, weight: .medium, design: .rounded)
                             .foregroundStyle(.secondary)
