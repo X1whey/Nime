@@ -1,45 +1,111 @@
-import Foundation
+import SwiftUI
 
-/// Help texts for the four sections that remain in the "Твики" tab.
 enum TweakCatalog {
     static let respringInfo = TweakInfo(
-        id: "section-respring",
-        title: L("Рабочий стол", "Home Screen"),
-        whatItDoes: L("Перезапускает домашний экран через Hotd0g, FBSSystemService, Darwin notify и NeoSpring.", "Restarts the home screen via Hotd0g, FBSSystemService, Darwin notify and NeoSpring."),
-        whatChanges: L("Системные файлы не меняются. Экран может мигнуть, NIME закроется.", "No system files change. The screen may flash and NIME closes."),
-        supportedVersions: L("iOS 15.0–27.3 RC при рабочем Hotd0g.", "iOS 15.0 to 27.3 RC with working Hotd0g."),
-        risk: .low,
-        howToUndo: L("Ничего откатывать не нужно. Если перезапуск не сработал, перезагрузи iPhone.", "Nothing to undo. If the restart did not work, restart the iPhone.")
+        title: L("Перезапуск рабочего стола", "Home Screen Restart"),
+        description: L("Перезапускает рабочий стол iOS через Hotd0g. Может мигнуть экран.", "Restarts the iOS home screen via Hotd0g. The screen may flash."),
+        steps: [L("Нажми кнопку перезапуска.", "Tap the restart button."), L("Подтверди действие.", "Confirm the action.")]
     )
-
     static let walletInfo = TweakInfo(
-        id: "section-wallet",
-        title: L("Кошелёк", "Wallet"),
-        whatItDoes: L("Меняет изображения и цвета карточек Wallet внутри NIME.", "Changes Wallet card images and colours inside NIME."),
-        whatChanges: L("Только данные NIME. Системное приложение Wallet не затрагивается.", "Only NIME data. The system Wallet app is not touched."),
-        supportedVersions: L("Все поддерживаемые iOS.", "All supported iOS versions."),
-        risk: .low,
-        howToUndo: L("Нажми «Сбросить» в редакторе карточки.", "Tap Reset in the card editor.")
+        title: L("Обложки Wallet", "Wallet Covers"),
+        description: L("Заменяет обложку карты Apple Wallet.", "Replaces the cover of an Apple Wallet card."),
+        steps: [L("Найди карты.", "Find cards."), L("Выбери фото.", "Choose a photo."), L("Примени.", "Apply.")]
     )
-
     static let communityWallpapersInfo = TweakInfo(
-        id: "section-community-wallpapers",
         title: L("Обои сообщества", "Community Wallpapers"),
-        whatItDoes: L("Открывает каталог обоев сообщества .tendies: предпросмотр, скачивание, установка и удаление через PosterBoard.", "Opens the community .tendies wallpaper catalog: preview, download, install and removal via PosterBoard."),
-        whatChanges: L("Устанавливает или удаляет дескрипторы обоев в хранилище PosterBoard через рабочий код NIME.", "Installs or removes wallpaper descriptors in PosterBoard storage via NIME's working code."),
-        supportedVersions: L("Все поддерживаемые iOS при рабочем Hotd0g.", "All supported iOS versions with working Hotd0g."),
-        risk: .low,
-        howToUndo: L("Нажми «Удалить установленные обои» на экране обоев сообщества.", "Tap Remove installed wallpapers on the community wallpapers screen.")
+        description: L("Браузер каталога .tendies, предпросмотр, установка и удаление через PosterBoard.", "Community .tendies catalog browser, preview, install and removal via PosterBoard."),
+        steps: [L("Открой вкладку.", "Open the tab."), L("Выбери обои.", "Pick a wallpaper."), L("Установи.", "Install.")]
     )
+}
 
-    static let statusBarInfo = TweakInfo(
-        id: "section-statusbar",
-        title: L("Статус-бар", "Status bar"),
-        whatItDoes: L("Меняет имя оператора, часы, батарею, полоски сигнала и скрывает иконки через Hotd0g.", "Changes carrier name, clock, battery, signal bars and hides icons via Hotd0g."),
-        whatChanges: L("StatusBarOverrides.archive на iOS 27+ или statusBarOverrides на старых iOS, с бэкапом и откатом.", "StatusBarOverrides.archive on iOS 27+ or statusBarOverrides on older iOS, with backup and rollback."),
-        supportedVersions: L("iOS 15.0–27.3 RC при рабочем Hotd0g.", "iOS 15.0 to 27.3 RC with working Hotd0g."),
-        risk: .low,
-        howToUndo: L("Нажми «Вернуть оригинал» на странице статус-бара.", "Tap Restore original on the status bar page.")
-    )
+struct TweakInfo {
+    let title: String
+    let description: String
+    let steps: [String]
+}
 
+struct TweakSectionHeader: View {
+    let title: String
+    let symbol: String
+    let info: TweakInfo
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: symbol)
+                .nimeFont(size: 11, weight: .bold)
+                .foregroundStyle(.accentColor)
+            Text(title.uppercased())
+                .nimeFont(size: 10, weight: .bold, design: .rounded)
+                .foregroundStyle(.secondary)
+            Spacer()
+            TweakHelpButton(info: info)
+        }
+        .padding(.bottom, 8)
+    }
+}
+
+struct TweakItemRow<Trailing: View>: View {
+    let title: String
+    let subtitle: String
+    let symbol: String
+    let info: TweakInfo
+    @ViewBuilder let trailing: () -> Trailing
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol)
+                .nimeFont(size: 16, weight: .semibold)
+                .foregroundStyle(.accentColor)
+                .frame(width: 26)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .nimeFont(size: 14, weight: .semibold, design: .rounded)
+                    .foregroundStyle(.primary)
+                Text(subtitle)
+                    .nimeFont(size: 11, weight: .medium, design: .rounded)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 6)
+            trailing()
+        }
+        .padding(.vertical, 13)
+        .contentShape(Rectangle())
+    }
+}
+
+struct TweakHelpButton: View {
+    let info: TweakInfo
+    @State private var showInfo = false
+    var body: some View {
+        Button {
+            showInfo = true
+        } label: {
+            Image(systemName: "questionmark.circle")
+                .nimeFont(size: 14, weight: .semibold)
+                .foregroundStyle(.secondary)
+        }
+        .accessibilityLabel(L("Справка", "Help"))
+        .sheet(isPresented: $showInfo) {
+            TweakInfoSheet(info: info)
+        }
+    }
+}
+
+struct TweakInfoSheet: View {
+    let info: TweakInfo
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(info.title)
+                .nimeFont(size: 20, weight: .bold, design: .rounded)
+            Text(info.description)
+                .nimeFont(size: 14, weight: .medium, design: .rounded)
+                .foregroundStyle(.secondary)
+            ForEach(Array(info.steps.enumerated()), id: \.offset) { index, step in
+                Text("\(index + 1). \(step)")
+                    .nimeFont(size: 13, weight: .regular, design: .rounded)
+            }
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
 }
