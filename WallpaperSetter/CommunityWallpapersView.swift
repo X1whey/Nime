@@ -225,18 +225,13 @@ final class CommunityWallpaperCatalogModel: ObservableObject {
             let wallpapers = result.wallpapers
             return CommunityWallpaperCustomCatalog(id: UUID(), urlString: trimmed, url: url, name: url.lastPathComponent, author: nil, icon: nil, wallpapers: wallpapers, isLoading: false, errorMessage: wallpapers.isEmpty ? L("В этом каталоге нет обоев.", "This catalog has no wallpapers.") : nil)
         } catch {
-            return CommunityWallpaperCustomCatalog(id: UUID(), urlString: trimmed, url: url, name: trimmed, author: nil, icon: nil, wallpapers: [], isLoading: false, errorMessage: L("Ссылка не подходит: \(error.localizedDescription)", "Link is not supported: \(error.localizedDescription)"))
+            return CommunityWallpaperCustomCatalog(id: UUID(), urlString: trimmed, url: url, name: trimmed, author: nil, icon: nil, wallpapers: [], isLoading: false, errorMessage: L("Не удалось загрузить каталог по ссылке: \(error.localizedDescription)", "Could not load catalog from link: \(error.localizedDescription)"))
         }
     }
 
     private func githubRepo(from url: URL) -> (owner: String, repo: String)? {
         guard let host = url.host?.lowercased(), host == "github.com" || host == "www.github.com" else { return nil }
-        let parts = url.path.split(separator: "/").map(String.init)
-        guard parts.count >= 2 else { return nil }
-        var repo = parts[1]
-        if repo.hasSuffix(".git") { repo = String(repo.dropLast(4)) }
-        guard !parts[0].isEmpty, !repo.isEmpty else { return nil }
-        return (parts[0], repo)
+        return nil
     }
 
     private struct GitHubContentItem: Decodable {
@@ -369,44 +364,49 @@ struct CommunityWallpapersView: View {
     }
 
     var body: some View {
-        ZStack {
-            ThemeBackground(accent: accentColor)
-                .ignoresSafeArea()
-            VStack(spacing: 0) {
-                header
-                ScrollView(showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 14) {
-                        repositoryCard
-                        customCatalogsSection
-                        searchField
-                        if let error = catalog.errorMessage {
-                            errorCard(error)
-                        }
-                        if catalog.isLoading && catalog.wallpapers.isEmpty {
-                            loadingCard
-                        } else {
-                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
-                                ForEach(filteredBuiltIn) { wallpaper in
-                                    wallpaperCard(wallpaper)
+        if let wallpaper = selectedWallpaper {
+            wallpaperPreviewTab(wallpaper)
+        } else {
+            ZStack {
+                ThemeBackground(accent: accentColor)
+                    .ignoresSafeArea()
+                VStack(spacing: 0) {
+                    header
+                    ScrollView(showsIndicators: false) {
+                        VStack(alignment: .leading, spacing: 14) {
+                            repositoryCard
+                            customCatalogsSection
+                            searchField
+                            if let error = catalog.errorMessage {
+                                errorCard(error)
+                            }
+                            if catalog.isLoading && catalog.wallpapers.isEmpty {
+                                loadingCard
+                            } else {
+                                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
+                                    ForEach(filteredBuiltIn) { wallpaper in
+                                        wallpaperCard(wallpaper)
+                                    }
+                                }
+                                ForEach(catalog.customCatalogs) { custom in
+                                    customCatalogCard(custom)
                                 }
                             }
-                            ForEach(catalog.customCatalogs) { custom in
-                                customCatalogCard(custom)
-                            }
+                            removalCard
                         }
-                        removalCard
+                        .padding(.horizontal, 20)
+                        .padding(.top, 12)
+                        .padding(.bottom, 28)
                     }
-                    .padding(.horizontal, 20)
-                    .padding(.top, 12)
-                    .padding(.bottom, 28)
+                    .nimeTransparentScrollSurface()
                 }
-                .nimeTransparentScrollSurface()
             }
+            .onAppear { catalog.loadIfNeeded() }
         }
-        .onAppear { catalog.loadIfNeeded() }
-        .sheet(item: $selectedWallpaper) { wallpaper in
-            wallpaperPreviewSheet(wallpaper)
-        }
+    }
+
+    private func wallpaperPreviewTab(_ wallpaper: CommunityWallpaper) -> some View {
+        wallpaperPreviewSheet(wallpaper)
     }
 
     private var header: some View {
@@ -702,7 +702,7 @@ struct CommunityWallpapersView: View {
         }
         .padding(.horizontal, 13)
         .frame(minHeight: 42)
-        .background(Color.primary.opacity(0.065), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+        .background(Color.primary.opacity(0.065), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     private func errorCard(_ message: String) -> some View {
@@ -723,7 +723,7 @@ struct CommunityWallpapersView: View {
         }
     }
 
-    private var loadingCard: some View {
+    private func loadingCard: some View {
         GlassCard(surface: .quiet) {
             HStack(spacing: 10) {
                 ProgressView()
@@ -864,6 +864,15 @@ struct CommunityWallpapersView: View {
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
+
+                    GlassButton {
+                        selectedWallpaper = nil
+                    } label: {
+                        Label(L("Отмена", "Cancel"), systemImage: "xmark")
+                            .nimeFont(size: 12, weight: .semibold, design: .rounded)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .accessibilityIdentifier("community-cancel-preview-button")
 
                     GlassButton {
                         model.reset(engine: .hotd0g)
