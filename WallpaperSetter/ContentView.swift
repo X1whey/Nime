@@ -341,8 +341,6 @@ topInset: floatingHeaderClearance,
 onOpenWallpapers: { openTool(.wallpapers) },
 onOpenPasswords: { openTool(.passcode) }
 )
-case .journal: logScreen
-case .settings: settingsScreen
 }
 }
 var toolsHome: some View {
@@ -355,7 +353,7 @@ Text(L("ИНСТРУМЕНТЫ", "TOOLS"))
 Text(L("Все инструменты", "All tools"))
 .nimeFont(size: 34, weight: .bold)
 .foregroundStyle(.primary)
-Text(L("Обои, темы код-пароля, твики и настройки в одном месте", "Wallpapers, passcode themes, tweaks and settings in one place"))
+Text(L("Обои, темы код-пароля и твики в одном месте", "Wallpapers, passcode themes and tweaks in one place"))
 .nimeFont(size: 14, weight: .medium, design: .rounded)
 .foregroundStyle(.secondary)
 .fixedSize(horizontal: false, vertical: true)
@@ -369,20 +367,10 @@ toolLink(.wallpapers, icon: "photo.on.rectangle", detail: L(".tendies · имп�
 settingsDivider
 toolLink(.passcode, icon: "circle.grid.3x3.fill", detail: L(".passthm · клавиши экрана блокировки", ".passthm · lock screen keypad"))
 settingsDivider
-toolLink(.tweaks, icon: "wand.and.stars", detail: L("Статус-бар, Wallet, respring и другое", "Status bar, Wallet, respring and more"))
+toolLink(.tweaks, icon: "wand.and.stars", detail: L("Рабочий стол, Wallet, статус-бар и Amber", "Home screen, Wallet, status bar and Amber"))
 }
 }
 .accessibilityIdentifier("tools-section-appearance")
-GlassCard(surface: .quiet) {
-VStack(alignment: .leading, spacing: 0) {
-settingHeading(L("СИСТЕМА", "SYSTEM"), symbol: "gearshape.2.fill")
-settingsDivider
-toolLink(.settings, icon: "gearshape.fill", detail: L("Оформление, поведение и движок Hotd0g", "Appearance, behavior and Hotd0g engine"))
-settingsDivider
-toolLink(.journal, icon: "doc.text.fill", detail: L("История операций и копирование лога", "Operation history and copy log"))
-}
-}
-.accessibilityIdentifier("tools-section-system")
 Text(L("Все изменения выполняются через Hotd0g. Перед записью NIME сохраняет оригиналы в резервную копию.", "NIME performs every change through Hotd0g. Originals are backed up before writing."))
 .nimeFont(size: 11, weight: .medium, design: .rounded)
 .foregroundStyle(.secondary)

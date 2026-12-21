@@ -1,187 +1,48 @@
-import Foundation
+import SwiftUI
 
-/// Russian help texts for the L("Твики", "Tweaks") tab. Later tweaks add their own entries here.
+/// Help text for the four sections that remain in the "Твики" tab.
 enum TweakCatalog {
-    static let mainSectionInfo = TweakInfo(
-        id: "section-main",
-        title: L("Основное", "Main"),
-        whatItDoes: L("Ссылки на уже готовые возможности NIME: обои PosterBoard и темы экрана код-пароля. Они остаются на своих вкладках и работают как раньше.", "Links to NIME features that are already available: PosterBoard wallpapers and passcode screen themes. They stay on their tabs and work as before."),
-        whatChanges: L("Различные твики.", "Various tweaks."),
-        supportedVersions: L("iOS 15.0–27.3 RC при рабочем Hotd0g.", "iOS 15.0 to 27.3 RC with working Hotd0g."),
-        risk: .low,
-        howToUndo: L("Отключить твик.", "Disable the tweak.")
-    )
-
-    static let wallpapersInfo = TweakInfo(
-        id: "section-wallpapers",
-        title: L("Обои", "Wallpapers"),
-        whatItDoes: L("Ссылка на вкладку обоев PosterBoard.", "Link to the PosterBoard wallpapers tab."),
-        whatChanges: L("Различные твики.", "Various tweaks."),
-        supportedVersions: L("iOS 15.0–27.3 RC при рабочем Hotd0g.", "iOS 15.0 to 27.3 RC with working Hotd0g."),
-        risk: .low,
-        howToUndo: L("Отключить твик.", "Disable the tweak.")
-    )
-
-    static let passcodeInfo = TweakInfo(
-        id: "section-passcode",
-        title: L("Экран код-пароля", "Passcode screen"),
-        whatItDoes: L("Ссылка на вкладку тем экрана код-пароля.", "Link to the passcode screen themes tab."),
-        whatChanges: L("Различные твики.", "Various tweaks."),
-        supportedVersions: L("iOS 15.0–27.3 RC при рабочем Hotd0g.", "iOS 15.0 to 27.3 RC with working Hotd0g."),
-        risk: .low,
-        howToUndo: L("Отключить твик.", "Disable the tweak.")
+    static let respringInfo = TweakInfo(
+        title: L("Рабочий стол", "Home Screen"),
+        summary: L("Перезапуск домашнего экрана через Hotd0g, FBSSystemService, Darwin notify и NeoSpring.",
+                   "Restarts the home screen via Hotd0g, FBSSystemService, Darwin notify and NeoSpring."),
+        steps: [
+            L("Нажми «Перезапустить рабочий стол» и подтверди.", "Tap “Restart Home Screen” and confirm."),
+            L("Экран может мигнуть, NIME закроется.", "The screen may flash and NIME closes."),
+            L("Если ничего не произошло — перезагрузи iPhone.", "If nothing happens, restart the iPhone.")
+        ]
     )
 
     static let walletInfo = TweakInfo(
-        id: "section-wallet",
-        title: L("Wallet", "Wallet"),
-        whatItDoes: L("Твики Wallet.", "Wallet tweaks."),
-        whatChanges: L("Различные твики.", "Various tweaks."),
-        supportedVersions: L("iOS 15.0–27.3 RC при рабочем Hotd0g.", "iOS 15.0 to 27.3 RC with working Hotd0g."),
-        risk: .low,
-        howToUndo: L("Отключить твик.", "Disable the tweak.")
+        title: L("Кошелёк", "Wallet"),
+        summary: L("Карточки Wallet: свои изображения и цвета в стиле Apple Wallet.",
+                   "Wallet cards: custom images and colours in the Apple Wallet style."),
+        steps: [
+            L("Выбери карточку и нажми «Редактировать».", "Pick a card and tap “Edit”."),
+            L("Обрежь изображение и сохрани изменения.", "Crop the image and save the changes."),
+            L("Используй «Сбросить» в редакторе, чтобы вернуть оригинал.", "Use “Reset” in the editor to restore the original.")
+        ]
     )
 
     static let statusBarInfo = TweakInfo(
-        id: "section-statusbar",
-        title: L("Статус-бар", "Status bar"),
-        whatItDoes: L("Меняет имя оператора, часы, батарею, полоски сигнала и скрывает иконки через Hotd0g.", "Changes carrier name, clock, battery, signal bars and hides icons via Hotd0g."),
-        whatChanges: L("StatusBarOverrides.archive на iOS 27+ или statusBarOverrides на старых iOS, с бэкапом и откатом. MobileGestalt не затрагивается.", "StatusBarOverrides.archive on iOS 27+ or statusBarOverrides on older iOS, with backup and rollback. MobileGestalt is not touched."),
-        supportedVersions: L("iOS 15.0–27.3 RC при рабочем Hotd0g.", "iOS 15.0 to 27.3 RC with working Hotd0g."),
-        risk: .low,
-        howToUndo: L("Нажми «Вернуть оригинал» в разделе статус-бара.", "Tap Restore original in the status bar section.")
+        title: L("Статус-бар", "Status Bar"),
+        summary: L("Имя оператора, часы, батарея, полоски и скрытие иконок через Hotd0g.",
+                   "Carrier name, clock, battery, bars and hidden icons via Hotd0g."),
+        steps: [
+            L("Открой страницу «Статус-бар» из раздела «Твики».", "Open the Status Bar page from the Tweaks section."),
+            L("Задай значения и нажми «Применить».", "Set the values and tap “Apply”."),
+            L("Для отката используй «Вернуть оригинал».", "Use “Restore original” to revert.")
+        ]
     )
 
-    static let iconsInfo = TweakInfo(
-        id: "section-icons",
-        title: L("Иконки", "Icons"),
-        whatItDoes: L("Твики иконок.", "Icon tweaks."),
-        whatChanges: L("Различные твики.", "Various tweaks."),
-        supportedVersions: L("iOS 15.0–27.3 RC при рабочем Hotd0g.", "iOS 15.0 to 27.3 RC with working Hotd0g."),
-        risk: .low,
-        howToUndo: L("Отключить твик.", "Disable the tweak.")
+    static let amberInfo = TweakInfo(
+        title: "Amber",
+        summary: L("Приватное управление белым и янтарным светодиодами вспышки через CMCapture и BWFigCaptureDeviceVendor.",
+                   "Private control of the white and amber flashlight LEDs via CMCapture and BWFigCaptureDeviceVendor."),
+        steps: [
+            L("Открой страницу «Amber» из раздела «Твики».", "Open the Amber page from the Tweaks section."),
+            L("Подвинь ползунки яркости и коррекции, затем отпусти.", "Move the brightness and correction sliders, then release."),
+            L("Нажми «Диагностика путей», чтобы увидеть, какие шаги доступны на этом iPhone.", "Tap “Path diagnostics” to see which steps work on this iPhone.")
+        ]
     )
-
-    static let badgesInfo = TweakInfo(
-        id: "section-badges",
-        title: L("Бейджи", "Badges"),
-        whatItDoes: L("Твики бейджей.", "Badge tweaks."),
-        whatChanges: L("Различные твики.", "Various tweaks."),
-        supportedVersions: L("iOS 15.0–27.3 RC при рабочем Hotd0g.", "iOS 15.0 to 27.3 RC with working Hotd0g."),
-        risk: .low,
-        howToUndo: L("Отключить твик.", "Disable the tweak.")
-    )
-
-    static let respringInfo = TweakInfo(
-        id: "section-respring",
-        title: L("Respring", "Respring"),
-        whatItDoes: L("Твики respring.", "Respring tweaks."),
-        whatChanges: L("Различные твики.", "Various tweaks."),
-        supportedVersions: L("iOS 15.0–27.3 RC при рабочем Hotd0g.", "iOS 15.0 to 27.3 RC with working Hotd0g."),
-        risk: .low,
-        howToUndo: L("Отключить твик.", "Disable the tweak.")
-    )
-
-    static let springBoardInfo = TweakInfo(
-        id: "section-springboard",
-        title: L("SpringBoard", "SpringBoard"),
-        whatItDoes: L("Твики SpringBoard.", "SpringBoard tweaks."),
-        whatChanges: L("Различные твики.", "Various tweaks."),
-        supportedVersions: L("iOS 15.0–27.3 RC при рабочем Hotd0g.", "iOS 15.0 to 27.3 RC with working Hotd0g."),
-        risk: .low,
-        howToUndo: L("Отключить твик.", "Disable the tweak.")
-    )
-
-    static let soundsInfo = TweakInfo(
-        id: "section-sounds",
-        title: L("Звуки NIME", "NIME sounds"),
-        whatItDoes: L("Твики звуков.", "Sound tweaks."),
-        whatChanges: L("Различные твики.", "Various tweaks."),
-        supportedVersions: L("iOS 15.0–27.3 RC при рабочем Hotd0g.", "iOS 15.0 to 27.3 RC with working Hotd0g."),
-        risk: .low,
-        howToUndo: L("Отключить твик.", "Disable the tweak.")
-    )
-
-    static let carPlayInfo = TweakInfo(
-        id: "section-carplay",
-        title: L("CarPlay", "CarPlay"),
-        whatItDoes: L("Твики CarPlay.", "CarPlay tweaks."),
-        whatChanges: L("Различные твики.", "Various tweaks."),
-        supportedVersions: L("iOS 15.0–27.3 RC при рабочем Hotd0g.", "iOS 15.0 to 27.3 RC with working Hotd0g."),
-        risk: .low,
-        howToUndo: L("Отключить твик.", "Disable the tweak.")
-    )
-
-    static let experimentalInfo = TweakInfo(
-        id: "section-experimental",
-        title: L("Экспериментальные", "Experimental"),
-        whatItDoes: L("Экспериментальные твики.", "Experimental tweaks."),
-        whatChanges: L("Различные твики.", "Various tweaks."),
-        supportedVersions: L("iOS 15.0–27.3 RC при рабочем Hotd0g.", "iOS 15.0 to 27.3 RC with working Hotd0g."),
-        risk: .low,
-        howToUndo: L("Отключить твик.", "Disable the tweak.")
-    )
-
-    static let fontsInfo = TweakInfo(
-        id: "section-fonts",
-        title: L("Шрифты", "Fonts"),
-        whatItDoes: L("Твики шрифтов.", "Font tweaks."),
-        whatChanges: L("Различные твики.", "Various tweaks."),
-        supportedVersions: L("iOS 15.0–27.3 RC при рабочем Hotd0g.", "iOS 15.0 to 27.3 RC with working Hotd0g."),
-        risk: .low,
-        howToUndo: L("Отключить твик.", "Disable the tweak.")
-    )
-
-
-    static let cacheCleanerInfo = TweakInfo(
-        id: "section-cache-cleaner",
-        title: L("Очистка кэша", "Cache cleaner"),
-        whatItDoes: L("Твики очистки кэша.", "Cache cleaner tweaks."),
-        whatChanges: L("Различные твики.", "Various tweaks."),
-        supportedVersions: L("iOS 15.0–27.3 RC при рабочем Hotd0g.", "iOS 15.0 to 27.3 RC with working Hotd0g."),
-        risk: .low,
-        howToUndo: L("Отключить твик.", "Disable the tweak.")
-    )
-
-    static let mobileGestaltInfo = TweakInfo(
-        id: "section-mobile-gestalt",
-        title: L("MobileGestalt", "MobileGestalt"),
-        whatItDoes: L("Твики MobileGestalt.", "MobileGestalt tweaks."),
-        whatChanges: L("Различные твики.", "Various tweaks."),
-        supportedVersions: L("iOS 15.0–27.3 RC при рабочем Hotd0g.", "iOS 15.0 to 27.3 RC with working Hotd0g."),
-        risk: .low,
-        howToUndo: L("Отключить твик.", "Disable the tweak.")
-    )
-
-    static let lockScreenColorInfo = TweakInfo(
-        id: "section-lockscreen-color",
-        title: L("Цвет локскрина", "Lock screen color"),
-        whatItDoes: L("Меняет цвет фона локскрина через LockScreenColorConfigurations.plist.", "Changes the lock screen background color via LockScreenColorConfigurations.plist."),
-        whatChanges: L("Только plist. Рабочие обои PosterBoard не затрагиваются.", "Only the plist. PosterBoard wallpapers untouched."),
-        supportedVersions: L("iOS 15.0–27.3 RC при рабочем Hotd0g.", "iOS 15.0 to 27.3 RC with working Hotd0g."),
-        risk: .medium,
-        howToUndo: L("Нажми «Вернуть»: оригинал запишется обратно.", "Tap Restore: the original is written back.")
-    )
-
-    static let lockScreenClockInfo = TweakInfo(
-        id: "section-lockscreen-clock",
-        title: L("Часы локскрина (безопасная часть)", "Lock screen clock (safe part)"),
-        whatItDoes: L("Меняет только цвет часов локскрина. Стиль/шрифт/размер не подтверждены.", "Changes only the lock screen clock color. Style/font/size not confirmed."),
-        whatChanges: L("Только цвет через LockScreenColorConfigurations.plist. Рабочие обои PosterBoard не затрагиваются.", "Only color via LockScreenColorConfigurations.plist. PosterBoard wallpapers untouched."),
-        supportedVersions: L("iOS 15.0–27.3 RC при рабочем Hotd0g.", "iOS 15.0 to 27.3 RC with working Hotd0g."),
-        risk: .medium,
-        howToUndo: L("Нажми «Вернуть»: оригинал запишется обратно.", "Tap Restore: the original is written back.")
-    )
-
-    static func statusBarFeatureInfo(_ feature: StatusBarFeature, iosMajor: Int) -> TweakInfo {
-        return TweakInfo(
-            id: "status-feature",
-            title: L("Статус-бар", "Status bar"),
-            whatItDoes: L("Твики статус-бара.", "Status bar tweaks."),
-            whatChanges: L("Различные твики.", "Various tweaks."),
-            supportedVersions: L("iOS 15.0–27.3 RC при рабочем Hotd0g.", "iOS 15.0 to 27.3 RC with working Hotd0g."),
-            risk: .low,
-            howToUndo: L("Отключить твик.", "Disable the tweak.")
-        )
-    }
 }

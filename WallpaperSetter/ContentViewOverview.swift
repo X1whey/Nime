@@ -306,8 +306,9 @@ Text(model.localizedStatus)
 Spacer()
 Button(L("Диагностика","Diagnostics")) {
 haptic(.light)
-activeTool = .settings
+activeTool = nil
 settingsSection = .engine
+selectedTab = .settings
 }
 .nimeFont(size: 10, weight: .semibold, design: .rounded)
 .foregroundStyle(readableAccentText)

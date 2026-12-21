@@ -115,7 +115,6 @@ logText = UserDefaults.standard.string(forKey: "savedLogs") ?? ""
 }
 append("Nime build \(build)")
 refreshBackupAvailability()
-_ = FontInstallerService.shared.restoreAtLaunch()
 if let restoredURL = importedURL {
     DispatchQueue.global(qos: .utility).async {
         let preview = WallpaperPreviewExtractor.previewImage(archive: restoredURL)
@@ -582,16 +581,12 @@ enum ToolPage: String, Identifiable {
 case wallpapers
 case passcode
 case tweaks
-case journal
-case settings
 var id: String { rawValue }
 var title: String {
 switch self {
 case .wallpapers: return L("Обои PosterBoard", "PosterBoard Wallpapers")
 case .passcode: return L("Темы код-пароля", "Passcode Themes")
 case .tweaks: return L("Твики", "Tweaks")
-case .journal: return L("Журнал", "Session Log")
-case .settings: return L("Настройки", "Settings")
 }
 }
 }
@@ -638,6 +633,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
 case general = "general"
 case customization = "customization"
 case engine = "engine"
+case log = "log"
 case about = "about"
 var id: String { rawValue }
 var title: String {
@@ -645,6 +641,7 @@ switch self {
 case .general: return L("Основные", "General")
 case .customization: return L("Кастомизация", "Customization")
 case .engine: return L("Движок", "Engine")
+case .log: return L("Журнал", "Session Log")
 case .about: return L("О приложении", "About")
 }
 }

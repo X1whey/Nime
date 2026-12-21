@@ -51,33 +51,21 @@ The deployment target is iOS 15. On iOS 17 and later, NIME keeps its native Swif
 
 ### Tweaks tab / Вкладка «Твики»
 
-The **Tweaks** tab opens each module in its own sheet with a help button, an operation log and rollback where files change. What runs on the device and what stays local inside NIME:
+The **Tweaks** tab shows four sections. Status bar and Amber open as full pages inside the tab (with a back button), not as sheets. What runs on the device and what stays local inside NIME:
 
-- **Icons**: switches the NIME app icon to the bundled `AppIconViolet` alternate icon and exports a 1024×1024 PNG for a Shortcuts home screen shortcut. Local/public iOS APIs only.
-- **Badges**: sets the real NIME badge through UserNotifications and manages local mock badges on a home screen mockup inside NIME. System icons and SpringBoard data are not touched.
-- **SpringBoard**: local switches and mockup (warning banner, return hint, charging screen-on, build label, frozen clock, FPS meter, Dynamic Island in exported mock) plus the **Battery percentage** and **Clock seconds** panels. Nothing is written to SpringBoard.
-- **Sounds**: silences the call recording start/end tone through Hotd0g with backup and locks, and plays bundled NIME event sounds (import, verification error, action done) inside the app only.
-- **CarPlay**: editor and export of a 1600×900 PNG for CarPlay wallpapers. Files and cache inside CarPlay are not changed.
-- **Fonts (experimental)**: copies a TTF/OTF up to 20 MB into NIME's folder in `/var/mobile/Library/Fonts` through Hotd0g, lists and removes them. iOS may not load the font without a profile.
-- **PosterBoard video wallpapers**: imports a gallery video up to 12 seconds, renders JPEG frames and a PosterBoard descriptor (CAML, index, Wallpaper.plist, providerInfo), installs it through the same route as `.tendies`, and lists/removes NIME video descriptors. Regular `.tendies` wallpapers and passcode themes are untouched.
-- **Cache cleaner**: scans app containers available through Hotd0g, measures `Library/Caches` and `tmp`, deletes only their contents after confirmation and reports freed bytes. Large-file search is read-only.
-- **MobileGestalt**: shows and searches `CacheExtra`, edits only allowlisted safe fields (string, integer, real, boolean, data, date, array, dictionary), applies region and safe flag presets with confirmation, keeps a journal and supports per-field and full rollback. Face ID, model, board, CPU, unique identifiers and kernel methods are read-only; Disable Daemons is not used.
-- **Status bar**: carrier name, second SIM, network type, clock, battery, signal bars and hidden icons. Writes `StatusBarOverrides.archive` on iOS 27+ or the classic `statusBarOverrides` file through Hotd0g with backup, read-back check and rollback. MobileGestalt is not touched.
-- **Status bar speed, battery percent and clock panels**: local NIME panels opened from the Status bar section; the system status bar and its override file are not changed.
+- **Home Screen**: restarts the home screen through Hotd0g, FBSSystemService, Darwin notify and NeoSpring with confirmation.
+- **Wallet**: edits Wallet card images and colours inside NIME.
+- **Status bar**: carrier name, second SIM, network type, clock, battery, signal bars and hidden icons. Writes `StatusBarOverrides.archive` on iOS 27+ or the classic `statusBarOverrides` file through Hotd0g with backup, read-back check and rollback.
+- **Amber**: private flashlight LED control through CMCapture / Celestial (`BWFigCaptureDeviceVendor`, flashlight stream). Two brightness sliders (white and amber, 0–100%), separate White1↔White2 and Amber1↔Amber2 correction, a **Turn off** button, path diagnostics (dlopen, class lookup, vendor/device/stream, ISP API, entitlements, mach lookup, Hotd0g grants) and a step log. Levels are sent as 32-bit packed White1/White2/Amber1/Amber2 bytes via `TorchManualParameters` / `SetIndividualTorchLEDLevels`. On iOS 27 without the needed entitlements it shows the real error; light is never faked.
+- **Operation log**: in-tab history of tweak operations with copy and clear.
 
-Вкладка **«Твики»** открывает каждый модуль в отдельном листе со справкой, журналом операций и откатом там, где меняются файлы. Что работает на устройстве, а что остаётся локально в NIME:
+Вкладка **«Твики»** содержит четыре раздела. «Статус-бар» и «Amber» открываются полноценными страницами внутри вкладки (с кнопкой «Назад»), а не листами. Что работает на устройстве, а что остаётся локально в NIME:
 
-- **Иконки**: переключение значка NIME на альтернативную иконку `AppIconViolet` из сборки и экспорт PNG 1024×1024 для ярлыка в «Командах». Только публичные API iOS.
-- **Бейджи**: настоящий бейдж NIME через UserNotifications и локальные бейджи на макете домашнего экрана внутри NIME. Системные иконки и база SpringBoard не меняются.
-- **SpringBoard**: локальные переключатели и макет (баннер низкого заряда, подсказка возврата, экран на зарядке, номер сборки, заморозка часов, FPS-счётчик, Dynamic Island в экспорте макета) и панели **«Процент заряда»** и **«Секунды в часах»**. В SpringBoard ничего не записывается.
-- **Звуки**: тишина для тона начала и конца записи звонка через Hotd0g с бэкапом и блокировкой файлов и встроенные звуки событий NIME (импорт, ошибка проверки, действие выполнено) только внутри приложения.
-- **CarPlay**: редактор и экспорт PNG 1600×900 для фона CarPlay. Файлы и кэш CarPlay не изменяются.
-- **Шрифты (экспериментально)**: копирование TTF/OTF до 20 МБ в папку NIME в `/var/mobile/Library/Fonts` через Hotd0g, список и удаление. iOS может не подключить шрифт без профиля.
-- **Видео-обои PosterBoard**: импорт видео из галереи до 12 секунд, нарезка JPEG-кадров и дескриптора PosterBoard (CAML, index, Wallpaper.plist, providerInfo), установка тем же маршрутом, что и `.tendies`, список и удаление видео-дескрипторов NIME. Обычные обои `.tendies` и темы код-пароля не затрагиваются.
-- **Чистка кэша**: контейнеры приложений, доступные через Hotd0g, размер `Library/Caches` и `tmp`, удаление только их содержимого по подтверждению и отчёт об освобождённом месте. Поиск больших файлов ничего не удаляет.
-- **MobileGestalt**: просмотр и поиск `CacheExtra`, правка только безопасных полей (строка, целое, дробное, bool, data, дата, массив, словарь), пресеты региона и безопасных флагов с подтверждением, журнал и откат поля или полный откат. Face ID, модель, плата, CPU, уникальные идентификаторы и ядровые методы доступны только для просмотра; Disable Daemons не используется.
-- **Статус-бар**: имя оператора, вторая SIM, тип сети, часы, батарея, полоски сигнала и скрытие иконок. Записывает `StatusBarOverrides.archive` на iOS 27+ или классический файл `statusBarOverrides` через Hotd0g с бэкапом, проверкой чтением и откатом. MobileGestalt не затрагивается.
-- **Панели скорости Wi-Fi, процента заряда и секунд**: локальные панели NIME из раздела «Статус-бар»; системный статус-бар и файл переопределений не меняются.
+- **Рабочий стол**: перезапуск домашнего экрана через Hotd0g, FBSSystemService, Darwin notify и NeoSpring с подтверждением.
+- **Кошелёк**: редактирование изображений и цветов карточек Wallet внутри NIME.
+- **Статус-бар**: имя оператора, вторая SIM, тип сети, часы, батарея, полоски сигнала и скрытие иконок. Записывает `StatusBarOverrides.archive` на iOS 27+ или классический файл `statusBarOverrides` через Hotd0g с бэкапом, проверкой чтением и откатом.
+- **Amber**: приватное управление светодиодами вспышки через CMCapture / Celestial (`BWFigCaptureDeviceVendor`, flashlight stream). Два ползунка яркости (белый и янтарный, 0–100%), отдельная коррекция White1↔White2 и Amber1↔Amber2, кнопка **«Выключить»**, диагностика путей (dlopen, поиск класса, vendor/device/stream, ISP API, entitlement, mach lookup, hotd0g grant) и лог шагов. Уровни передаются как 32-битные упакованные байты White1/White2/Amber1/Amber2 через `TorchManualParameters` / `SetIndividualTorchLEDLevels`. На iOS 27 без нужных entitlement показывается честная ошибка; свет не имитируется.
+- **Журнал операций**: история операций вкладки с копированием и очисткой.
 
 ### Wallpaper removal / Удаление обоев
 

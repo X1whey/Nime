@@ -136,6 +136,13 @@ final class WalletTweaksModel: ObservableObject {
     }
 }
 
+enum TweakSubpage: String, Identifiable {
+    case statusBar
+    case amber
+
+    var id: String { rawValue }
+}
+
 struct TweaksView: View {
     let topInset: CGFloat
     let onOpenWallpapers: () -> Void
@@ -147,17 +154,24 @@ struct TweaksView: View {
     @StateObject private var respring = RespringModel()
     @ObservedObject private var operationLog = TweakOperationLog.shared
     @State private var editingCard: WalletCard?
-    @State private var activeSheet: ActiveTweakSheet?
+    @State private var activePage: TweakSubpage?
     @State private var showLogClearConfirmation = false
-    @State private var showCarrierPicker = false
-    @State private var carrierBusy = false
-    @State private var carrierMessage: String?
-    @State private var carrierMessageIsError = false
 
     private var accentColor: Color { themeManager.accentColor }
     private var readableAccentText: Color { NIMEReadableTextColor.foreground(for: colorScheme) }
 
+    @ViewBuilder
     var body: some View {
+        if activePage == .statusBar {
+            FacetStatusBarScreen(topInset: topInset) { activePage = nil }
+        } else if activePage == .amber {
+            AmberLEDScreen(topInset: topInset) { activePage = nil }
+        } else {
+            mainContent
+        }
+    }
+
+    private var mainContent: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 16) {
                 pageTitle
@@ -166,48 +180,11 @@ struct TweaksView: View {
                 moduleSection(title: L("Статус-бар", "Status bar"), symbol: "battery.75",
                               info: TweakCatalog.statusBarInfo, rowTitle: L("Статус-бар", "Status bar"),
                               rowSubtitle: L("Имя оператора, часы, батарея, полоски и скрытие иконок через Hotd0g", "Carrier name, clock, battery, bars and hidden icons via Hotd0g"),
-                              rowSymbol: "battery.75", id: "status-bar", sheet: .statusBar)
-                moduleSection(title: L("Цвет локскрина", "Lock screen color"), symbol: "paintpalette.fill",
-                              info: TweakCatalog.lockScreenColorInfo, rowTitle: L("Цвет фона локскрина", "Lock screen background color"),
-                              rowSubtitle: L("LockScreenColorConfigurations.plist, с бэкапом и откатом", "LockScreenColorConfigurations.plist, with backup and rollback"),
-                              rowSymbol: "circle.lefthalf.filled", id: "lockscreen-color", sheet: .lockScreenColor)
-                moduleSection(title: L("Часы локскрина", "Lock screen clock"), symbol: "clock.fill",
-                              info: TweakCatalog.lockScreenClockInfo, rowTitle: L("Цвет часов локскрина (безопасная часть)", "Lock screen clock color (safe part)"),
-                              rowSubtitle: L("Только цвет; стиль/шрифт/размер не подтверждены", "Color only; style/font/size not confirmed"),
-                              rowSymbol: "clock.arrow.circlepath", id: "lockscreen-clock", sheet: .lockScreenClock)
-                moduleSection(title: L("Иконки","Icons"), symbol: "app.badge",
-                              info: TweakCatalog.iconsInfo, rowTitle: L("Иконки приложений","App icons"),
-                              rowSubtitle: L("Иконка NIME из набора и PNG-ярлык 1024×1024 для домашнего экрана","NIME icon variants and a 1024×1024 PNG shortcut for the home screen"),
-                              rowSymbol: "square.grid.2x2.fill", id: "icons", sheet: .icons)
-                moduleSection(title: L("Бейджи","Badges"), symbol: "circle.badge.fill",
-                              info: TweakCatalog.badgesInfo, rowTitle: L("Бейджи на иконках","Icon badges"),
-                              rowSubtitle: L("Свой красный бейдж с числом или текстом и очистка всех бейджей","Custom red badge with a number or text and clear all badges"),
-                              rowSymbol: "number.circle.fill", id: "badges", sheet: .badges)
-                moduleSection(title: "SpringBoard", symbol: "switch.2",
-                              info: TweakCatalog.springBoardInfo, rowTitle: L("SpringBoard-мелочи","SpringBoard extras"),
-                              rowSubtitle: L("Скрыть предупреждения, заморозить часы, Metal HUD, макет и локальные панели","Hide warnings, freeze clock, Metal HUD, mockup and local panels"),
-                              rowSymbol: "gearshape.2.fill", id: "springboard", sheet: .springboard)
-                moduleSection(title: L("Звуки","Sounds"), symbol: "speaker.slash.fill",
-                              info: TweakCatalog.soundsInfo, rowTitle: L("Звуки NIME","NIME sounds"),
-                              rowSubtitle: L("Тишина для тона записи звонка и звуки событий NIME","Silence for the call recording tone and NIME event sounds"),
-                              rowSymbol: "waveform.slash", id: "sounds", sheet: .sounds)
-                moduleSection(title: "CarPlay", symbol: "car.fill",
-                              info: TweakCatalog.carPlayInfo, rowTitle: L("Обои CarPlay","CarPlay wallpapers"),
-                              rowSubtitle: L("Редактор и экспорт картинки для фона CarPlay с обрезкой","Editor and export of a CarPlay background image with crop"),
-                              rowSymbol: "photo.fill", id: "carplay", sheet: .carplay)
-                moduleSection(title: L("Экспериментальное","Experimental"), symbol: "flask.fill",
-                              info: TweakCatalog.experimentalInfo, rowTitle: L("Шрифты","Fonts"),
-                              rowSubtitle: L("Экспериментально: установка TTF/OTF в Library и удаление","Experimental: install TTF/OTF into Library and remove"),
-                              rowSymbol: "textformat", id: "fonts", rowInfo: TweakCatalog.fontsInfo, sheet: .fonts)
-                moduleSection(title: L("Чистка кэша","Cache cleaner"), symbol: "internaldrive.fill",
-                              info: TweakCatalog.cacheCleanerInfo, rowTitle: L("Кэш и большие файлы","Cache and large files"),
-                              rowSubtitle: L("Удаление кэша и больших файлов","Remove cache and large files"),
-                              rowSymbol: "trash.slash.fill", id: "cache-cleaner", sheet: .cacheCleaner)
-                moduleSection(title: "MobileGestalt", symbol: "slider.horizontal.3",
-                              info: TweakCatalog.mobileGestaltInfo, rowTitle: L("Редактор MobileGestalt","MobileGestalt editor"),
-                              rowSubtitle: L("Просмотр CacheExtra, безопасные поля, пресеты региона, журнал и откат","View CacheExtra, safe fields, region presets, journal and rollback"),
-                              rowSymbol: "wrench.and.screwdriver.fill", id: "mobilegestalt", sheet: .mobileGestalt)
-                carrierSetupSection
+                              rowSymbol: "battery.75", id: "status-bar") { activePage = .statusBar }
+                moduleSection(title: "Amber", symbol: "sun.max.fill",
+                              info: TweakCatalog.amberInfo, rowTitle: L("Amber — светодиоды вспышки", "Amber — flashlight LEDs"),
+                              rowSubtitle: L("Приватное управление белым и янтарным светодиодами, диагностика путей", "Private white and amber LED control, path diagnostics"),
+                              rowSymbol: "sun.max.fill", id: "amber") { activePage = .amber }
                 operationLogSection
                 Spacer(minLength: 8)
             }
@@ -224,52 +201,6 @@ struct TweaksView: View {
         .sheet(item: $editingCard) { card in
             WalletEditorView(card: card, model: wallet)
                 .environmentObject(themeManager)
-        }
-        .sheet(item: $activeSheet) { sheet in
-            sheetContent(sheet)
-                .environmentObject(themeManager)
-        }
-        .sheet(isPresented: $showCarrierPicker) {
-            TendiesDocumentPicker { selection in
-                showCarrierPicker = false
-                switch selection {
-                case .selected(let url):
-                    carrierBusy = true
-                    carrierMessage = nil
-                    DispatchQueue.global(qos: .userInitiated).async {
-                        var resultMessage = ""
-                        var isError = false
-                        let accessing = url.startAccessingSecurityScopedResource()
-                        defer { if accessing { url.stopAccessingSecurityScopedResource() } }
-                        do {
-                            let bookmark = try url.bookmarkData(options: [],
-                                                               includingResourceValuesForKeys: nil,
-                                                               relativeTo: nil)
-                            let prepared = Engine.setCarrierBookmark(bookmark)
-                            if prepared.ok {
-                                resultMessage = L("Carrier установлен: источник \(prepared.source). Перезапусти NIME, чтобы применить.", "Carrier set: source \(prepared.source). Restart NIME to apply.")
-                            } else {
-                                resultMessage = L("Не удалось использовать закладку: \(prepared.detail). Выбери папку «На iPhone» целиком.", "Could not use bookmark: \(prepared.detail). Pick the “On My iPhone” folder itself.")
-                                isError = true
-                            }
-                        } catch {
-                            resultMessage = L("Ошибка создания закладки: \(error.localizedDescription)", "Bookmark creation failed: \(error.localizedDescription)")
-                            isError = true
-                        }
-                        DispatchQueue.main.async {
-                            carrierBusy = false
-                            carrierMessage = resultMessage
-                            carrierMessageIsError = isError
-                        }
-                    }
-                case .cancelled:
-                    break
-                case .failed(let error):
-                    carrierMessage = error.localizedDescription
-                    carrierMessageIsError = true
-                }
-            }
-            .ignoresSafeArea()
         }
         .confirmationDialog(L("Точно перезапустить?","Restart now?"), isPresented: $respring.showConfirmation, titleVisibility: .visible) {
             Button(L("Перезапустить","Restart"), role: .destructive) {
@@ -297,7 +228,7 @@ struct TweaksView: View {
             Text(L("Твики","Tweaks"))
                 .nimeFont(size: 34, weight: .bold)
                 .foregroundStyle(.primary)
-            Text(L("Настройки телефона через Hotd0g: карточки Wallet и будущие твики","Phone customization via Hotd0g: Wallet cards and upcoming tweaks"))
+            Text(L("Настройки телефона через Hotd0g: рабочий стол, Wallet, статус-бар и Amber","Phone customization via Hotd0g: home screen, Wallet, status bar and Amber"))
                 .nimeFont(size: 14, weight: .medium, design: .rounded)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -510,16 +441,14 @@ struct TweaksView: View {
 
     private func moduleSection(title: String, symbol: String, info: TweakInfo, rowTitle: String,
                                rowSubtitle: String, rowSymbol: String, id: String,
-                               rowInfo: TweakInfo? = nil, sheet: ActiveTweakSheet) -> some View {
+                               action: @escaping () -> Void) -> some View {
         GlassCard {
             VStack(alignment: .leading, spacing: 0) {
                 TweakSectionHeader(title: title, symbol: symbol, info: info)
                 settingsDivider
                 TweakItemRow(title: rowTitle, subtitle: rowSubtitle, symbol: rowSymbol,
-                             info: rowInfo ?? info) {
-                    Button {
-                        activeSheet = sheet
-                    } label: {
+                             info: info) {
+                    Button(action: action) {
                         Text(L("Открыть","Open"))
                             .nimeFont(size: 10, weight: .bold, design: .rounded)
                             .foregroundStyle(readableAccentText)
@@ -533,87 +462,6 @@ struct TweaksView: View {
             }
         }
         .accessibilityIdentifier("tweak-section-\(id)")
-    }
-
-    @ViewBuilder
-    private func sheetContent(_ sheet: ActiveTweakSheet) -> some View {
-        switch sheet {
-        case .icons: IconEditorView { activeSheet = nil }
-        case .statusBar: FacetStatusBarScreen { activeSheet = nil }
-        case .lockScreenColor: LockScreenColorView { activeSheet = nil }
-        case .lockScreenClock: LockScreenClockView { activeSheet = nil }
-        case .badges: BadgeEditorView { activeSheet = nil }
-        case .springboard: SpringBoardExtrasView { activeSheet = nil }
-        case .sounds: SoundsView { activeSheet = nil }
-        case .carplay: CarPlayWallpaperView { activeSheet = nil }
-        case .fonts: FontsView { activeSheet = nil }
-        case .cacheCleaner: CacheCleanerView { activeSheet = nil }
-        case .mobileGestalt: MobileGestaltView { activeSheet = nil }
-        case .wifiSpeed: WifiSpeedPanelView { activeSheet = nil }
-        case .batteryPercent: BatteryPercentPanelView { activeSheet = nil }
-        case .clockSeconds: LocalClockPanelView { activeSheet = nil }
-        }
-    }
-
-    private var carrierSetupSection: some View {
-        GlassCard(surface: .quiet) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 8) {
-                    Image(systemName: "folder.badge.gearshape")
-                        .nimeFont(size: 11, weight: .bold)
-                        .foregroundStyle(accentColor)
-                    Text(L("CARRIER HOTD0G (ДОСТУП К ФАЙЛАМ)", "HOTD0G CARRIER (FILE ACCESS)"))
-                        .nimeFont(size: 10, weight: .bold, design: .rounded)
-                        .foregroundStyle(readableAccentText)
-                    Spacer()
-                }
-                Text(L("Если твики не применяются, выбери папку «На iPhone» (или нужный контейнер) в пикере: NIME создаст закладку и использует её как carrier. Это честный шаг — без него доступ к чужим контейнерам на iOS 27.3 не гарантируется.", "If tweaks do not apply, pick the “On My iPhone” folder (or the needed container) in the picker: NIME creates a bookmark and uses it as the carrier. This is a genuine step — without it, access to other containers on iOS 27.3 is not guaranteed."))
-                    .nimeFont(size: 11, weight: .medium, design: .rounded)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 10) {
-                    GlassButton(prominent: true) {
-                        showCarrierPicker = true
-                    } label: {
-                        HStack(spacing: 8) {
-                            if carrierBusy { ProgressView().tint(.white) }
-                            else { Image(systemName: "folder.badge.plus") }
-                            Text(carrierBusy ? L("Настраиваю…", "Setting up…") : L("Выбрать папку-носитель", "Choose carrier folder"))
-                                .nimeFont(size: 12, weight: .semibold, design: .rounded)
-                        }
-                        .frame(maxWidth: .infinity, minHeight: 42)
-                    }
-                    .disabled(carrierBusy)
-                    .accessibilityIdentifier("carrier-setup-pick-button")
-                    GlassButton {
-                        carrierBusy = true
-                        DispatchQueue.global(qos: .userInitiated).async {
-                            let prepared = Engine.prepareCarrier()
-                            DispatchQueue.main.async {
-                                carrierBusy = false
-                                carrierMessage = L("Carrier: источник \(prepared.source), fpid=\(prepared.fpid ? "да" : "нет").", "Carrier: source \(prepared.source), fpid=\(prepared.fpid ? "yes" : "no").")
-                                carrierMessageIsError = !prepared.fpid
-                            }
-                        }
-                    } label: {
-                        Text(L("Обновить", "Refresh"))
-                            .nimeFont(size: 11, weight: .semibold, design: .rounded)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 8)
-                    }
-                    .disabled(carrierBusy)
-                    .accessibilityIdentifier("carrier-setup-refresh-button")
-                }
-                if let carrierMessage, !carrierMessage.isEmpty {
-                    Text(carrierMessage)
-                        .nimeFont(size: 11, weight: .medium, design: .rounded)
-                        .foregroundStyle(carrierMessageIsError ? Color(red: 1, green: 0.42, blue: 0.44) : .secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("carrier-status-message")
-                }
-            }
-        }
-        .accessibilityIdentifier("tweak-section-carrier-setup")
     }
 
     private var operationLogSection: some View {

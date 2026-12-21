@@ -18,9 +18,7 @@ final class ThemeBackgroundUITests: XCTestCase {
         let titles: [String: (String, String)] = [
             "tool-link-wallpapers": ("Обои PosterBoard", "PosterBoard Wallpapers"),
             "tool-link-passcode": ("Темы код-пароля", "Passcode Themes"),
-            "tool-link-tweaks": ("Твики", "Tweaks"),
-            "tool-link-journal": ("Журнал", "Session Log"),
-            "tool-link-settings": ("Настройки", "Settings")
+            "tool-link-tweaks": ("Твики", "Tweaks")
         ]
         if let (ru, en) = titles[identifier] {
             return app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", ru, en)).firstMatch
@@ -89,8 +87,10 @@ final class ThemeBackgroundUITests: XCTestCase {
         let app = launchApp(extraArguments: ["-saveLogs", "YES"])
         XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 10))
 
-        tapTool("tool-link-journal", in: app)
-        XCTAssertTrue(app.staticTexts["Журнал"].waitForExistence(timeout: 5))
+        app.tabBars.buttons["tab-settings"].tap()
+        let logSection = app.segmentedControls.buttons["settings-section-log"]
+        XCTAssertTrue(logSection.waitForExistence(timeout: 8))
+        logSection.tap()
         let copyButton = app.buttons["copy-log-button"]
         XCTAssertTrue(copyButton.waitForExistence(timeout: 5))
         for _ in 0..<20 where !copyButton.isEnabled {
@@ -180,8 +180,7 @@ final class ThemeBackgroundUITests: XCTestCase {
 
         let toolPages: [(String, String)] = [
             ("tool-link-wallpapers", "КОЛЛЕКЦИЯ"),
-            ("tool-link-passcode", "Пароли"),
-            ("tool-link-journal", "Журнал")
+            ("tool-link-passcode", "Пароли")
         ]
         for (link, markerText) in toolPages {
             tapTool(link, in: app)
