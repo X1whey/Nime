@@ -1,10 +1,10 @@
-// Ported from Facet StatusBarTool.swift, adapted to Nime's tool page layout,
+// Ported from Facet StatusBarTool.swift, adapted to Nime's tweak sheet layout,
 // GlassCard components, L(ru, en) and RespringModel.
 
 import SwiftUI
 
 struct FacetStatusBarScreen: View {
-    let topInset: CGFloat
+    let onClose: () -> Void
 
     @EnvironmentObject private var themeManager: ThemeManager
     @Environment(\.colorScheme) private var colorScheme
@@ -16,9 +16,15 @@ struct FacetStatusBarScreen: View {
     private var readableAccentText: Color { NIMEReadableTextColor.foreground(for: colorScheme) }
 
     var body: some View {
-        ScrollView(showsIndicators: false) {
+        TweakSheetScaffold(
+            title: L("Статус-бар", "Status Bar"),
+            subtitle: L("Имя оператора, часы, батарея, полоски и скрытие иконок через Hotd0g", "Carrier name, clock, battery, bars and hidden icons via Hotd0g"),
+            info: TweakCatalog.statusBarInfo,
+            identifier: "statusbar-editor",
+            onClose: onClose
+        ) {
             VStack(alignment: .leading, spacing: 16) {
-                pageTitle
+                routeNote
                 carrierCard
                 clockCard
                 batteryCard
@@ -28,17 +34,7 @@ struct FacetStatusBarScreen: View {
                 actionsCard
                 if !model.log.isEmpty { logCard }
                 if !model.diagnostics.isEmpty { diagnosticsCard }
-                Spacer(minLength: 8)
             }
-            .frame(maxWidth: 720, alignment: .leading)
-            .frame(maxWidth: .infinity, alignment: .center)
-            .padding(.horizontal, 20)
-            .padding(.top, topInset + 10)
-        }
-        .accessibilityIdentifier("statusbar-scroll-view")
-        .nimeTransparentScrollSurface()
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            Color.clear.frame(height: 20).accessibilityHidden(true)
         }
         .alert(L("Статус-бар", "Status Bar"), isPresented: Binding(
             get: { model.alertMessage != nil },
@@ -68,30 +64,14 @@ struct FacetStatusBarScreen: View {
         }
     }
 
-    // MARK: - Header
+    // MARK: - Route note
 
-    private var pageTitle: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(L("КАСТОМИЗАЦИЯ", "CUSTOMIZATION"))
-                .nimeFont(size: 10, weight: .bold, design: .rounded)
-                .foregroundStyle(readableAccentText)
-            Text(L("Статус-бар", "Status Bar"))
-                .nimeFont(size: 34, weight: .bold)
-                .foregroundStyle(.primary)
-            Text(L("Имя оператора, часы, батарея, полоски и скрытие иконок через Hotd0g", "Carrier name, clock, battery, bars and hidden icons via Hotd0g"))
-                .nimeFont(size: 14, weight: .medium, design: .rounded)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 2)
-            Text(model.usesArchive
-                 ? L("Путь записи: StatusBarOverrides.archive (iOS 27+)", "Write route: StatusBarOverrides.archive (iOS 27+)")
-                 : L("Путь записи: statusBarOverrides (старый формат)", "Write route: statusBarOverrides (classic format)"))
-                .nimeFont(size: 11, weight: .semibold, design: .rounded)
-                .foregroundStyle(readableAccentText)
-                .padding(.top, 2)
-        }
-        .padding(.top, 8)
-        .padding(.bottom, 2)
+    private var routeNote: some View {
+        Text(model.usesArchive
+             ? L("Путь записи: StatusBarOverrides.archive (iOS 27+)", "Write route: StatusBarOverrides.archive (iOS 27+)")
+             : L("Путь записи: statusBarOverrides (старый формат)", "Write route: statusBarOverrides (classic format)"))
+            .nimeFont(size: 11, weight: .semibold, design: .rounded)
+            .foregroundStyle(readableAccentText)
     }
 
     // MARK: - Cards
@@ -207,11 +187,6 @@ struct FacetStatusBarScreen: View {
             toggleRow(L("Фокус", "Focus"), isOn: $model.config.hideQuietMode)
             divider
             toggleRow(L("Bluetooth", "Bluetooth"), isOn: $model.config.hideBluetooth)
-            divider
-            toggleRow(L("Хлебная крошка «← имя приложения»", "Back breadcrumb “← app name”"), isOn: $model.config.breadcrumbOn)
-            if model.config.breadcrumbOn {
-                textField(L("Текст крошки (имя приложения)", "Breadcrumb text (app name)"), text: $model.config.breadcrumb)
-            }
         }
     }
 

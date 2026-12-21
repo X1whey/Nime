@@ -12,7 +12,6 @@ typedef struct {
     int overrideGSMBars;          int gsmBars;                // 0–4 primary signal bars
     int overrideSecondaryGSMBars; int secondaryGsmBars;       // 0–4 secondary signal bars
     int overrideWiFiBars;         int wifiBars;               // 0–3 Wi-Fi bars
-    int overrideBreadcrumb;       char breadcrumb[256];       // the "← app" crumb title
 } FacetStatusBarNativeConfig;
 
 /// Serialized `StatusBarOverrideData` for the given config, ready to write to

@@ -341,8 +341,6 @@ topInset: floatingHeaderClearance,
 onOpenWallpapers: { openTool(.wallpapers) },
 onOpenPasswords: { openTool(.passcode) }
 )
-case .statusBar:
-FacetStatusBarScreen(topInset: floatingHeaderClearance)
 case .journal: logScreen
 case .settings: settingsScreen
 }
@@ -371,9 +369,7 @@ toolLink(.wallpapers, icon: "photo.on.rectangle", detail: L(".tendies · имп�
 settingsDivider
 toolLink(.passcode, icon: "circle.grid.3x3.fill", detail: L(".passthm · клавиши экрана блокировки", ".passthm · lock screen keypad"))
 settingsDivider
-toolLink(.tweaks, icon: "wand.and.stars", detail: L("Wallet, статус-бар, respring и другое", "Wallet, status bar, respring and more"))
-settingsDivider
-toolLink(.statusBar, icon: "battery.75", detail: L("Имя оператора, часы, батарея, полоски и скрытие иконок", "Carrier name, clock, battery, bars and hidden icons"))
+toolLink(.tweaks, icon: "wand.and.stars", detail: L("Статус-бар, Wallet, respring и другое", "Status bar, Wallet, respring and more"))
 }
 }
 .accessibilityIdentifier("tools-section-appearance")

@@ -45,11 +45,11 @@ enum TweakCatalog {
     static let statusBarInfo = TweakInfo(
         id: "section-statusbar",
         title: L("Статус-бар", "Status bar"),
-        whatItDoes: L("Твики статус-бара.", "Status bar tweaks."),
-        whatChanges: L("Различные твики.", "Various tweaks."),
+        whatItDoes: L("Меняет имя оператора, часы, батарею, полоски сигнала и скрывает иконки через Hotd0g.", "Changes carrier name, clock, battery, signal bars and hides icons via Hotd0g."),
+        whatChanges: L("StatusBarOverrides.archive на iOS 27+ или statusBarOverrides на старых iOS, с бэкапом и откатом. MobileGestalt не затрагивается.", "StatusBarOverrides.archive on iOS 27+ or statusBarOverrides on older iOS, with backup and rollback. MobileGestalt is not touched."),
         supportedVersions: L("iOS 15.0–27.3 RC при рабочем Hotd0g.", "iOS 15.0 to 27.3 RC with working Hotd0g."),
         risk: .low,
-        howToUndo: L("Отключить твик.", "Disable the tweak.")
+        howToUndo: L("Нажми «Вернуть оригинал» в разделе статус-бара.", "Tap Restore original in the status bar section.")
     )
 
     static let iconsInfo = TweakInfo(
@@ -143,16 +143,6 @@ enum TweakCatalog {
         howToUndo: L("Отключить твик.", "Disable the tweak.")
     )
 
-    static let resolutionInfo = TweakInfo(
-        id: "section-resolution",
-        title: L("Разрешение", "Resolution"),
-        whatItDoes: L("Твики разрешения.", "Resolution tweaks."),
-        whatChanges: L("Различные твики.", "Various tweaks."),
-        supportedVersions: L("iOS 15.0–27.3 RC при рабочем Hotd0g.", "iOS 15.0 to 27.3 RC with working Hotd0g."),
-        risk: .low,
-        howToUndo: L("Отключить твик.", "Disable the tweak.")
-    )
-
     static let mobileGestaltInfo = TweakInfo(
         id: "section-mobile-gestalt",
         title: L("MobileGestalt", "MobileGestalt"),
@@ -161,16 +151,6 @@ enum TweakCatalog {
         supportedVersions: L("iOS 15.0–27.3 RC при рабочем Hotd0g.", "iOS 15.0 to 27.3 RC with working Hotd0g."),
         risk: .low,
         howToUndo: L("Отключить твик.", "Disable the tweak.")
-    )
-
-    static let carrierBundleInfo = TweakInfo(
-        id: "section-carrier-bundle",
-        title: L("Имя оператора (Carrier Bundle)", "Carrier name (Carrier Bundle)"),
-        whatItDoes: L("Меняет имя оператора через /var/mobile/Library/Carrier Bundles.", "Changes the carrier name via /var/mobile/Library/Carrier Bundles."),
-        whatChanges: L("Только папка Carrier Bundles. /System и SIM не затрагиваются.", "Only the Carrier Bundles folder. /System and SIM untouched."),
-        supportedVersions: L("iOS 15.0–27.3 RC при рабочем Hotd0g.", "iOS 15.0 to 27.3 RC with working Hotd0g."),
-        risk: .medium,
-        howToUndo: L("Нажми «Вернуть»: оригинал запишется обратно.", "Tap Restore: the original is written back.")
     )
 
     static let lockScreenColorInfo = TweakInfo(

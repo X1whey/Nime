@@ -18,7 +18,7 @@ final class ThemeBackgroundUITests: XCTestCase {
         let titles: [String: (String, String)] = [
             "tool-link-wallpapers": ("Обои PosterBoard", "PosterBoard Wallpapers"),
             "tool-link-passcode": ("Темы код-пароля", "Passcode Themes"),
-            "tool-link-tweaks": ("Твики и тюнинг", "Tweaks & Tuning"),
+            "tool-link-tweaks": ("Твики", "Tweaks"),
             "tool-link-journal": ("Журнал", "Session Log"),
             "tool-link-settings": ("Настройки", "Settings")
         ]

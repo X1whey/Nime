@@ -145,10 +145,8 @@ NSData *FacetStatusBarOverrideData(FacetStatusBarNativeConfig config) {
         data.overrideWiFiSignalStrengthBars = 1;
         data.values.WiFiSignalStrengthBars = config.wifiBars;
     }
-    if (config.overrideBreadcrumb) {
-        data.overrideBreadcrumb = 1;
-        strlcpy(data.values.breadcrumbTitle, config.breadcrumb, sizeof(data.values.breadcrumbTitle));
-    }
+    // Breadcrumb fields stay in the struct only to keep the on-disk layout.
+    // They are never set, so the back breadcrumb is not overridden.
 
     return [NSData dataWithBytes:&data length:sizeof(data)];
 }

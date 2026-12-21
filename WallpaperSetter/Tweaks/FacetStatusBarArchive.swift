@@ -244,9 +244,6 @@ enum FacetStatusBarArchive {
         if config.wifiOn {
             dataPairs.append(("wifiEntry", .uid(addWifi(config.wifiBars))))
         }
-        if config.breadcrumbOn && !config.breadcrumb.isEmpty {
-            dataPairs.append(("backNavigationEntry", .uid(addStringEntry(config.breadcrumb))))
-        }
         if config.hideVPN {
             dataPairs.append(("vpnEntry", .uid(addDisabledEntry())))
         }

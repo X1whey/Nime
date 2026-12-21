@@ -33,8 +33,6 @@ struct FacetStatusBarConfig: Equatable, Codable {
     var secondaryGsmBars = 4
     var wifiOn = false
     var wifiBars = 3
-    var breadcrumbOn = false
-    var breadcrumb = ""
     var hideVPN = false
     var hideLocation = false
     var hideRotationLock = false
@@ -49,7 +47,6 @@ struct FacetStatusBarConfig: Equatable, Codable {
         case carrierOn, carrier, cellularType, secondaryCarrierOn, secondaryCarrier
         case timeOn, time, hideClock, batteryOn, battery, hideBatteryIcon
         case gsmOn, gsmBars, secondaryGsmOn, secondaryGsmBars, wifiOn, wifiBars
-        case breadcrumbOn, breadcrumb
         case hideVPN, hideLocation, hideRotationLock, hideAlarm, hideRingerSilence, hideQuietMode, hideBluetooth
     }
 
@@ -72,8 +69,6 @@ struct FacetStatusBarConfig: Equatable, Codable {
         secondaryGsmBars = try c.decodeIfPresent(Int.self, forKey: .secondaryGsmBars) ?? 4
         wifiOn = try c.decodeIfPresent(Bool.self, forKey: .wifiOn) ?? false
         wifiBars = try c.decodeIfPresent(Int.self, forKey: .wifiBars) ?? 3
-        breadcrumbOn = try c.decodeIfPresent(Bool.self, forKey: .breadcrumbOn) ?? false
-        breadcrumb = try c.decodeIfPresent(String.self, forKey: .breadcrumb) ?? ""
         hideVPN = try c.decodeIfPresent(Bool.self, forKey: .hideVPN) ?? false
         hideLocation = try c.decodeIfPresent(Bool.self, forKey: .hideLocation) ?? false
         hideRotationLock = try c.decodeIfPresent(Bool.self, forKey: .hideRotationLock) ?? false
@@ -102,13 +97,12 @@ struct FacetStatusBarConfig: Equatable, Codable {
             || gsmOn
             || secondaryGsmOn
             || wifiOn
-            || (breadcrumbOn && !breadcrumb.isEmpty)
             || hasHiddenIcons
     }
 
     func restoresLastHiddenIcon(from previous: FacetStatusBarConfig) -> Bool {
         previous.hasHiddenIcons && !hasAnyArchiveOverride
-            && !carrierOn && !secondaryCarrierOn && !timeOn && !breadcrumbOn
+            && !carrierOn && !secondaryCarrierOn && !timeOn
     }
 
     func toNative() -> FacetStatusBarNativeConfig {
@@ -124,11 +118,9 @@ struct FacetStatusBarConfig: Equatable, Codable {
         c.secondaryGsmBars = Int32(secondaryGsmBars)
         c.overrideWiFiBars = wifiOn ? 1 : 0
         c.wifiBars = Int32(wifiBars)
-        c.overrideBreadcrumb = breadcrumbOn ? 1 : 0
         setCString(carrier, into: &c.carrier)
         setCString(secondaryCarrier, into: &c.secondaryCarrier)
         setCString(time, into: &c.timeText)
-        setCString(breadcrumb, into: &c.breadcrumb)
         return c
     }
 }

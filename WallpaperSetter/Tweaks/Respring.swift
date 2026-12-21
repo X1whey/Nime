@@ -54,7 +54,7 @@ struct RespringReport: Equatable {
 
     var userMessage: String {
         guard let method else {
-            return L("Рабочий способ перезапуска рабочего стола на этой iOS не найден. Проверено: \(detail). Перезагрузи iPhone вручную — это нужно для применения изменений статус-бара, разрешения экрана и MobileGestalt.", "No working home screen restart method was found on this iOS. Tried: \(detail). Restart the iPhone manually — this is needed to apply status bar, screen resolution and MobileGestalt changes.")
+            return L("Рабочий способ перезапуска рабочего стола на этой iOS не найден. Проверено: \(detail). Перезагрузи iPhone вручную — это нужно для применения изменений статус-бара и MobileGestalt.", "No working home screen restart method was found on this iOS. Tried: \(detail). Restart the iPhone manually — this is needed to apply status bar and MobileGestalt changes.")
         }
         switch method {
         case .hotd0g:

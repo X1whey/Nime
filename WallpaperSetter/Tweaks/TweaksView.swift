@@ -163,10 +163,10 @@ struct TweaksView: View {
                 pageTitle
                 respringSection
                 walletSection
-                moduleSection(title: L("Имя оператора (Carrier Bundle)", "Carrier name (Carrier Bundle)"), symbol: "antenna.radiowaves.left.and.right",
-                              info: TweakCatalog.carrierBundleInfo, rowTitle: L("Имя оператора через Carrier Bundles", "Carrier name via Carrier Bundles"),
-                              rowSubtitle: L("Только /var/mobile/Library/Carrier Bundles, с бэкапом и откатом", "Only /var/mobile/Library/Carrier Bundles, with backup and rollback"),
-                              rowSymbol: "person.crop.circle", id: "carrier-bundle", sheet: .carrierBundle)
+                moduleSection(title: L("Статус-бар", "Status bar"), symbol: "battery.75",
+                              info: TweakCatalog.statusBarInfo, rowTitle: L("Статус-бар", "Status bar"),
+                              rowSubtitle: L("Имя оператора, часы, батарея, полоски и скрытие иконок через Hotd0g", "Carrier name, clock, battery, bars and hidden icons via Hotd0g"),
+                              rowSymbol: "battery.75", id: "status-bar", sheet: .statusBar)
                 moduleSection(title: L("Цвет локскрина", "Lock screen color"), symbol: "paintpalette.fill",
                               info: TweakCatalog.lockScreenColorInfo, rowTitle: L("Цвет фона локскрина", "Lock screen background color"),
                               rowSubtitle: L("LockScreenColorConfigurations.plist, с бэкапом и откатом", "LockScreenColorConfigurations.plist, with backup and rollback"),
@@ -203,10 +203,6 @@ struct TweaksView: View {
                               info: TweakCatalog.cacheCleanerInfo, rowTitle: L("Кэш и большие файлы","Cache and large files"),
                               rowSubtitle: L("Удаление кэша и больших файлов","Remove cache and large files"),
                               rowSymbol: "trash.slash.fill", id: "cache-cleaner", sheet: .cacheCleaner)
-                moduleSection(title: L("Разрешение экрана","Screen resolution"), symbol: "arrow.up.left.and.arrow.down.right",
-                              info: TweakCatalog.resolutionInfo, rowTitle: L("ResSet27 · смена разрешения","ResSet27 screen resolution"),
-                              rowSubtitle: L("Пресеты iPhone 13 Pro, ручной ввод, бэкап и сброс к родному","iPhone 13 Pro presets, manual input, backup and reset to native"),
-                              rowSymbol: "display", id: "resolution", sheet: .resolution)
                 moduleSection(title: "MobileGestalt", symbol: "slider.horizontal.3",
                               info: TweakCatalog.mobileGestaltInfo, rowTitle: L("Редактор MobileGestalt","MobileGestalt editor"),
                               rowSubtitle: L("Просмотр CacheExtra, безопасные поля, пресеты региона, журнал и откат","View CacheExtra, safe fields, region presets, journal and rollback"),
@@ -543,7 +539,7 @@ struct TweaksView: View {
     private func sheetContent(_ sheet: ActiveTweakSheet) -> some View {
         switch sheet {
         case .icons: IconEditorView { activeSheet = nil }
-        case .carrierBundle: CarrierBundleView { activeSheet = nil }
+        case .statusBar: FacetStatusBarScreen { activeSheet = nil }
         case .lockScreenColor: LockScreenColorView { activeSheet = nil }
         case .lockScreenClock: LockScreenClockView { activeSheet = nil }
         case .badges: BadgeEditorView { activeSheet = nil }
@@ -552,7 +548,6 @@ struct TweaksView: View {
         case .carplay: CarPlayWallpaperView { activeSheet = nil }
         case .fonts: FontsView { activeSheet = nil }
         case .cacheCleaner: CacheCleanerView { activeSheet = nil }
-        case .resolution: ResolutionView { activeSheet = nil }
         case .mobileGestalt: MobileGestaltView { activeSheet = nil }
         case .wifiSpeed: WifiSpeedPanelView { activeSheet = nil }
         case .batteryPercent: BatteryPercentPanelView { activeSheet = nil }

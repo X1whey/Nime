@@ -4,7 +4,7 @@ import SwiftUI
 enum ActiveTweakSheet: String, Identifiable {
     case icons
     case badges
-    case carrierBundle
+    case statusBar
     case lockScreenColor
     case lockScreenClock
     case springboard
@@ -12,7 +12,6 @@ enum ActiveTweakSheet: String, Identifiable {
     case carplay
     case fonts
     case cacheCleaner
-    case resolution
     case mobileGestalt
     case wifiSpeed
     case batteryPercent

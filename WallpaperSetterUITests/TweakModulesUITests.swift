@@ -12,7 +12,7 @@ final class TweakModulesUITests: XCTestCase {
     @MainActor
     private func openTweaks(in app: XCUIApplication) {
         let direct = app.buttons["tool-link-tweaks"]
-        let link = direct.exists ? direct : app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", "Твики и тюнинг", "Tweaks & Tuning")).firstMatch
+        let link = direct.exists ? direct : app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", "Твики", "Tweaks")).firstMatch
         XCTAssertTrue(link.waitForExistence(timeout: 10), "Tweaks tool link should exist")
         if !link.isHittable {
             app.scrollViews["tools-scroll-view"].swipeUp()
@@ -61,8 +61,8 @@ final class TweakModulesUITests: XCTestCase {
             ("tweak-open-carplay", "carplay-editor"),
             ("tweak-open-fonts", "fonts-editor"),
             ("tweak-open-cache-cleaner", "cache-cleaner-editor"),
-            ("tweak-open-resolution", "resolution-editor"),
-            ("tweak-open-mobilegestalt", "mobilegestalt-editor")
+            ("tweak-open-mobilegestalt", "mobilegestalt-editor"),
+            ("tweak-open-status-bar", "statusbar-editor")
         ]
         for (buttonID, sheetID) in modules {
             assertModuleOpens(buttonIdentifier: buttonID, sheetIdentifier: sheetID, in: app)
