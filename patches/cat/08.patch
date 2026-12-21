@@ -1,0 +1,49 @@
+diff --git a/WallpaperSetter/PasscodeThemeEditorView.swift b/WallpaperSetter/PasscodeThemeEditorView.swift
+index 0a4e888..b1059ae 100644
+--- a/WallpaperSetter/PasscodeThemeEditorView.swift
++++ b/WallpaperSetter/PasscodeThemeEditorView.swift
+@@ -35,9 +35,9 @@ struct PasscodeThemeEditorView: View {
+     let accentColor: Color
+     var onImportTheme: () -> Void = {}
+     var onOpenArchive: (URL) -> Void = { _ in }
++    var onOpenCatalog: () -> Void = {}
+ 
+     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+-    @State private var showCatalog = false
+     @State private var showPhotoPicker = false
+     @State private var pendingDigit: String?
+     @State private var showLayers = true
+@@ -70,8 +70,6 @@ struct PasscodeThemeEditorView: View {
+         Group {
+            if showControlPad {
+                 controlPadScreen
+-            } else if showCatalog {
+-                catalogScreen
+             } else {
+                 VStack(alignment: .leading, spacing: 16) {
+                     resourcesCard
+@@ -116,7 +114,7 @@ struct PasscodeThemeEditorView: View {
+                             title: L("Каталог тем пароля", "Passcode theme catalog"),
+                             detail: L("Готовые темы из репозиториев", "Ready themes from repositories")) {
+                     editorHaptic()
+-                    showCatalog = true
++                    onOpenCatalog()
+                 }
+                 .accessibilityIdentifier("passcode-editor-catalog-row")
+                 resourceDivider
+@@ -515,15 +513,6 @@ struct PasscodeThemeEditorView: View {
+         .background(ThemeBackground(accent: accentColor).ignoresSafeArea())
+     }
+ 
+-    private var catalogScreen: some View {
+-        PasscodeCatalogView(accentColor: accentColor, onPickArchive: { url in
+-            onOpenArchive(url)
+-            showCatalog = false
+-        }, onClose: {
+-            showCatalog = false
+-        })
+-    }
+-
+     private func toggleRow(title: String, subtitle: String, isOn: Binding<Bool>, identifier: String) -> some View {
+         HStack(spacing: 10) {
+             VStack(alignment: .leading, spacing: 2) {
