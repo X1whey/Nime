@@ -15,7 +15,7 @@ index 0a4e888..b1059ae 100644
      @State private var showLayers = true
 @@ -70,8 +70,6 @@ struct PasscodeThemeEditorView: View {
          Group {
-            if showControlPad {
+             if showControlPad {
                  controlPadScreen
 -            } else if showCatalog {
 -                catalogScreen
