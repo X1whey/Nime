@@ -397,9 +397,9 @@ final class PasscodeCatalogModel: ObservableObject {
 
 struct PasscodeCatalogView: View {
     @StateObject private var catalog = PasscodeCatalogModel()
-    @Environment(\.dismiss) private var dismiss
     let accentColor: Color
     let onPickArchive: (URL) -> Void
+    var onClose: () -> Void = {}
 
     @State private var query = ""
     @State private var customURLText = ""
@@ -453,7 +453,7 @@ struct PasscodeCatalogView: View {
     private var header: some View {
         HStack(spacing: 12) {
             Button {
-                dismiss()
+                onClose()
             } label: {
                 Image(systemName: "chevron.down")
                     .nimeFont(size: 14, weight: .bold)
@@ -706,7 +706,7 @@ struct PasscodeCatalogView: View {
                             do {
                                 let url = try await catalog.download(theme)
                                 onPickArchive(url)
-                                dismiss()
+                                onClose()
                             } catch is CancellationError {
                             } catch {
                                 catalog.customCatalogError = L("Не удалось скачать тему: \(error.localizedDescription)", "Could not download the theme: \(error.localizedDescription)")
@@ -830,7 +830,7 @@ struct PasscodeCatalogView: View {
                             do {
                                 let url = try await catalog.download(theme)
                                 onPickArchive(url)
-                                dismiss()
+                                onClose()
                             } catch is CancellationError {
                                 // A newer download request replaced this one.
                             } catch {
