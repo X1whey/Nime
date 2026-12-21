@@ -140,6 +140,7 @@ struct TweaksView: View {
     let topInset: CGFloat
     let onOpenWallpapers: () -> Void
     let onOpenPasswords: () -> Void
+    let onOpenCommunityWallpapers: () -> Void
 
     @EnvironmentObject private var themeManager: ThemeManager
     @Environment(\.colorScheme) private var colorScheme
@@ -162,6 +163,7 @@ struct TweaksView: View {
                 pageTitle
                 respringSection
                 walletSection
+                communityWallpapersSection
                 FacetStatusBarContent()
                 operationLogSection
                 Spacer(minLength: 8)
@@ -339,6 +341,36 @@ struct TweaksView: View {
         }
     }
 
+    private var communityWallpapersSection: some View {
+        GlassCard(surface: .featured) {
+            VStack(alignment: .leading, spacing: 0) {
+                TweakSectionHeader(title: L("Обои сообщества", "Community Wallpapers"), symbol: "photo.on.rectangle.angled", info: TweakCatalog.communityWallpapersInfo)
+                settingsDivider
+                TweakItemRow(title: L("Браузер обоев сообщества", "Community wallpaper browser"),
+                             subtitle: L("Каталог .tendies, предпросмотр, установка в один тап и удаление через PosterBoard", "Community .tendies catalog, preview, one-tap install and removal via PosterBoard"),
+                             symbol: "photo.on.rectangle.angled", info: TweakCatalog.communityWallpapersInfo) {
+                }
+                Text(L("Открывается как обычная вкладка без кнопки «Назад». Установка и удаление используют рабочий код PosterBoard.", "Opens as a regular tab without a back button. Install and removal use the working PosterBoard code."))
+                    .nimeFont(size: 11, weight: .medium, design: .rounded)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.bottom, 10)
+                GlassButton(prominent: true) {
+                    onOpenCommunityWallpapers()
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "arrow.right.circle.fill")
+                        Text(L("Открыть обои сообщества", "Open community wallpapers"))
+                            .nimeFont(size: 12, weight: .semibold, design: .rounded)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 46)
+                }
+                .accessibilityIdentifier("open-community-wallpapers-button")
+            }
+        }
+        .accessibilityIdentifier("tweak-section-community-wallpapers")
+    }
+
     private func walletCardRow(_ card: WalletCard) -> some View {
         let customized = wallet.isCustomized(card)
         return HStack(spacing: 10) {
@@ -438,7 +470,7 @@ struct TweaksView: View {
                 ScrollView {
                     if operationLog.lines.isEmpty {
                         Text(L("Пока пусто. Операции с твиками появятся здесь.","Nothing here yet. Tweak operations will appear here."))
-                            .nimeFont(size: 10, weight: .regular, design: .monospaced)
+                            .nimeFont(size: 11, weight: .regular, design: .monospaced)
                             .foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     } else {
