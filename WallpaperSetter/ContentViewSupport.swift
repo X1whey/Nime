@@ -584,6 +584,11 @@ enum ToolPage: String, Identifiable {
     case passcode
     case tweaks
     case communityWallpapers
+    case homeScreen
+    case wallet
+    case statusBar
+    case operationLog
+    case help
 var id: String { rawValue }
 var title: String {
 switch self {
@@ -591,9 +596,18 @@ case .wallpapers: return L("Обои PosterBoard", "PosterBoard Wallpapers")
 case .passcode: return L("Темы код-пароля", "Passcode Themes")
 case .tweaks: return L("Твики", "Tweaks")
     case .communityWallpapers: return L("Обои сообщества", "Community Wallpapers")
+    case .homeScreen: return L("Рабочий стол", "Home Screen")
+    case .wallet: return L("Кошелёк", "Wallet")
+    case .statusBar: return L("Статус-бар", "Status Bar")
+    case .operationLog: return L("Журнал операций", "Operation Log")
+    case .help: return L("Справка", "Help")
 }
 }
 }
+final class HelpNavigator: ObservableObject {
+    @Published var info: TweakInfo?
+}
+
 enum NIMEHapticEvent: Equatable {
 case light
 case medium
