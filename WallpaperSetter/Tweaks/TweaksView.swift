@@ -145,6 +145,7 @@ struct TweaksView: View {
     let onOpenStatusBar: () -> Void
     let onOpenCommunityWallpapers: () -> Void
     let onOpenOperationLog: () -> Void
+    let onOpenInspector: () -> Void
     let onOpenHelp: (TweakInfo) -> Void
 
     @EnvironmentObject private var themeManager: ThemeManager
@@ -200,6 +201,10 @@ struct TweaksView: View {
                 settingsDivider
                 tweakTabRow(title: L("Журнал операций", "Operation Log"), subtitle: L("История операций с твиками", "Tweak operation history"), symbol: "list.bullet.rectangle.fill", id: "tweaks-tab-operation-log") {
                     onOpenOperationLog()
+                }
+                settingsDivider
+                tweakTabRow(title: L("Инспектор IPA", "IPA Inspector"), subtitle: L("Чтение .ipa/.tipa/.deb без установки", "Read .ipa/.tipa/.deb without installing"), symbol: "doc.text.magnifyingglass", id: "tweaks-tab-inspector") {
+                    onOpenInspector()
                 }
             }
         }
