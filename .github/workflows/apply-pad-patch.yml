@@ -7,7 +7,6 @@ on:
 jobs:
   apply:
     runs-on: ubuntu-latest
-    if: contains(github.event.head_commit.message, 'trigger pad patch')
     steps:
       - uses: actions/checkout@v4
         with:
@@ -15,6 +14,11 @@ jobs:
           fetch-depth: 0
       - name: Restore original and apply patch
         run: |
+          set -e
+          if grep -q 'showControlPad' WallpaperSetter/PasscodeThemeEditorView.swift; then
+            echo "Already patched, skipping"
+            exit 0
+          fi
           git show 5265c3f366eb677fcac9fb5ebefb09ddf1f32b18:WallpaperSetter/PasscodeThemeEditorView.swift > WallpaperSetter/PasscodeThemeEditorView.swift
           cat > /tmp/pad.patch << 'PATCHEOF'
 diff --git a/WallpaperSetter/PasscodeThemeEditorView.swift b/WallpaperSetter/PasscodeThemeEditorView.swift
@@ -110,4 +114,8 @@ PATCHEOF
           git config user.email "lopatyuk268@gmail.com"
           git add WallpaperSetter/PasscodeThemeEditorView.swift
           git commit -m "refactor: control pad as separate tab"
+          git push
+          # cleanup: remove workflow and trigger file
+          git rm .github/workflows/apply-pad-patch.yml .github/trigger-pad.txt
+          git commit -m "chore: remove temporary pad patch workflow"
           git push
