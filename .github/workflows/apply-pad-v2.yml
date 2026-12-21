@@ -1,0 +1,77 @@
+name: Apply Pad V2
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Patch
+        run: |
+          git show 5265c3f366eb677fcac9fb5ebefb09ddf1f32b18:WallpaperSetter/PasscodeThemeEditorView.swift > WallpaperSetter/PasscodeThemeEditorView.swift
+          python3 - <<'PY'
+          import pathlib
+          p = pathlib.Path('WallpaperSetter/PasscodeThemeEditorView.swift')
+          s = p.read_text()
+          if 'showControlPad' in s:
+              print('already patched'); raise SystemExit(0)
+          old1 = "    @State private var showFilters = false\n    @StateObject private var dragState = PasscodeLayerDragState()"
+          new1 = "    @State private var showFilters = false\n    @State private var showControlPad = false\n    @StateObject private var dragState = PasscodeLayerDragState()"
+          assert old1 in s, "state decl not found"
+          s = s.replace(old1, new1)
+          old2 = "    var body: some View {\n        VStack(alignment: .leading, spacing: 16) {\n            resourcesCard\n            layersCard\n            previewCard\n            actionsCard\n        }\n"
+          new2 = "    var body: some View {\n        Group {\n            if showControlPad {\n                controlPadScreen\n            } else {\n                VStack(alignment: .leading, spacing: 16) {\n                    resourcesCard\n                    layersCard\n                    previewCard\n                    actionsCard\n                }\n            }\n        }\n"
+          assert old2 in s, "body not found"
+          s = s.replace(old2, new2)
+          old3 = "                    PasscodeControlPadView(editor: editor, live: editor.previewLive, accentColor: accentColor)\n"
+          new3 = "                    GlassButton(prominent: false) {\n                        editorHaptic()\n                        showControlPad = true\n                    } label: {\n                        Label(L(\"Открыть панель управления\", \"Open control pad\"), systemImage: \"hand.draw.fill\")\n                            .nimeFont(size: 12, weight: .semibold, design: .rounded)\n                            .frame(maxWidth: .infinity, minHeight: 40)\n                    }\n                    .accessibilityIdentifier(\"passcode-editor-open-control-pad\")\n\n"
+          assert old3 in s, "control pad view not found"
+          s = s.replace(old3, new3, 1)
+          old4 = "    private func toggleRow(title: String, subtitle: String, isOn: Binding<Bool>, identifier: String) -> some View {"
+          new4 = '''    private var controlPadScreen: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack {
+                    Button {
+                        showControlPad = false
+                    } label: {
+                        Image(systemName: \"chevron.left\")
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundStyle(.primary)
+                            .frame(width: 34, height: 34)
+                            .contentShape(Circle())
+                    }
+                    .accessibilityLabel(L(\"Назад\", \"Back\"))
+                    .accessibilityIdentifier(\"control-pad-back-button\")
+                    Spacer()
+                }
+                PasscodeControlPadView(editor: editor, live: editor.previewLive, accentColor: accentColor)
+                Spacer(minLength: 8)
+            }
+            .padding(20)
+            .frame(maxWidth: 640, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .center)
+        }
+        .nimeTransparentScrollSurface()
+        .background(ThemeBackground(accent: accentColor).ignoresSafeArea())
+    }
+
+    private func toggleRow(title: String, subtitle: String, isOn: Binding<Bool>, identifier: String) -> some View {'''
+          assert old4 in s, "toggleRow not found"
+          s = s.replace(old4, new4, 1)
+          p.write_text(s)
+          print("patched")
+          PY
+      - name: Commit and push
+        run: |
+          git config user.name "X1whey"
+          git config user.email "lopatyuk268@gmail.com"
+          git add WallpaperSetter/PasscodeThemeEditorView.swift
+          if git diff --cached --quiet; then echo "no changes"; exit 0; fi
+          git commit -m "refactor: control pad as separate tab"
+          git push origin main
