@@ -1,0 +1,67 @@
+diff --git a/WallpaperSetter/PasscodeThemeCatalog.swift b/WallpaperSetter/PasscodeThemeCatalog.swift
+index 4104def..65c04b8 100644
+--- a/WallpaperSetter/PasscodeThemeCatalog.swift
++++ b/WallpaperSetter/PasscodeThemeCatalog.swift
+@@ -415,38 +416,35 @@ struct PasscodeCatalogView: View {
+     }
+ 
+     var body: some View {
+-        ZStack {
+-            ThemeBackground(accent: accentColor)
+-                .ignoresSafeArea()
+-            VStack(spacing: 0) {
++        ScrollView(showsIndicators: false) {
++            VStack(alignment: .leading, spacing: 14) {
+                 header
+-                ScrollView(showsIndicators: false) {
+-                    VStack(alignment: .leading, spacing: 14) {
+-                        repositoryCard
+-                        customCatalogsSection
+-                        searchField
+-                        if let error = catalog.errorMessage {
+-                            errorCard(error)
+-                        }
+-                        if catalog.isLoading && catalog.themes.isEmpty {
+-                            loadingCard
+-                        } else if filteredThemes.isEmpty {
+-                            emptyCard
+-                        } else {
+-                            LazyVStack(spacing: 12) {
+-                                ForEach(filteredThemes) { theme in
+-                                    themeCard(theme)
+-                                }
+-                            }
++                repositoryCard
++                customCatalogsSection
++                searchField
++                if let error = catalog.errorMessage {
++                    errorCard(error)
++                }
++                if catalog.isLoading && catalog.themes.isEmpty {
++                    loadingCard
++                } else if filteredThemes.isEmpty {
++                    emptyCard
++                } else {
++                    LazyVStack(spacing: 12) {
++                        ForEach(filteredThemes) { theme in
++                            themeCard(theme)
+                         }
+                     }
+-                    .padding(.horizontal, 20)
+-                    .padding(.top, 12)
+-                    .padding(.bottom, 28)
+                 }
+-                .nimeTransparentScrollSurface()
+             }
+-        }
++            .frame(maxWidth: 720, alignment: .leading)
++            .frame(maxWidth: .infinity, alignment: .center)
++            .padding(.horizontal, 20)
++            .padding(.top, topInset + 10)
++            .padding(.bottom, 28)
++        }
++        .nimeTransparentScrollSurface()
++        .accessibilityIdentifier("passcode-catalog-scroll-view")
+         .onAppear { catalog.loadIfNeeded() }
+     }
+ 
