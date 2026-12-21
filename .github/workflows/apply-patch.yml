@@ -13,8 +13,8 @@ jobs:
           fetch-depth: 0
       - name: Apply patch
         run: |
-          git apply --whitespace=nowarn patches/changes.patch
-          git rm -f patches/changes.patch
+          git apply --whitespace=nowarn patches/remaining.patch
+          git rm -f patches/remaining.patch patches/changes.patch 2>/dev/null || true
           rmdir patches 2>/dev/null || true
       - name: Commit and push
         run: |
@@ -23,4 +23,13 @@ jobs:
           git add -A
           if git diff --cached --quiet; then echo "no changes"; exit 0; fi
           git commit -m "fix: convert remaining sheets to tabs"
+          git push origin main
+      - name: Remove workflow
+        run: |
+          git rm -f .github/workflows/apply-patch.yml
+          git config user.name "X1whey"
+          git config user.email "lopatyuk268@gmail.com"
+          git add -A
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "ci: remove apply-patch workflow"
           git push origin main
