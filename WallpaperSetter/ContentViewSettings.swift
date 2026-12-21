@@ -311,6 +311,7 @@ Text(L("Это удалит все распознанные дескриптор
 }
 }
 }
+}
 var aboutSettings: some View {
 VStack(alignment: .leading, spacing: 17) {
 GlassCard(surface: .quiet) {
