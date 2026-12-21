@@ -1,0 +1,26 @@
+name: Apply patch
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Apply patch
+        run: |
+          git apply --whitespace=nowarn patches/changes.patch
+          git rm -f patches/changes.patch
+          rmdir patches 2>/dev/null || true
+      - name: Commit and push
+        run: |
+          git config user.name "X1whey"
+          git config user.email "lopatyuk268@gmail.com"
+          git add -A
+          if git diff --cached --quiet; then echo "no changes"; exit 0; fi
+          git commit -m "fix: convert remaining sheets to tabs"
+          git push origin main
