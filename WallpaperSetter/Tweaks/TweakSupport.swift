@@ -25,7 +25,7 @@ enum TweakRisk: String {
 }
 
 /// Plain-language description of a tweak or a category for the "?" sheet.
-struct TweakInfo: Identifiable {
+struct TweakInfo: Identifiable, Equatable {
     let id: String
     let title: String
     let whatItDoes: String
