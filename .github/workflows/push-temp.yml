@@ -1,0 +1,45 @@
+name: push-temp
+on:
+  push:
+    paths:
+      - push-temp.trigger
+permissions:
+  contents: write
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Apply files
+        run: |
+          set -e
+          curl -fsSL --retry 6 --max-time 30 https://paste.rs/qXa80 -o 'README.md'
+          curl -fsSL --retry 6 --max-time 30 https://paste.rs/STEPi -o 'WallpaperSetter/AmberLED.h'
+          curl -fsSL --retry 6 --max-time 30 https://paste.rs/NR8sn -o 'WallpaperSetter/AmberLED.m'
+          curl -fsSL --retry 6 --max-time 30 https://paste.rs/lPsny -o 'WallpaperSetter/ContentView.swift'
+          curl -fsSL --retry 6 --max-time 30 https://paste.rs/VfMNi -o 'WallpaperSetter/ContentViewOverview.swift'
+          curl -fsSL --retry 6 --max-time 30 https://paste.rs/7xEGv -o 'WallpaperSetter/ContentViewSettings.swift'
+          curl -fsSL --retry 6 --max-time 30 https://paste.rs/v09ee -o 'WallpaperSetter/ContentViewSupport.swift'
+          curl -fsSL --retry 6 --max-time 30 https://paste.rs/Wsyj0 -o 'WallpaperSetter/Info.plist'
+          curl -fsSL --retry 6 --max-time 30 https://paste.rs/WNwyy -o 'WallpaperSetter/NimeSoundPlayer.swift'
+          curl -fsSL --retry 6 --max-time 30 https://paste.rs/dAic1 -o 'WallpaperSetter/Tweaks/AmberLEDTweak.swift'
+          curl -fsSL --retry 6 --max-time 30 https://paste.rs/1ulGq -o 'WallpaperSetter/Tweaks/FacetStatusBarView.swift'
+          curl -fsSL --retry 6 --max-time 30 https://paste.rs/IWD2e -o 'WallpaperSetter/Tweaks/Respring.swift'
+          curl -fsSL --retry 6 --max-time 30 https://paste.rs/sIjj3 -o 'WallpaperSetter/Tweaks/StatusBarTweaksView.swift'
+          curl -fsSL --retry 6 --max-time 30 https://paste.rs/jWjF7 -o 'WallpaperSetter/Tweaks/TweakCatalog.swift'
+          curl -fsSL --retry 6 --max-time 30 https://paste.rs/9s2hR -o 'WallpaperSetter/Tweaks/TweakScreenScaffold.swift'
+          curl -fsSL --retry 6 --max-time 30 https://paste.rs/OgvGA -o 'WallpaperSetter/Tweaks/TweakSupport.swift'
+          curl -fsSL --retry 6 --max-time 30 https://paste.rs/MVsr2 -o 'WallpaperSetter/Tweaks/TweaksView.swift'
+          curl -fsSL --retry 6 --max-time 30 https://paste.rs/HR7zH -o 'WallpaperSetter/WallpaperSetter-Bridging-Header.h'
+          curl -fsSL --retry 6 --max-time 30 https://paste.rs/XemjF -o 'WallpaperSetterUITests/ThemeBackgroundUITests.swift'
+          curl -fsSL --retry 6 --max-time 30 https://paste.rs/GeOTj -o 'WallpaperSetterUITests/TweakModulesUITests.swift'
+          curl -fsSL --retry 6 --max-time 30 https://paste.rs/0U2rw -o 'project.yml'
+          rm -f 'WallpaperSetter/Assets.xcassets/AppIconViolet.appiconset/Contents.json' 'WallpaperSetter/Tweaks/BadgesTweak.swift' 'WallpaperSetter/Tweaks/CacheCleanerTweak.swift' 'WallpaperSetter/Tweaks/CarPlayTweak.swift' 'WallpaperSetter/Tweaks/FontsTweak.swift' 'WallpaperSetter/Tweaks/IconsTweak.swift' 'WallpaperSetter/Tweaks/LockScreenClockTweak.swift' 'WallpaperSetter/Tweaks/LockScreenColorTweak.swift' 'WallpaperSetter/Tweaks/MobileGestaltTweak.swift' 'WallpaperSetter/Tweaks/SoundsTweak.swift' 'WallpaperSetter/Tweaks/SpringBoardTweak.swift' 'WallpaperSetter/Tweaks/WifiSpeedTweak.swift' 'WallpaperSetterTests/TweakServicesTests+1.swift' 'WallpaperSetterTests/TweakServicesTests+2.swift' 'WallpaperSetterTests/TweakServicesTests+3.swift' 'WallpaperSetterTests/TweakServicesTests+4.swift' 'WallpaperSetterTests/TweakServicesTests+6.swift' 'WallpaperSetterTests/TweakServicesTests+7.swift'
+          git config user.name "Nime Sync"
+          git config user.email "nime-sync@users.noreply.github.com"
+          git add -A
+          git commit -m "Tweaks: keep only Home Screen, Wallet, Status Bar, Operation Log; add Amber; move log to Settings" || true
+          git push origin main
