@@ -11,46 +11,67 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
-      - name: Apply edits
+      - name: Restore and apply pad patch
         run: |
+          git show 5265c3f366eb677fcac9fb5ebefb09ddf1f32b18:WallpaperSetter/PasscodeThemeEditorView.swift > WallpaperSetter/PasscodeThemeEditorView.swift
           python3 - <<'PY'
           import pathlib
-          p = pathlib.Path("WallpaperSetter/Tweaks/TweaksView.swift")
+          p = pathlib.Path('WallpaperSetter/PasscodeThemeEditorView.swift')
           s = p.read_text()
-          old = "                moduleSection(title: L(\"Видео-обои PosterBoard\",\"PosterBoard video wallpapers\"), symbol: \"video.fill\",\n                              info: TweakCatalog.videoWallpapersInfo, rowTitle: L(\"Видео-обои\",\"Video wallpapers\"),\n                              rowSubtitle: L(\"Видео до 12 секунд: кадрирование, превью, установка и удаление\",\"Video up to 12 seconds: crop, preview, install and remove\"),\n                              rowSymbol: \"film.fill\", id: \"video-wallpapers\", sheet: .videoWallpapers)\n"
-          assert old in s, "moduleSection block not found"
-          s = s.replace(old, "")
-          s = s.replace("let bookmark = try url.bookmarkData(options: [.withSecurityScope],",
-                        "let bookmark = try url.bookmarkData(options: [],")
-          old2 = "        case .videoWallpapers: PosterBoardVideoView { activeSheet = nil }\n"
-          assert old2 in s, "case line not found"
-          s = s.replace(old2, "")
-          p.write_text(s)
+          if 'showControlPad' in s:
+              print('already patched'); raise SystemExit(0)
+          old1 = "    @State private var showFilters = false\n    @StateObject private var dragState = PasscodeLayerDragState()"
+          new1 = "    @State private var showFilters = false\n    @State private var showControlPad = false\n    @StateObject private var dragState = PasscodeLayerDragState()"
+          assert old1 in s, "state decl not found"
+          s = s.replace(old1, new1)
+          old2 = "    var body: some View {\n        VStack(alignment: .leading, spacing: 16) {\n            resourcesCard\n            layersCard\n            previewCard\n            actionsCard\n        }\n"
+          new2 = "    var body: some View {\n        Group {\n            if showControlPad {\n                controlPadScreen\n            } else {\n                VStack(alignment: .leading, spacing: 16) {\n                    resourcesCard\n                    layersCard\n                    previewCard\n                    actionsCard\n                }\n            }\n        }\n"
+          assert old2 in s, "body not found"
+          s = s.replace(old2, new2)
+          old3 = "                    PasscodeControlPadView(editor: editor, live: editor.previewLive, accentColor: accentColor)\n"
+          new3 = "                    GlassButton(prominent: false) {\n                        editorHaptic()\n                        showControlPad = true\n                    } label: {\n                        Label(L(\"Открыть панель управления\", \"Open control pad\"), systemImage: \"hand.draw.fill\")\n                            .nimeFont(size: 12, weight: .semibold, design: .rounded)\n                            .frame(maxWidth: .infinity, minHeight: 40)\n                    }\n                    .accessibilityIdentifier(\"passcode-editor-open-control-pad\")\n\n"
+          assert old3 in s, "control pad view not found"
+          s = s.replace(old3, new3, 1)
+          old4 = "    private func toggleRow(title: String, subtitle: String, isOn: Binding<Bool>, identifier: String) -> some View {"
+          new4 = '''    private var controlPadScreen: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack {
+                    Button {
+                        showControlPad = false
+                    } label: {
+                        Image(systemName: \"chevron.left\")
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundStyle(.primary)
+                            .frame(width: 34, height: 34)
+                            .contentShape(Circle())
+                    }
+                    .accessibilityLabel(L(\"Назад\", \"Back\"))
+                    .accessibilityIdentifier(\"control-pad-back-button\")
+                    Spacer()
+                }
+                PasscodeControlPadView(editor: editor, live: editor.previewLive, accentColor: accentColor)
+                Spacer(minLength: 8)
+            }
+            .padding(20)
+            .frame(maxWidth: 640, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .center)
+        }
+        .nimeTransparentScrollSurface()
+        .background(ThemeBackground(accent: accentColor).ignoresSafeArea())
+    }
 
-          p = pathlib.Path("WallpaperSetter/Tweaks/TweakCatalog.swift")
-          s = p.read_text()
-          old = "    static let videoWallpapersInfo = TweakInfo(\n        id: \"section-video-wallpapers\",\n        title: L(\"Видео-обои\", \"Video wallpapers\"),\n        whatItDoes: L(\"Твики видео-обоев.\", \"Video wallpaper tweaks.\"),\n        whatChanges: L(\"Различные твики.\", \"Various tweaks.\"),\n        supportedVersions: L(\"iOS 15.0–27.3 RC при рабочем Hotd0g.\", \"iOS 15.0 to 27.3 RC with working Hotd0g.\"),\n        risk: .low,\n        howToUndo: L(\"Отключить твик.\", \"Disable the tweak.\")\n    )\n\n"
-          assert old in s, "videoWallpapersInfo block not found"
-          s = s.replace(old, "")
+    private func toggleRow(title: String, subtitle: String, isOn: Binding<Bool>, identifier: String) -> some View {'''
+          assert old4 in s, "toggleRow not found"
+          s = s.replace(old4, new4, 1)
           p.write_text(s)
-
-          p = pathlib.Path("WallpaperSetter/Tweaks/TweakScreenScaffold.swift")
-          s = p.read_text()
-          old = "    case videoWallpapers\n"
-          assert old in s, "case videoWallpapers not found"
-          s = s.replace(old, "")
-          p.write_text(s)
-
-          vp = pathlib.Path("WallpaperSetter/Tweaks/PosterBoardVideoTweak.swift")
-          if vp.exists():
-              vp.unlink()
-          print("done")
+          print("patched")
           PY
       - name: Commit and push
         run: |
-          git config user.name "Nime Sync"
-          git config user.email "nime-sync@users.noreply.github.com"
-          git add -A
+          git config user.name "X1whey"
+          git config user.email "lopatyuk268@gmail.com"
+          git add WallpaperSetter/PasscodeThemeEditorView.swift
           if git diff --cached --quiet; then echo "no changes"; exit 0; fi
-          git commit -m "Remove video wallpapers, fix carrier bookmark options"
+          git commit -m "refactor: control pad as separate tab"
           git push origin main
