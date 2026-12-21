@@ -234,12 +234,6 @@ selectedTab = .tools
 model.refreshBackupAvailability()
 model.autoConnectHotd0g()
 }
-.onChange(of: helpNavigator.info) { info in
-    guard let info else { return }
-    helpInfo = info
-    openTool(.help)
-    helpNavigator.info = nil
-}
 .onChange(of: settingsSection) { _ in
 selectionHaptic()
 }
@@ -258,6 +252,12 @@ isReady: model.engineConnected,
 tint: accentColor,
 onBack: (selectedTab == .tools && activeTool != nil) ? { closeTool() } : nil
 )
+.onChange(of: helpNavigator.info) { info in
+    guard let info else { return }
+    helpInfo = info
+    openTool(.help)
+    helpNavigator.info = nil
+}
 }
 func showTool(_ tool: ToolPage?) {
 withAnimation(NIMEAnimation.navigation(reduceMotion: reduceMotion)) {
