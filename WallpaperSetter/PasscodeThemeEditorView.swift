@@ -649,11 +649,11 @@ struct PasscodeThemeEditorView: View {
                     VStack(alignment: .leading, spacing: 5) {
                         HStack {
                             Text(L("Прозрачность", "Opacity"))
-                                .nimeFont(size: 12, weight: .semibold, design: .rounded)
+                                .nimeFont(size: 11, weight: .semibold, design: .rounded)
                                 .foregroundStyle(.primary)
                             Spacer()
                             Text("\(Int((layer.opacity * 100).rounded()))%")
-                                .nimeFont(size: 12, weight: .semibold, design: .monospaced)
+                                .nimeFont(size: 11, weight: .semibold, design: .monospaced)
                                 .foregroundStyle(.secondary)
                         }
                         Slider(value: Binding(get: { editor.selectedLayer?.opacity ?? 1.0 },
@@ -1086,7 +1086,7 @@ private struct PasscodeControlPadView: View {
                     padLastTap = nil
                     resetSelectedLayerTransform()
                 } else {
-                    padLastTap = nil
+                    padLastTap = Date()
                 }
             }
     }

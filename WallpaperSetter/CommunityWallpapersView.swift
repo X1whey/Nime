@@ -225,13 +225,18 @@ final class CommunityWallpaperCatalogModel: ObservableObject {
             let wallpapers = result.wallpapers
             return CommunityWallpaperCustomCatalog(id: UUID(), urlString: trimmed, url: url, name: url.lastPathComponent, author: nil, icon: nil, wallpapers: wallpapers, isLoading: false, errorMessage: wallpapers.isEmpty ? L("В этом каталоге нет обоев.", "This catalog has no wallpapers.") : nil)
         } catch {
-            return CommunityWallpaperCustomCatalog(id: UUID(), urlString: trimmed, url: url, name: trimmed, author: nil, icon: nil, wallpapers: [], isLoading: false, errorMessage: L("Не удалось загрузить каталог по ссылке: \(error.localizedDescription)", "Could not load catalog from link: \(error.localizedDescription)"))
+            return CommunityWallpaperCustomCatalog(id: UUID(), urlString: trimmed, url: url, name: trimmed, author: nil, icon: nil, wallpapers: [], isLoading: false, errorMessage: L("Ссылка не подходит: \(error.localizedDescription)", "Link is not supported: \(error.localizedDescription)"))
         }
     }
 
     private func githubRepo(from url: URL) -> (owner: String, repo: String)? {
         guard let host = url.host?.lowercased(), host == "github.com" || host == "www.github.com" else { return nil }
-        return nil
+        let parts = url.path.split(separator: "/").map(String.init)
+        guard parts.count >= 2 else { return nil }
+        var repo = parts[1]
+        if repo.hasSuffix(".git") { repo = String(repo.dropLast(4)) }
+        guard !parts[0].isEmpty, !repo.isEmpty else { return nil }
+        return (parts[0], repo)
     }
 
     private struct GitHubContentItem: Decodable {
@@ -702,7 +707,7 @@ struct CommunityWallpapersView: View {
         }
         .padding(.horizontal, 13)
         .frame(minHeight: 42)
-        .background(Color.primary.opacity(0.065), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(Color.primary.opacity(0.065), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
     }
 
     private func errorCard(_ message: String) -> some View {
@@ -723,7 +728,7 @@ struct CommunityWallpapersView: View {
         }
     }
 
-    private func loadingCard: some View {
+    private var loadingCard: some View {
         GlassCard(surface: .quiet) {
             HStack(spacing: 10) {
                 ProgressView()
