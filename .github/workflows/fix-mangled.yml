@@ -2,6 +2,9 @@ name: fix-mangled
 on:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   fix:
     runs-on: ubuntu-latest
@@ -48,4 +51,4 @@ jobs:
           git config user.email "lopatyuk268@gmail.com"
           git add WallpaperSetter/PasscodeThemeEditorView.swift WallpaperSetter/CommunityWallpapersView.swift
           git diff --cached --quiet || git commit -m "fix: correct mangled lines in converted tabs"
-          git push
+          git push https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git HEAD:main
