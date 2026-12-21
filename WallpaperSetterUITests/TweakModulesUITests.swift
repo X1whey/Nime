@@ -54,4 +54,16 @@ final class TweakModulesUITests: XCTestCase {
         tab.tap()
         XCTAssertTrue(app.scrollViews["statusbar-scroll-view"].waitForExistence(timeout: 10), "Status bar should open as a separate page")
     }
+
+    @MainActor
+    func testInspectorOpensAsTabFromTweaks() throws {
+        let app = launchApp()
+        openTweaks(in: app)
+
+        XCTAssertTrue(app.scrollViews["tweaks-scroll-view"].waitForExistence(timeout: 10))
+        let tab = app.buttons["tweaks-tab-inspector"]
+        XCTAssertTrue(tab.waitForExistence(timeout: 10), "Inspector tab should exist")
+        tab.tap()
+        XCTAssertTrue(app.scrollViews["ipa-inspector-scroll-view"].waitForExistence(timeout: 10), "Inspector should open as a separate page")
+    }
 }
