@@ -354,6 +354,7 @@ case .tweaks:
             onOpenStatusBar: { openTool(.statusBar) },
             onOpenCommunityWallpapers: { openTool(.communityWallpapers) },
             onOpenOperationLog: { openTool(.operationLog) },
+            onOpenInspector: { openTool(.inspector) },
             onOpenHelp: { info in helpInfo = info; openTool(.help) }
         )
     case .communityWallpapers:
@@ -370,6 +371,8 @@ case .tweaks:
         FacetStatusBarScreen(topInset: floatingHeaderClearance)
     case .operationLog:
         OperationLogScreen(topInset: floatingHeaderClearance)
+    case .inspector:
+        IPAInspectorView(onClose: { openTool(.tweaks) })
     case .help:
         TweakHelpScreen(info: helpInfo ?? TweakInfo(id: "help", title: "", whatItDoes: "", whatChanges: "", supportedVersions: "", risk: .low, howToUndo: ""), topInset: floatingHeaderClearance)
 }
