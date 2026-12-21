@@ -1,15 +1,18 @@
 name: Apply control pad patch
 
 on:
-  workflow_dispatch:
+  push:
+    branches: [main]
 
 jobs:
   apply:
     runs-on: ubuntu-latest
+    if: contains(github.event.head_commit.message, 'trigger pad patch')
     steps:
       - uses: actions/checkout@v4
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
+          fetch-depth: 0
       - name: Restore original and apply patch
         run: |
           git show 5265c3f366eb677fcac9fb5ebefb09ddf1f32b18:WallpaperSetter/PasscodeThemeEditorView.swift > WallpaperSetter/PasscodeThemeEditorView.swift
