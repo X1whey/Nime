@@ -70,6 +70,8 @@ struct PasscodeThemeEditorView: View {
         Group {
             if showControlPad {
                 controlPadScreen
+            } else if showCatalog {
+                catalogScreen
             } else {
                 VStack(alignment: .leading, spacing: 16) {
                     resourcesCard
@@ -86,11 +88,6 @@ struct PasscodeThemeEditorView: View {
                 pendingDigit = nil
                 if let image { editor.addLayer(image: image, digit: digit) }
             }
-        }
-        .sheet(isPresented: $showCatalog) {
-            PasscodeCatalogView(accentColor: accentColor, onPickArchive: { url in
-                onOpenArchive(url)
-            })
         }
         .alert(L("Выключить обрезку?", "Disable cropping?"), isPresented: Binding(
             get: { editor.showCropPrompt },
@@ -518,6 +515,15 @@ struct PasscodeThemeEditorView: View {
         .background(ThemeBackground(accent: accentColor).ignoresSafeArea())
     }
 
+    private var catalogScreen: some View {
+        PasscodeCatalogView(accentColor: accentColor, onPickArchive: { url in
+            onOpenArchive(url)
+            showCatalog = false
+        }, onClose: {
+            showCatalog = false
+        })
+    }
+
     private func toggleRow(title: String, subtitle: String, isOn: Binding<Bool>, identifier: String) -> some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
@@ -643,11 +649,11 @@ struct PasscodeThemeEditorView: View {
                     VStack(alignment: .leading, spacing: 5) {
                         HStack {
                             Text(L("Прозрачность", "Opacity"))
-                                .nimeFont(size: 11, weight: .semibold, design: .rounded)
+                                .nimeFont(size: 12, weight: .semibold, design: .rounded)
                                 .foregroundStyle(.primary)
                             Spacer()
                             Text("\(Int((layer.opacity * 100).rounded()))%")
-                                .nimeFont(size: 11, weight: .semibold, design: .monospaced)
+                                .nimeFont(size: 12, weight: .semibold, design: .monospaced)
                                 .foregroundStyle(.secondary)
                         }
                         Slider(value: Binding(get: { editor.selectedLayer?.opacity ?? 1.0 },
@@ -1080,7 +1086,7 @@ private struct PasscodeControlPadView: View {
                     padLastTap = nil
                     resetSelectedLayerTransform()
                 } else {
-                    padLastTap = Date()
+                    padLastTap = nil
                 }
             }
     }
