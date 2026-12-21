@@ -1,0 +1,51 @@
+name: fix-mangled
+on:
+  workflow_dispatch:
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply fixes
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          # PasscodeThemeEditorView.swift
+          p = Path("WallpaperSetter/PasscodeThemeEditorView.swift")
+          s = p.read_text(encoding="utf-8")
+          s = s.replace(
+              'Text(L("Прозрачность", "Opacity"))\n                                .nimeFont(size: 12, weight: .semibold, design: .rounded)',
+              'Text(L("Прозрачность", "Opacity"))\n                                .nimeFont(size: 11, weight: .semibold, design: .rounded)')
+          s = s.replace(
+              'Text("\\(Int((layer.opacity * 100).rounded()))%")\n                                .nimeFont(size: 12, weight: .semibold, design: .monospaced)',
+              'Text("\\(Int((layer.opacity * 100).rounded()))%")\n                                .nimeFont(size: 11, weight: .semibold, design: .monospaced)')
+          s = s.replace(
+              '                } else {\n                    padLastTap = nil\n                }',
+              '                } else {\n                    padLastTap = Date()\n                }')
+          p.write_text(s, encoding="utf-8")
+
+          # CommunityWallpapersView.swift
+          p = Path("WallpaperSetter/CommunityWallpapersView.swift")
+          s = p.read_text(encoding="utf-8")
+          s = s.replace(
+              'errorMessage: L("Не удалось загрузить каталог по ссылке: \\(error.localizedDescription)", "Could not load catalog from link: \\(error.localizedDescription)")',
+              'errorMessage: L("Ссылка не подходит: \\(error.localizedDescription)", "Link is not supported: \\(error.localizedDescription)")')
+          s = s.replace(
+              '        guard let host = url.host?.lowercased(), host == "github.com" || host == "www.github.com" else { return nil }\n        return nil',
+              '        guard let host = url.host?.lowercased(), host == "github.com" || host == "www.github.com" else { return nil }\n        let parts = url.path.split(separator: "/").map(String.init)\n        guard parts.count >= 2 else { return nil }\n        var repo = parts[1]\n        if repo.hasSuffix(".git") { repo = String(repo.dropLast(4)) }\n        guard !parts[0].isEmpty, !repo.isEmpty else { return nil }\n        return (parts[0], repo)')
+          s = s.replace(
+              '.padding(.horizontal, 13)\n        .frame(minHeight: 42)\n        .background(Color.primary.opacity(0.065), in: RoundedRectangle(cornerRadius: 12, style: .continuous))',
+              '.padding(.horizontal, 13)\n        .frame(minHeight: 42)\n        .background(Color.primary.opacity(0.065), in: RoundedRectangle(cornerRadius: 15, style: .continuous))')
+          s = s.replace('private func loadingCard: some View {', 'private var loadingCard: some View {')
+          p.write_text(s, encoding="utf-8")
+          print("done")
+          PY
+      - name: Commit and push
+        run: |
+          git config user.name "X1whey"
+          git config user.email "lopatyuk268@gmail.com"
+          git add WallpaperSetter/PasscodeThemeEditorView.swift WallpaperSetter/CommunityWallpapersView.swift
+          git diff --cached --quiet || git commit -m "fix: correct mangled lines in converted tabs"
+          git push
