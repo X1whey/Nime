@@ -146,6 +146,7 @@ struct TweaksView: View {
     let onOpenCommunityWallpapers: () -> Void
     let onOpenOperationLog: () -> Void
     let onOpenInspector: () -> Void
+    let onOpenWiFiShare: () -> Void
     let onOpenHelp: (TweakInfo) -> Void
 
     @EnvironmentObject private var themeManager: ThemeManager
@@ -205,6 +206,10 @@ struct TweaksView: View {
                 settingsDivider
                 tweakTabRow(title: L("Инспектор IPA", "IPA Inspector"), subtitle: L("Чтение .ipa/.tipa/.deb без установки", "Read .ipa/.tipa/.deb without installing"), symbol: "doc.text.magnifyingglass", id: "tweaks-tab-inspector") {
                     onOpenInspector()
+                }
+                settingsDivider
+                tweakTabRow(title: L("Wi-Fi шара", "Wi-Fi Share"), subtitle: L("Обмен файлами по локальной сети", "File sharing over local network"), symbol: "wifi", id: "tweaks-tab-wifi-share") {
+                    onOpenWiFiShare()
                 }
             }
         }
