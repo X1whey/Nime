@@ -140,15 +140,16 @@ struct TweaksView: View {
     let topInset: CGFloat
     let onOpenWallpapers: () -> Void
     let onOpenPasswords: () -> Void
+    let onOpenHomeScreen: () -> Void
+    let onOpenWallet: () -> Void
+    let onOpenStatusBar: () -> Void
     let onOpenCommunityWallpapers: () -> Void
+    let onOpenOperationLog: () -> Void
+    let onOpenHelp: (TweakInfo) -> Void
 
     @EnvironmentObject private var themeManager: ThemeManager
+    @EnvironmentObject private var helpNavigator: HelpNavigator
     @Environment(\.colorScheme) private var colorScheme
-    @StateObject private var wallet = WalletTweaksModel()
-    @StateObject private var respring = RespringModel()
-    @ObservedObject private var operationLog = TweakOperationLog.shared
-    @State private var editingCard: WalletCard?
-    @State private var showLogClearConfirmation = false
 
     private var accentColor: Color { themeManager.accentColor }
     private var readableAccentText: Color { NIMEReadableTextColor.foreground(for: colorScheme) }
@@ -161,11 +162,7 @@ struct TweaksView: View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 16) {
                 pageTitle
-                respringSection
-                walletSection
-                communityWallpapersSection
-                FacetStatusBarContent()
-                operationLogSection
+                tabsCard
                 Spacer(minLength: 8)
             }
             .frame(maxWidth: 720, alignment: .leading)
@@ -178,26 +175,66 @@ struct TweaksView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             Color.clear.frame(height: 20).accessibilityHidden(true)
         }
-        .sheet(item: $editingCard) { card in
-            WalletEditorView(card: card, model: wallet)
-                .environmentObject(themeManager)
-        }
-        .confirmationDialog(L("Точно перезапустить?","Restart now?"), isPresented: $respring.showConfirmation, titleVisibility: .visible) {
-            Button(L("Перезапустить","Restart"), role: .destructive) {
-                respring.confirm()
+    }
+
+    private var tabsCard: some View {
+        GlassCard(surface: .featured) {
+            VStack(alignment: .leading, spacing: 0) {
+                TweakSectionHeader(title: L("Твики", "Tweaks"), symbol: "wand.and.stars", info: TweakCatalog.respringInfo)
+                settingsDivider
+                tweakTabRow(title: L("Рабочий стол", "Home Screen"), subtitle: L("Перезапуск рабочего стола", "Restart the home screen"), symbol: "arrow.clockwise", id: "tweaks-tab-home-screen") {
+                    onOpenHomeScreen()
+                }
+                settingsDivider
+                tweakTabRow(title: L("Кошелёк", "Wallet"), subtitle: L("Обложки карт Apple Wallet", "Apple Wallet card covers"), symbol: "creditcard.fill", id: "tweaks-tab-wallet") {
+                    onOpenWallet()
+                }
+                settingsDivider
+                tweakTabRow(title: L("Статус-бар", "Status Bar"), subtitle: L("Имя оператора, часы, батарея, полоски", "Carrier name, clock, battery, bars"), symbol: "battery.75", id: "tweaks-tab-status-bar") {
+                    onOpenStatusBar()
+                }
+                settingsDivider
+                tweakTabRow(title: L("Обои сообщества", "Community Wallpapers"), subtitle: L("Каталог .tendies, установка и удаление", "Community .tendies catalog, install and removal"), symbol: "photo.on.rectangle.angled", id: "tweaks-tab-community-wallpapers") {
+                    onOpenCommunityWallpapers()
+                }
+                settingsDivider
+                tweakTabRow(title: L("Журнал операций", "Operation Log"), subtitle: L("История операций с твиками", "Tweak operation history"), symbol: "list.bullet.rectangle.fill", id: "tweaks-tab-operation-log") {
+                    onOpenOperationLog()
+                }
             }
-            Button(L("Отмена","Cancel"), role: .cancel) {
-                respring.cancel()
+        }
+        .accessibilityIdentifier("tweak-section-tabs")
+    }
+
+    private func tweakTabRow(title: String, subtitle: String, symbol: String, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: symbol)
+                    .nimeFont(size: 16, weight: .semibold)
+                    .foregroundStyle(accentColor)
+                    .frame(width: 26)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title)
+                        .nimeFont(size: 14, weight: .semibold, design: .rounded)
+                        .foregroundStyle(.primary)
+                    Text(subtitle)
+                        .nimeFont(size: 11, weight: .medium, design: .rounded)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 6)
+                Image(systemName: "chevron.right")
+                    .nimeFont(size: 11, weight: .bold)
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
             }
-        } message: {
-            Text(L("Экран мигнёт, NIME закроется. Рабочий стол загрузится заново. Несохранённые данные в других приложениях могут прерваться.","The screen will flash and NIME will close. The home screen reloads. Unsaved data in other apps may be interrupted."))
+            .padding(.vertical, 13)
+            .contentShape(Rectangle())
         }
-        .confirmationDialog(L("Очистить журнал операций?","Clear operation log?"), isPresented: $showLogClearConfirmation, titleVisibility: .visible) {
-            Button(L("Очистить","Clear"), role: .destructive) { operationLog.clear() }
-            Button(L("Отмена","Cancel"), role: .cancel) { }
-        } message: {
-            Text(L("Будут удалены только строки журнала на вкладке «Твики». Резервные копии оригиналов останутся.","Only operation log lines in Tweaks will be removed. Original backups stay."))
-        }
+        .buttonStyle(NIMEPressButtonStyle(scale: 0.97))
+        .accessibilityIdentifier(id)
     }
 
     private var pageTitle: some View {
@@ -218,274 +255,6 @@ struct TweaksView: View {
         .padding(.bottom, 2)
     }
 
-    private var respringSection: some View {
-        GlassCard(surface: .featured) {
-            VStack(alignment: .leading, spacing: 0) {
-                TweakSectionHeader(title: L("Рабочий стол","Home Screen"), symbol: "arrow.clockwise", info: TweakCatalog.respringInfo)
-                settingsDivider
-                TweakItemRow(title: L("Перезапустить рабочий стол","Restart Home Screen"),
-                             subtitle: L("Экран может мигнуть. На iOS 27 ни один способ не гарантирован: NIME пробует hotd0g (kill/launchctl/notify), FBSSystemService, Darwin notify и NeoSpring (WebKit). Если ничего не произошло — перезагрузи iPhone.","The screen may flash. On iOS 27 no method is guaranteed: NIME tries hotd0g (kill/launchctl/notify), FBSSystemService, Darwin notify and NeoSpring (WebKit). If nothing happens, restart the iPhone."),
-                             symbol: "power", info: TweakCatalog.respringInfo) {
-                    if respring.busy {
-                        ProgressView()
-                            .tint(accentColor)
-                    }
-                }
-                Text(L("Перезапуск выполняется только по нажатию и после подтверждения. Автоматического перезапуска нет.","Restart happens only when you tap and confirm. There is no automatic restart."))
-                    .nimeFont(size: 11, weight: .medium, design: .rounded)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.bottom, 10)
-                GlassButton(prominent: true) {
-                    respring.requestConfirmation()
-                } label: {
-                    HStack(spacing: 8) {
-                        if respring.busy { ProgressView().tint(.white) }
-                        else { Image(systemName: "arrow.clockwise") }
-                        Text(respring.busy ? L("Перезапускаю…","Restarting…") : L("Перезапустить рабочий стол","Restart Home Screen"))
-                            .nimeFont(size: 12, weight: .semibold, design: .rounded)
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 46)
-                }
-                .disabled(respring.busy)
-                .accessibilityIdentifier("respring-button")
-
-                if let message = respring.message, !message.isEmpty {
-                    Text(message)
-                        .nimeFont(size: 11, weight: .medium, design: .rounded)
-                        .foregroundStyle(respring.messageIsError ? Color(red: 1, green: 0.42, blue: 0.44) : .secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, 10)
-                        .accessibilityIdentifier("respring-status-message")
-                }
-                if !respring.methodLog.isEmpty {
-                    VStack(alignment: .leading, spacing: 2) {
-                        ForEach(respring.methodLog, id: \.self) { line in
-                            Text(line)
-                                .nimeFont(size: 9, weight: .medium, design: .monospaced)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                    .padding(.top, 6)
-                    .accessibilityIdentifier("respring-method-log")
-                }
-            }
-        }
-        .accessibilityIdentifier("tweak-section-respring")
-    }
-
-    private var walletSection: some View {
-        GlassCard(surface: .featured) {
-            VStack(alignment: .leading, spacing: 0) {
-                TweakSectionHeader(title: L("Кошелёк","Wallet"), symbol: "creditcard.fill", info: TweakCatalog.walletInfo)
-                settingsDivider
-                TweakItemRow(title: L("Карточки Apple Wallet","Apple Wallet cards"),
-                             subtitle: L("Своя обложка для выбранной карты: обрезка, сохранение оригиналов, возврат","Custom artwork for a card: crop, save originals, restore"),
-                             symbol: "creditcard.fill", info: TweakCatalog.walletInfo) {
-                    if wallet.busy && wallet.busyTitle == L("Ищу карты Wallet…", "Looking for Wallet cards…") {
-                        ProgressView()
-                            .tint(accentColor)
-                    }
-                }
-                Text(L("NIME находит карты в /var/mobile/Library/Passes/Cards. У Apple Card и Apple Cash нет статичной обложки — их изменить нельзя.","NIME finds cards in /var/mobile/Library/Passes/Cards. Apple Card and Apple Cash have no static artwork, so they cannot be changed."))
-                    .nimeFont(size: 11, weight: .medium, design: .rounded)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.bottom, 10)
-                GlassButton(prominent: true) {
-                    wallet.loadCards()
-                } label: {
-                    HStack(spacing: 8) {
-                        if wallet.busy { ProgressView().tint(.white) }
-                        else { Image(systemName: "magnifyingglass") }
-                        Text(wallet.busy ? (wallet.busyTitle.isEmpty ? L("Работаю…","Working…") : wallet.busyTitle) : (wallet.cards.isEmpty ? L("Найти карты Wallet","Find Wallet cards") : L("Обновить список","Refresh list")))
-                            .nimeFont(size: 12, weight: .semibold, design: .rounded)
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 46)
-                }
-                .disabled(wallet.busy)
-                .accessibilityIdentifier("wallet-scan-button")
-
-                if let message = wallet.message, !message.isEmpty {
-                    Text(message)
-                        .nimeFont(size: 11, weight: .medium, design: .rounded)
-                        .foregroundStyle(wallet.messageIsError ? Color(red: 1, green: 0.42, blue: 0.44) : .secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, 10)
-                        .accessibilityIdentifier("wallet-status-message")
-                }
-
-                if !wallet.cards.isEmpty {
-                    VStack(spacing: 0) {
-                        ForEach(Array(wallet.cards.enumerated()), id: \.element.id) { index, card in
-                            if index > 0 { settingsDivider }
-                            walletCardRow(card)
-                        }
-                    }
-                    .padding(.top, 6)
-                } else if wallet.hasLoaded && !wallet.busy {
-                    Text(L("Карты не найдены. Проверь, что в Wallet есть хотя бы одна карта, и что Hotd0g подключён.","No cards found. Make sure Wallet has at least one card and Hotd0g is connected."))
-                        .nimeFont(size: 11, weight: .medium, design: .rounded)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, 10)
-                }
-            }
-        }
-        .accessibilityIdentifier("tweak-section-wallet")
-        .onAppear {
-            if !wallet.hasLoaded && !wallet.busy {
-                wallet.loadCards()
-            }
-        }
-    }
-
-    private var communityWallpapersSection: some View {
-        GlassCard(surface: .featured) {
-            VStack(alignment: .leading, spacing: 0) {
-                TweakSectionHeader(title: L("Обои сообщества", "Community Wallpapers"), symbol: "photo.on.rectangle.angled", info: TweakCatalog.communityWallpapersInfo)
-                settingsDivider
-                TweakItemRow(title: L("Браузер обоев сообщества", "Community wallpaper browser"),
-                             subtitle: L("Каталог .tendies, предпросмотр, установка в один тап и удаление через PosterBoard", "Community .tendies catalog, preview, one-tap install and removal via PosterBoard"),
-                             symbol: "photo.on.rectangle.angled", info: TweakCatalog.communityWallpapersInfo) {
-                }
-                Text(L("Открывается как обычная вкладка без кнопки «Назад». Установка и удаление используют рабочий код PosterBoard.", "Opens as a regular tab without a back button. Install and removal use the working PosterBoard code."))
-                    .nimeFont(size: 11, weight: .medium, design: .rounded)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.bottom, 10)
-                GlassButton(prominent: true) {
-                    onOpenCommunityWallpapers()
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "arrow.right.circle.fill")
-                        Text(L("Открыть обои сообщества", "Open community wallpapers"))
-                            .nimeFont(size: 12, weight: .semibold, design: .rounded)
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 46)
-                }
-                .accessibilityIdentifier("open-community-wallpapers-button")
-            }
-        }
-        .accessibilityIdentifier("tweak-section-community-wallpapers")
-    }
-
-    private func walletCardRow(_ card: WalletCard) -> some View {
-        let customized = wallet.isCustomized(card)
-        return HStack(spacing: 10) {
-            Button {
-                editingCard = card
-            } label: {
-                HStack(spacing: 12) {
-                    thumbnailView(card)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(card.displayName)
-                            .nimeFont(size: 13, weight: .semibold, design: .rounded)
-                            .foregroundStyle(.primary)
-                            .lineLimit(2)
-                            .multilineTextAlignment(.leading)
-                        Text(card.subtitle)
-                            .nimeFont(size: 10, weight: .medium, design: .rounded)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                        if customized {
-                            Text(L("Обложка изменена","Artwork customized"))
-                                .nimeFont(size: 9, weight: .bold, design: .rounded)
-                                .foregroundStyle(accentColor)
-                        }
-                    }
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.right")
-                        .nimeFont(size: 10, weight: .bold)
-                        .foregroundStyle(.tertiary)
-                        .accessibilityHidden(true)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("wallet-card-\(card.id)")
-
-            if customized {
-                Button {
-                    wallet.restore(card: card)
-                } label: {
-                    Text(L("Вернуть","Restore"))
-                        .nimeFont(size: 10, weight: .bold, design: .rounded)
-                        .foregroundStyle(readableAccentText)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 6)
-                        .background(accentColor.opacity(0.14), in: Capsule())
-                }
-                .buttonStyle(.plain)
-                .disabled(wallet.busy)
-                .accessibilityIdentifier("wallet-revert-\(card.id)")
-            }
-        }
-        .padding(.vertical, 9)
-    }
-
-    @ViewBuilder
-    private func thumbnailView(_ card: WalletCard) -> some View {
-        if let data = card.thumbnailPNG, let image = UIImage(data: data) {
-            Image(uiImage: image)
-                .resizable()
-                .scaledToFill()
-                .frame(width: 58, height: 37)
-                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .strokeBorder(.white.opacity(0.18), lineWidth: 0.6)
-                }
-        } else {
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .fill(accentColor.opacity(0.14))
-                .frame(width: 58, height: 37)
-                .overlay {
-                    Image(systemName: "creditcard.fill")
-                        .nimeFont(size: 14, weight: .semibold)
-                        .foregroundStyle(accentColor.opacity(0.8))
-                }
-        }
-    }
-
-    private var operationLogSection: some View {
-        GlassCard(surface: .quiet) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 8) {
-                    Image(systemName: "list.bullet.rectangle.fill")
-                        .nimeFont(size: 11, weight: .bold)
-                        .foregroundStyle(accentColor)
-                    Text(L("ЖУРНАЛ ОПЕРАЦИЙ","OPERATION LOG"))
-                        .nimeFont(size: 10, weight: .bold, design: .rounded)
-                        .foregroundStyle(readableAccentText)
-                    Spacer()
-                    if !operationLog.lines.isEmpty {
-                        Button(L("Очистить","Clear")) { showLogClearConfirmation = true }
-                            .nimeFont(size: 10, weight: .semibold, design: .rounded)
-                            .foregroundStyle(readableAccentText)
-                            .accessibilityIdentifier("tweaks-log-clear-button")
-                    }
-                }
-                ScrollView {
-                    if operationLog.lines.isEmpty {
-                        Text(L("Пока пусто. Операции с твиками появятся здесь.","Nothing here yet. Tweak operations will appear here."))
-                            .nimeFont(size: 11, weight: .regular, design: .monospaced)
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    } else {
-                        Text(operationLog.lines.suffix(40).joined(separator: "\n"))
-                            .nimeFont(size: 10, weight: .regular, design: .monospaced)
-                            .foregroundStyle(.primary.opacity(0.86))
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .textSelection(.enabled)
-                    }
-                }
-                .frame(maxHeight: 150)
-                .accessibilityIdentifier("tweaks-operation-log")
-            }
-        }
-    }
 
     private var settingsDivider: some View {
         Rectangle()
@@ -500,6 +269,7 @@ struct WalletEditorView: View {
     let card: WalletCard
     @ObservedObject var model: WalletTweaksModel
     @EnvironmentObject private var themeManager: ThemeManager
+    @EnvironmentObject private var helpNavigator: HelpNavigator
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
 
@@ -585,7 +355,7 @@ struct WalletEditorView: View {
                         if model.busy { ProgressView().tint(.white) }
                         else { Image(systemName: "checkmark.seal.fill") }
                         Text(model.busy ? (model.busyTitle.isEmpty ? L("Работаю…","Working…") : model.busyTitle) : L("Применить обложку", "Apply cover"))
-                            .nimeFont(size: 14, weight: .semibold, design: .rounded)
+                            .nimeFont(size: 12, weight: .semibold, design: .rounded)
                     }
                     .frame(maxWidth: .infinity, minHeight: 50)
                 }
@@ -740,7 +510,7 @@ struct WalletEditorView: View {
                     Image(systemName: "photo.badge.plus")
                         .nimeFont(size: 24, weight: .semibold)
                         .foregroundStyle(.white.opacity(0.75))
-                    Text(L("Выбери фото для новой обложки", "Choose a photo for the new cover"))
+                    Text(L("Выбери фото для новой обложку", "Choose a photo for the new cover"))
                         .nimeFont(size: 11, weight: .semibold, design: .rounded)
                         .foregroundStyle(.white.opacity(0.75))
                 }
