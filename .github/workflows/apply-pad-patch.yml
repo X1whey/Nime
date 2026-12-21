@@ -1,0 +1,107 @@
+name: Apply control pad patch
+on: workflow_dispatch
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Restore original and apply patch
+        run: |
+          git show 5265c3f366eb677fcac9fb5ebefb09ddf1f32b18:WallpaperSetter/PasscodeThemeEditorView.swift > WallpaperSetter/PasscodeThemeEditorView.swift
+          cat > /tmp/pad.patch << 'PATCHEOF'
+diff --git a/WallpaperSetter/PasscodeThemeEditorView.swift b/WallpaperSetter/PasscodeThemeEditorView.swift
+index cf6c36b..66625c2 100644
+--- a/WallpaperSetter/PasscodeThemeEditorView.swift
++++ b/WallpaperSetter/PasscodeThemeEditorView.swift
+@@ -43,6 +43,7 @@ struct PasscodeThemeEditorView: View {
+     @State private var showLayers = true
+     @State private var showEditSection = true
+     @State private var showFilters = false
++    @State private var showControlPad = false
+     @StateObject private var dragState = PasscodeLayerDragState()
+ 
+     private var keypadLayoutBinding: Binding<PasscodeKeypadLayout> {
+@@ -66,11 +67,17 @@ struct PasscodeThemeEditorView: View {
+     }
+ 
+     var body: some View {
+-        VStack(alignment: .leading, spacing: 16) {
+-            resourcesCard
+-            layersCard
+-            previewCard
+-            actionsCard
++        Group {
++            if showControlPad {
++                controlPadScreen
++            } else {
++                VStack(alignment: .leading, spacing: 16) {
++                    resourcesCard
++                    layersCard
++                    previewCard
++                    actionsCard
++                }
++            }
+         }
+         .sheet(isPresented: $showPhotoPicker) {
+             PhotoPicker { image in
+@@ -483,6 +490,34 @@ struct PasscodeThemeEditorView: View {
+         }
+     }
+ 
++    private var controlPadScreen: some View {
++        ScrollView(showsIndicators: false) {
++            VStack(alignment: .leading, spacing: 16) {
++                HStack {
++                    Button {
++                        showControlPad = false
++                    } label: {
++                        Image(systemName: "chevron.left")
++                            .font(.system(size: 14, weight: .bold))
++                            .foregroundStyle(.primary)
++                            .frame(width: 34, height: 34)
++                            .contentShape(Circle())
++                    }
++                    .accessibilityLabel(L("Назад", "Back"))
++                    .accessibilityIdentifier("control-pad-back-button")
++                    Spacer()
++                }
++                PasscodeControlPadView(editor: editor, live: editor.previewLive, accentColor: accentColor)
++                Spacer(minLength: 8)
++            }
++            .padding(20)
++            .frame(maxWidth: 640, alignment: .leading)
++            .frame(maxWidth: .infinity, alignment: .center)
++        }
++        .nimeTransparentScrollSurface()
++        .background(ThemeBackground(accent: accentColor).ignoresSafeArea())
++    }
++
+     private func toggleRow(title: String, subtitle: String, isOn: Binding<Bool>, identifier: String) -> some View {
+         HStack(spacing: 10) {
+             VStack(alignment: .leading, spacing: 2) {
+@@ -573,7 +608,15 @@ struct PasscodeThemeEditorView: View {
+                             .background(Color.primary.opacity(0.08), in: Capsule())
+                     }
+ 
+-                    PasscodeControlPadView(editor: editor, live: editor.previewLive, accentColor: accentColor)
++                    GlassButton(prominent: false) {
++                        editorHaptic()
++                        showControlPad = true
++                    } label: {
++                        Label(L("Открыть панель управления", "Open control pad"), systemImage: "hand.draw.fill")
++                            .nimeFont(size: 12, weight: .semibold, design: .rounded)
++                            .frame(maxWidth: .infinity, minHeight: 40)
++                    }
++                    .accessibilityIdentifier("passcode-editor-open-control-pad")
+ 
+                     HStack(spacing: 10) {
+                         editUndoButton(title: L("Отменить", "Undo"), icon: "arrow.uturn.backward", enabled: editor.canUndo) { editor.undo() }
+PATCHEOF
+          patch -p1 < /tmp/pad.patch
+          git config user.name "X1whey"
+          git config user.email "lopatyuk268@gmail.com"
+          git add WallpaperSetter/PasscodeThemeEditorView.swift
+          git commit -m "refactor: control pad as separate tab"
+          git push
