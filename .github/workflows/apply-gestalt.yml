@@ -1,0 +1,28 @@
+name: apply-gestalt
+on:
+  push:
+    paths:
+      - '.github/workflows/apply-gestalt.yml'
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply patch
+        run: |
+          set -e
+          PAGE=$(curl -sSL https://tmpfiles.org/w1A3kwBI3fDc/nime_gestalt.b64)
+          URL=$(echo "$PAGE" | grep -o '/dl/[^"]*nime_gestalt.b64' | head -1)
+          echo "url: $URL"
+          curl -sSL "https://tmpfiles.org$URL" -o /tmp/p.b64
+          base64 -d /tmp/p.b64 > /tmp/p.patch
+          git apply --whitespace=nowarn /tmp/p.patch
+          git config user.name X1whey
+          git config user.email lopatyuk268@gmail.com
+          git add WallpaperSetter
+          git commit -m "feat: MobileGestalt (Gestalt) editor tab: CacheExtra fields, edit, write with backup"
+          git rm .github/workflows/apply-gestalt.yml
+          git commit -m "chore: remove temporary workflow"
+          git push
