@@ -197,10 +197,6 @@ struct TweaksView: View {
                     onOpenStatusBar()
                 }
                 settingsDivider
-                tweakTabRow(title: L("Обои сообщества", "Community Wallpapers"), subtitle: L("Каталог .tendies, установка и удаление", "Community .tendies catalog, install and removal"), symbol: "photo.on.rectangle.angled", id: "tweaks-tab-community-wallpapers") {
-                    onOpenCommunityWallpapers()
-                }
-                settingsDivider
                 tweakTabRow(title: L("Журнал операций", "Operation Log"), subtitle: L("История операций с твиками", "Tweak operation history"), symbol: "list.bullet.rectangle.fill", id: "tweaks-tab-operation-log") {
                     onOpenOperationLog()
                 }

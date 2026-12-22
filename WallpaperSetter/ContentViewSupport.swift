@@ -292,7 +292,19 @@ self.currentArchiveInstalled = true
 self.refreshBackupAvailability()
 self.status = "готово"
 self.summary = L("Установлено: \(report.installed) · В хранилище: \(report.descriptorsTotal)", "Installed: \(report.installed) · In storage: \(report.descriptorsTotal)")
-self.showRefreshHelp = openPosterBoardAfterward
+if openPosterBoardAfterward {
+var opened = Engine.openPosterBoard()
+if !opened {
+// PosterBoard can refuse LaunchServices while it is in the foreground; try again shortly.
+DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+let second = Engine.openPosterBoard()
+self.append(second ? "PosterBoard открыт через LaunchServices" : "LaunchServices не смог открыть PosterBoard")
+self.showRefreshHelp = !second
+}
+} else {
+self.append("PosterBoard открыт через LaunchServices")
+}
+}
 if !report.warnings.isEmpty {
 self.append("внимание: " + report.warnings.joined(separator: "; "))
 }

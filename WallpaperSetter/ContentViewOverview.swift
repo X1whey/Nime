@@ -247,6 +247,11 @@ Label(L("Выбрать обои","Choose wallpapers"), systemImage: "folder.bad
 }
 .transition(.opacity.combined(with: .scale(scale: 0.97)))
 }
+CommunityWallpapersSection(
+model: model,
+accentColor: accentColor,
+onImportFile: { showImporter = true }
+)
 if !model.summary.isEmpty {
 Text(model.summary)
 .nimeFont(size: 11, weight: .medium, design: .rounded)
