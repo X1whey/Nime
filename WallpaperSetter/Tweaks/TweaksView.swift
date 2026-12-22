@@ -147,6 +147,7 @@ struct TweaksView: View {
     let onOpenOperationLog: () -> Void
     let onOpenInspector: () -> Void
     let onOpenWiFiShare: () -> Void
+    let onOpenGestalt: () -> Void
     let onOpenHelp: (TweakInfo) -> Void
 
     @EnvironmentObject private var themeManager: ThemeManager
@@ -210,6 +211,10 @@ struct TweaksView: View {
                 settingsDivider
                 tweakTabRow(title: L("Wi-Fi шара", "Wi-Fi Share"), subtitle: L("Обмен файлами по локальной сети", "File sharing over local network"), symbol: "wifi", id: "tweaks-tab-wifi-share") {
                     onOpenWiFiShare()
+                }
+                settingsDivider
+                tweakTabRow(title: L("Гештальт", "Gestalt"), subtitle: L("Редактор MobileGestalt CacheExtra", "MobileGestalt CacheExtra editor"), symbol: "gearshape.2.fill", id: "tweaks-tab-gestalt") {
+                    onOpenGestalt()
                 }
             }
         }

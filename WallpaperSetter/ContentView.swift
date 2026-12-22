@@ -378,6 +378,7 @@ case .tweaks:
             onOpenOperationLog: { openTool(.operationLog) },
             onOpenInspector: { openTool(.inspector) },
             onOpenWiFiShare: { openTool(.wifiShare) },
+            onOpenGestalt: { openTool(.gestalt) },
             onOpenHelp: { info in helpInfo = info; openTool(.help) }
         )
     case .communityWallpapers:
@@ -398,6 +399,8 @@ case .tweaks:
         IPAInspectorView(onClose: { openTool(.tweaks) })
     case .wifiShare:
         WiFiShareView(topInset: floatingHeaderClearance, onClose: { openTool(.tweaks) })
+    case .gestalt:
+        GestaltEditorView(topInset: floatingHeaderClearance, onClose: { openTool(.tweaks) })
     case .help:
         TweakHelpScreen(info: helpInfo ?? TweakInfo(id: "help", title: "", whatItDoes: "", whatChanges: "", supportedVersions: "", risk: .low, howToUndo: ""), topInset: floatingHeaderClearance)
 }
