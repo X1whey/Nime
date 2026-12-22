@@ -130,6 +130,170 @@ enum GestaltDevice {
     }
 }
 
+/// Ready-made capabilities: a switch sets the proven MobileGestalt keys for a feature.
+struct GestaltPresetEntry {
+    let key: String
+    let value: NSNumber
+}
+
+struct GestaltPreset: Identifiable {
+    enum Category: String, CaseIterable {
+        case display, device, intelligence
+        var titleRu: String {
+            switch self {
+            case .display: return "Экран"
+            case .device: return "Устройство"
+            case .intelligence: return "Apple Intelligence"
+            }
+        }
+        var titleEn: String {
+            switch self {
+            case .display: return "Display"
+            case .device: return "Device"
+            case .intelligence: return "Apple Intelligence"
+            }
+        }
+    }
+    let id: String
+    let category: Category
+    let titleRu: String
+    let titleEn: String
+    let detailRu: String
+    let detailEn: String
+    let caution: Bool
+    let entries: [GestaltPresetEntry]
+
+    static func single(_ key: String, _ value: NSNumber = NSNumber(value: 1)) -> [GestaltPresetEntry] {
+        [GestaltPresetEntry(key: key, value: value)]
+    }
+
+    static let all: [GestaltPreset] = [
+        // Display
+        GestaltPreset(id: "dynamicIsland", category: .display,
+                      titleRu: "Dynamic Island", titleEn: "Dynamic Island",
+                      detailRu: "Включает альтернативную возможность Dynamic Island. Может не проявиться на старых экранах.",
+                      detailEn: "Enables the alternate Dynamic Island capability. May not show on older panels.",
+                      caution: false, entries: single("YlEtTtHlNesRBMal1CqRaA")),
+        GestaltPreset(id: "aod", category: .display,
+                      titleRu: "Always-On Display", titleEn: "Always-On Display",
+                      detailRu: "Экран всегда включён. На дисплеях без поддержки AOD функции не будет, расход батареи может вырасти.",
+                      detailEn: "Always-On Display. Not available on panels without AOD hardware, battery use may grow.",
+                      caution: true, entries: [
+                        GestaltPresetEntry(key: "2OOJf1VhaM7NxfRok3HbWQ", value: NSNumber(value: 1)),
+                        GestaltPresetEntry(key: "j8/Omm6s1lsmTDFsXjsBfA", value: NSNumber(value: 1)),
+                      ]),
+        GestaltPreset(id: "aodVibrancy", category: .display,
+                      titleRu: "AOD Vibrancy", titleEn: "AOD Vibrancy",
+                      detailRu: "Настройка яркости Always-On Display.",
+                      detailEn: "Adjusts Always-On rendering capabilities.",
+                      caution: false, entries: single("ykpu7qyhqFweVMKtxNylWA")),
+        GestaltPreset(id: "aodHighLuminance", category: .display,
+                      titleRu: "Яркий Always-On Display", titleEn: "High-Luminance Always-On",
+                      detailRu: "Разрешает Always-On Display более высокую яркость.",
+                      detailEn: "Allows Always-On Display to reach a higher brightness level.",
+                      caution: true, entries: single("7brdL5xrEUWnlF9C0kdg5A")),
+        GestaltPreset(id: "aodFlipbook", category: .display,
+                      titleRu: "AOD Flipbook", titleEn: "AOD Flipbook",
+                      detailRu: "Включает Flipbook-виджеты Always-On Display на экране блокировки.",
+                      detailEn: "Enables AOD flipbook widgets on the Lock Screen.",
+                      caution: false, entries: single("aoJSd/MXk7M40NgXTM6x+g")),
+        GestaltPreset(id: "hdrPhotoDisplay", category: .display,
+                      titleRu: "HDR-фото на экране", titleEn: "HDR Photo Display",
+                      detailRu: "Включает настоящий HDR при показе фотографий.",
+                      detailEn: "Enables true HDR rendering for photos.",
+                      caution: false, entries: single("a1r7npIrhXsZ7SmKRKC1eA")),
+        GestaltPreset(id: "parallax", category: .display,
+                      titleRu: "Убрать эффект параллакса обоев", titleEn: "Disable Wallpaper Parallax",
+                      detailRu: "Обои перестают двигаться при наклоне телефона. Тумблер включает отключение.",
+                      detailEn: "Wallpaper stops moving with device motion. The switch turns the off state on.",
+                      caution: false, entries: single("UIParallaxCapability", NSNumber(value: 0))),
+        // Device
+        GestaltPreset(id: "bootChime", category: .device,
+                      titleRu: "Звук включения и выключения", titleEn: "Boot & Shutdown Chime",
+                      detailRu: "Показывает звук старта и выключения в настройках.",
+                      detailEn: "Exposes the startup and shutdown sound capability.",
+                      caution: false, entries: single("QHxt+hGLaBPbQJbXiUJX3w")),
+        GestaltPreset(id: "chargeLimit", category: .device,
+                      titleRu: "Заряд до 80%", titleEn: "Charge Limit",
+                      detailRu: "Показывает настройку лимита зарядки. Работа зависит от железа.",
+                      detailEn: "Shows charging limit settings. Actual charging control depends on hardware.",
+                      caution: false, entries: single("37NVydb//GP/GrhuTN+exg")),
+        GestaltPreset(id: "tapToWake", category: .device,
+                      titleRu: "Включение касанием", titleEn: "Tap to Wake",
+                      detailRu: "Показывает включение экрана касанием.",
+                      detailEn: "Exposes tap-to-wake.",
+                      caution: false, entries: single("yZf3GTRMGTuwSV/lD7Cagw")),
+        GestaltPreset(id: "actionButton", category: .device,
+                      titleRu: "Кнопка Action Button", titleEn: "Action Button",
+                      detailRu: "Показывает страницу настроек Action Button. Физическая кнопка не появится.",
+                      detailEn: "Shows the Action Button settings page. No physical button is added.",
+                      caution: true, entries: single("cT44WE1EohiwRzhsZ8xEsw")),
+        GestaltPreset(id: "cameraControl", category: .device,
+                      titleRu: "Camera Control", titleEn: "Camera Control",
+                      detailRu: "Показывает настройки Camera Control. Кнопка не появится.",
+                      detailEn: "Shows Camera Control settings. Does not add a physical button.",
+                      caution: true, entries: [
+                        GestaltPresetEntry(key: "CwvKxM2cEogD3p+HYgaW0Q", value: NSNumber(value: 1)),
+                        GestaltPresetEntry(key: "oOV1jhJbdV3AddkcCg0AEA", value: NSNumber(value: 1)),
+                      ]),
+        GestaltPreset(id: "collisionSOS", category: .device,
+                      titleRu: "Collision SOS", titleEn: "Collision SOS",
+                      detailRu: "Показывает обнаружение аварии в настройках SOS.",
+                      detailEn: "Shows collision detection in Emergency SOS settings.",
+                      caution: true, entries: single("HCzWusHQwZDea6nNhaKndw")),
+        GestaltPreset(id: "audioMix", category: .device,
+                      titleRu: "Audio Mix", titleEn: "Audio Mix",
+                      detailRu: "Включает audio mix для поддерживаемых медиа.",
+                      detailEn: "Enables the audio mix capability for supported media.",
+                      caution: false, entries: single("aVL5GE3tx0LSCI/ErfrJGA")),
+        GestaltPreset(id: "spatialFaceTimeAudio", category: .device,
+                      titleRu: "Пространственный звук FaceTime", titleEn: "Spatial FaceTime Audio",
+                      detailRu: "Включает пространственное аудио в FaceTime.",
+                      detailEn: "Enables spatial audio playback for FaceTime.",
+                      caution: false, entries: single("/EVOCjM/Nmb2roP5ebtEFA")),
+        // Intelligence
+        GestaltPreset(id: "ai", category: .intelligence,
+                      titleRu: "Apple Intelligence", titleEn: "Apple Intelligence",
+                      detailRu: "Включает возможность генеративных моделей. Нужны поддерживаемое устройство, регион и сервисы Apple. Перезагрузите iPhone.",
+                      detailEn: "Sets the generative models capability. Needs supported hardware, region and Apple services. Restart required.",
+                      caution: true, entries: single("A62OafQ85EJAiiqKn4agtg")),
+        GestaltPreset(id: "siriAIMode", category: .intelligence,
+                      titleRu: "Siri AI Mode", titleEn: "Siri AI Mode",
+                      detailRu: "Ставит SiriMode = 2. Экспериментально, загрузка ресурсов не гарантируется.",
+                      detailEn: "Sets SiriMode to 2. Experimental; resource downloads are not guaranteed.",
+                      caution: true, entries: single("a3n5T9sFtlyQ74NEp9ESxg", NSNumber(value: 2))),
+        GestaltPreset(id: "audioIntelligence", category: .intelligence,
+                      titleRu: "Audio Intelligence", titleEn: "Audio Intelligence",
+                      detailRu: "Возможность аудио-интеллекта iOS 27.",
+                      detailEn: "Advertises the iOS 27 audio intelligence capability.",
+                      caution: true, entries: single("rb2tKZxlj0Gm2tBmUQSLqQ")),
+        GestaltPreset(id: "personalTranslator", category: .intelligence,
+                      titleRu: "Личный переводчик", titleEn: "Personal Translator",
+                      detailRu: "Возможность личного переводчика.",
+                      detailEn: "Advertises the personal translator capability.",
+                      caution: true, entries: single("M1n2sAqf33NAOgZRGxQYBA")),
+        GestaltPreset(id: "photosCleanUp", category: .intelligence,
+                      titleRu: "Очистка в Фото (Clean Up)", titleEn: "Photos Clean Up",
+                      detailRu: "Возможность удаления лишнего на фото.",
+                      detailEn: "Advertises the photos Clean Up capability.",
+                      caution: true, entries: single("XNCjqOupLM/S8fNyxRNQTA")),
+        GestaltPreset(id: "handwritingSynthesis", category: .intelligence,
+                      titleRu: "Синтез почерка", titleEn: "Handwriting Synthesis",
+                      detailRu: "Возможность модели синтеза почерка.",
+                      detailEn: "Advertises the handwriting synthesis model capability.",
+                      caution: true, entries: single("YgYIIViDt1kgzyIsIV61vA")),
+        GestaltPreset(id: "alwaysListeningSiri", category: .intelligence,
+                      titleRu: "Siri всегда слушает «Привет, Siri»", titleEn: "Always-Listening Hey Siri",
+                      detailRu: "Возможность always-listening Hey Siri.",
+                      detailEn: "Advertises always-listening Hey Siri support.",
+                      caution: true, entries: single("TusANsf9Lfe3P/9fIXXSrQ")),
+    ]
+
+    static func all(in category: Category) -> [GestaltPreset] {
+        all.filter { $0.category == category }
+    }
+}
+
 final class GestaltEditorModel: ObservableObject {
     @Published var keys: [String] = []
     @Published var searchText = ""
@@ -330,6 +494,32 @@ final class GestaltEditorModel: ObservableObject {
         statusIsError = false
     }
 
+    func isPresetOn(_ preset: GestaltPreset) -> Bool {
+        guard let extra = workingRoot?["CacheExtra"] as? [String: Any] else { return false }
+        for entry in preset.entries {
+            guard let number = extra[entry.key] as? NSNumber, number.isEqual(to: entry.value) else { return false }
+        }
+        return true
+    }
+
+    func setPreset(_ preset: GestaltPreset, on: Bool) {
+        guard var root = workingRoot, var extra = root["CacheExtra"] as? [String: Any],
+              let original = originalRoot?["CacheExtra"] as? [String: Any] else { return }
+        for entry in preset.entries {
+            if on {
+                extra[entry.key] = entry.value
+            } else if let old = original[entry.key] {
+                extra[entry.key] = old
+            } else {
+                extra.removeValue(forKey: entry.key)
+            }
+        }
+        root["CacheExtra"] = extra
+        workingRoot = root
+        recalcPending()
+        revision += 1
+    }
+
     func save() {
         guard !busy, let root = workingRoot, pendingCount > 0 else { return }
         busy = true
@@ -424,6 +614,7 @@ struct GestaltEditorView: View {
                 headerRow
                 accessCard
                 if model.loaded {
+                    presetsCard
                     searchCard
                     if model.pendingCount > 0 || model.hasBackup {
                         actionsCard
@@ -464,7 +655,7 @@ struct GestaltEditorView: View {
                 Text(L("Гештальт", "Gestalt"))
                     .nimeFont(size: 34, weight: .bold)
                     .foregroundStyle(.primary)
-                Text(L("Редактор MobileGestalt: поля CacheExtra, запись с бэкапом", "MobileGestalt editor: CacheExtra fields, writing with a backup"))
+                Text(L("Готовые функции и редактор полей CacheExtra, запись с бэкапом", "Ready features and CacheExtra field editor, writing with a backup"))
                     .nimeFont(size: 14, weight: .medium, design: .rounded)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -532,6 +723,55 @@ struct GestaltEditorView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    private var presetsCard: some View {
+        GlassCard(surface: .featured) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(L("ГОТОВЫЕ ФУНКЦИИ", "READY FEATURES"))
+                    .nimeFont(size: 9, weight: .bold, design: .rounded)
+                    .foregroundStyle(readableAccentText)
+                Text(L("Тумблер сам меняет нужные ключи. После выбора нажмите «Записать в устройство» и перезагрузите iPhone.", "A switch sets the needed keys itself. After choosing, tap «Write to device» and restart the iPhone."))
+                    .nimeFont(size: 11, weight: .medium, design: .rounded)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                ForEach(GestaltPreset.Category.allCases, id: \.rawValue) { category in
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(L(category.titleRu, category.titleEn).uppercased())
+                            .nimeFont(size: 9, weight: .bold, design: .rounded)
+                            .foregroundStyle(readableAccentText.opacity(0.85))
+                            .padding(.top, 4)
+                        ForEach(GestaltPreset.all(in: category)) { preset in
+                            Toggle(isOn: Binding(
+                                get: { model.isPresetOn(preset) },
+                                set: { model.setPreset(preset, on: $0) })) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    HStack(spacing: 5) {
+                                        Text(L(preset.titleRu, preset.titleEn))
+                                            .nimeFont(size: 13, weight: .semibold, design: .rounded)
+                                            .foregroundStyle(.primary)
+                                        if preset.caution {
+                                            Image(systemName: "exclamationmark.triangle.fill")
+                                                .nimeFont(size: 10, weight: .bold)
+                                                .foregroundStyle(Color.orange)
+                                        }
+                                    }
+                                    Text(L(preset.detailRu, preset.detailEn))
+                                        .nimeFont(size: 10, weight: .medium, design: .rounded)
+                                        .foregroundStyle(.secondary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                            }
+                            .tint(accentColor)
+                            .disabled(model.busy)
+                            .accessibilityIdentifier("gestalt-preset-\(preset.id)")
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .id(model.revision)
     }
 
     private var searchCard: some View {
