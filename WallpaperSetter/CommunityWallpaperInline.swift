@@ -41,15 +41,33 @@ final class CommunityPreviewCache {
     }
 }
 
+/// Image view that accepts the size proposed by SwiftUI. The plain UIImageView
+/// reports the full pixel size of the wallpaper as its intrinsic size, which
+/// made cards huge on the phone.
+final class CommunityFittedImageView: UIImageView {
+    override var intrinsicContentSize: CGSize {
+        CGSize(width: UIView.noIntrinsicMetric, height: UIView.noIntrinsicMetric)
+    }
+
+    override func sizeThatFits(_ size: CGSize) -> CGSize {
+        if size.width > 0 && size.height > 0 { return size }
+        return super.sizeThatFits(size)
+    }
+}
+
 /// UIImageView wrapper: plays animated GIFs and shows still images.
 struct CommunityWallpaperImage: UIViewRepresentable {
     let image: UIImage
 
     func makeUIView(context: Context) -> UIImageView {
-        let view = UIImageView()
+        let view = CommunityFittedImageView()
         view.contentMode = .scaleAspectFill
         view.clipsToBounds = true
         view.backgroundColor = .clear
+        view.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        view.setContentHuggingPriority(.defaultLow, for: .vertical)
+        view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        view.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
         view.image = image
         view.startAnimating()
         return view
@@ -108,6 +126,10 @@ struct CommunityWallpapersSection: View {
     @State private var actionError: String?
     @State private var showCatalogs = false
     @State private var showRemoveConfirm = false
+    @State private var previewWallpaper: CommunityWallpaper?
+    @State private var previewTask: Task<Void, Never>?
+    @State private var suppressTap = false
+    @State private var sectionFrame: CGRect = .zero
 
     private var filteredBuiltIn: [CommunityWallpaper] {
         filter(catalog.wallpapers)
@@ -299,6 +321,43 @@ struct CommunityWallpapersSection: View {
             .disabled(model.busy)
             .accessibilityIdentifier("community-remove-wallpapers-button")
         }
+        .background(
+            GeometryReader { geo in
+                Color.clear
+                    .onAppear { sectionFrame = geo.frame(in: .global) }
+                    .onChange(of: geo.frame(in: .global)) { newFrame in sectionFrame = newFrame }
+            }
+        )
+        .overlay(alignment: .topLeading) {
+            if let previewWallpaper {
+                let url = catalog.absoluteURL(previewWallpaper.preview ?? previewWallpaper.url)
+                let screen = UIScreen.main.bounds
+                let cardWidth = min(screen.width * 0.72, 300)
+                let cardHeight = cardWidth * 16.0 / 9.0
+                ZStack {
+                    Color.black.opacity(0.6)
+                    VStack(spacing: 10) {
+                        CommunityPreviewView(url: url)
+                            .frame(width: cardWidth, height: cardHeight)
+                            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Color.white.opacity(0.25), lineWidth: 1))
+                            .shadow(color: .black.opacity(0.45), radius: 24, y: 10)
+                        Text(previewWallpaper.name)
+                            .nimeFont(size: 14, weight: .semibold, design: .rounded)
+                            .foregroundStyle(.white)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 24)
+                    }
+                }
+                .frame(width: screen.width, height: screen.height)
+                .position(x: screen.midX - sectionFrame.minX, y: screen.midY - sectionFrame.minY)
+                .allowsHitTesting(false)
+                .transition(.opacity)
+                .zIndex(10)
+            }
+        }
+        .onDisappear { previewTask?.cancel(); previewWallpaper = nil }
         .onAppear { catalog.loadIfNeeded() }
         .confirmationDialog(L("Удалить обои, установленные приложением?", "Delete wallpapers installed by this app?"), isPresented: $showRemoveConfirm, titleVisibility: .visible) {
             Button(L("Удалить", "Delete"), role: .destructive) {
@@ -335,36 +394,71 @@ struct CommunityWallpapersSection: View {
     private func card(_ wallpaper: CommunityWallpaper) -> some View {
         let previewURL = catalog.absoluteURL(wallpaper.preview ?? wallpaper.url)
         let installing = installingID == wallpaper.id
-        return Button {
-            install(wallpaper)
-        } label: {
-            VStack(alignment: .leading, spacing: 6) {
-                ZStack {
+        return VStack(alignment: .leading, spacing: 6) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(Color.primary.opacity(0.06))
+                CommunityPreviewView(url: previewURL)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                if installing {
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .fill(Color.primary.opacity(0.06))
-                    CommunityPreviewView(url: previewURL)
-                    if installing {
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .fill(Color.black.opacity(0.35))
-                        ProgressView()
-                            .tint(.white)
-                    }
+                        .fill(Color.black.opacity(0.35))
+                    ProgressView()
+                        .tint(.white)
                 }
-                .aspectRatio(9.0 / 16.0, contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-
-                Text(wallpaper.name)
-                    .nimeFont(size: 11, weight: .semibold, design: .rounded)
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
             }
+            .aspectRatio(9.0 / 16.0, contentMode: .fit)
+            .frame(maxWidth: .infinity)
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+
+            Text(wallpaper.name)
+                .nimeFont(size: 11, weight: .semibold, design: .rounded)
+                .foregroundStyle(.primary)
+                .lineLimit(1)
         }
-        .buttonStyle(NIMEPressButtonStyle(scale: 0.97))
+        .contentShape(Rectangle())
+        .scaleEffect(previewWallpaper?.id == wallpaper.id ? 0.96 : 1.0)
+        .animation(.easeOut(duration: 0.15), value: previewWallpaper?.id)
+        .onTapGesture {
+            guard !suppressTap, previewWallpaper == nil else { return }
+            install(wallpaper)
+        }
+        .onLongPressGesture(minimumDuration: 0.4, maximumDistance: 40, pressing: { pressing in
+            handlePress(pressing, wallpaper: wallpaper)
+        }, perform: {})
         .disabled(installingID != nil || model.busy)
         .onAppear {
             if let previewURL { CommunityPreviewCache.shared.prefetch(previewURL) }
         }
         .accessibilityIdentifier("community-card-\(wallpaper.id)")
+    }
+
+    private func handlePress(_ pressing: Bool, wallpaper: CommunityWallpaper) {
+        previewTask?.cancel()
+        if pressing {
+            haptic(.light)
+            previewTask = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 250_000_000)
+                guard !Task.isCancelled else { return }
+                suppressTap = true
+                withAnimation(.easeOut(duration: 0.15)) {
+                    previewWallpaper = wallpaper
+                }
+            }
+        } else {
+            previewTask = nil
+            if previewWallpaper?.id == wallpaper.id {
+                withAnimation(.easeOut(duration: 0.15)) {
+                    previewWallpaper = nil
+                }
+            }
+            if suppressTap {
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 450_000_000)
+                    suppressTap = false
+                }
+            }
+        }
     }
 
     private func install(_ wallpaper: CommunityWallpaper) {
